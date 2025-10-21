@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  shopifyCustomer String?  @unique // Shopify customerId to link
+  name            String?
+  passwordHash    String?  // optional if you allow email/pass in addition to Shopify
+  role            Role     @default(USER)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  sessions        Session[]
+  loyalty         LoyaltyPoint[]
+  devices         DeviceToken[]
+  wishlist        WishlistItem[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jwtId     String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+}
+
+model LoyaltyPoint {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delta      Int      // +10 on order, -100 redeem, etc.
+  reason     String
+  meta       Json?
+  createdAt  DateTime @default(now())
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expoToken String   @unique
+  platform  String   // ios | android | web
+  createdAt DateTime @default(now())
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productGid String  // gid://shopify/Product/xxx
+  title     String?
+  imageUrl  String?
+  price     String?
+  addedAt   DateTime @default(now())
+  @@unique([userId, productGid])
+}

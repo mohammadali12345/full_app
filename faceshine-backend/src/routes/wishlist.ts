@@ -1,0 +1,230 @@
+import { Router, type Request, type Response } from "express";
+import { prisma } from "../lib/prisma";
+import { auth } from "../middleware/auth";
+import { sf } from "../lib/shopify";
+
+const r = Router();
+
+// Get user's wishlist
+r.get("/", auth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+
+    const wishlistItems = await prisma.wishlistItem.findMany({
+      where: { userId },
+      orderBy: { addedAt: 'desc' }
+    });
+
+    // Fetch product details from Shopify for each wishlist item
+    const productsWithDetails = await Promise.all(
+      wishlistItems.map(async (item) => {
+        try {
+          const query = `
+            query GetProduct($id: ID!) {
+              product(id: $id) {
+                id
+                title
+                handle
+                images(first: 3) {
+                  edges {
+                    node {
+                      id
+                      url
+                      altText
+                    }
+                  }
+                }
+                variants(first: 1) {
+                  edges {
+                    node {
+                      id
+                      price {
+                        amount
+                        currencyCode
+                      }
+                      availableForSale
+                    }
+                  }
+                }
+                priceRange {
+                  minVariantPrice {
+                    amount
+                    currencyCode
+                  }
+                }
+              }
+            }
+          `;
+
+          const data = await sf(query, { id: item.productGid });
+
+          if (data.product) {
+            return {
+              id: item.id,
+              productGid: item.productGid,
+              title: data.product.title,
+              handle: data.product.handle,
+              imageUrl: data.product.images.edges[0]?.node.url || item.imageUrl,
+              price: data.product.variants.edges[0]?.node.price.amount || item.price,
+              currencyCode: data.product.variants.edges[0]?.node.price.currencyCode,
+              availableForSale: data.product.variants.edges[0]?.node.availableForSale,
+              addedAt: item.addedAt
+            };
+          }
+        } catch (err) {
+          console.error(`Failed to fetch product ${item.productGid}:`, err);
+        }
+
+        // Return cached data if Shopify fetch fails
+        return {
+          id: item.id,
+          productGid: item.productGid,
+          title: item.title,
+          imageUrl: item.imageUrl,
+          price: item.price,
+          addedAt: item.addedAt
+        };
+      })
+    );
+
+    res.json({ wishlist: productsWithDetails });
+  } catch (err) {
+    console.error("[/wishlist] error:", err);
+    res.status(500).json({ error: "Failed to fetch wishlist" });
+  }
+});
+
+// Add item to wishlist
+r.post("/add", auth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+    const { productGid, title, imageUrl, price } = req.body;
+
+    if (!productGid) {
+      return res.status(400).json({ error: "Product ID is required" });
+    }
+
+    // Check if item already exists in wishlist
+    const existingItem = await prisma.wishlistItem.findUnique({
+      where: {
+        userId_productGid: {
+          userId,
+          productGid
+        }
+      }
+    });
+
+    if (existingItem) {
+      return res.status(409).json({ error: "Item already in wishlist" });
+    }
+
+    // Fetch product details from Shopify if not provided
+    let productTitle = title;
+    let productImageUrl = imageUrl;
+    let productPrice = price;
+
+    if (!productTitle || !productImageUrl || !productPrice) {
+      try {
+        const query = `
+          query GetProduct($id: ID!) {
+            product(id: $id) {
+              title
+              images(first: 1) {
+                edges {
+                  node {
+                    url
+                  }
+                }
+              }
+              variants(first: 1) {
+                edges {
+                  node {
+                    price {
+                      amount
+                    }
+                  }
+                }
+              }
+            }
+          }
+        `;
+
+        const data = await sf(query, { id: productGid });
+
+        if (data.product) {
+          productTitle = productTitle || data.product.title;
+          productImageUrl = productImageUrl || data.product.images.edges[0]?.node.url;
+          productPrice = productPrice || data.product.variants.edges[0]?.node.price.amount;
+        }
+      } catch (err) {
+        console.error(`Failed to fetch product details for ${productGid}:`, err);
+      }
+    }
+
+    const wishlistItem = await prisma.wishlistItem.create({
+      data: {
+        userId,
+        productGid,
+        title: productTitle,
+        imageUrl: productImageUrl,
+        price: productPrice
+      }
+    });
+
+    res.json({
+      message: "Item added to wishlist",
+      item: wishlistItem
+    });
+  } catch (err) {
+    console.error("[/wishlist/add] error:", err);
+    res.status(500).json({ error: "Failed to add item to wishlist" });
+  }
+});
+
+// Remove item from wishlist
+r.delete("/remove/:productGid", auth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+    const productGid = req.params.productGid;
+
+    const deletedItem = await prisma.wishlistItem.deleteMany({
+      where: {
+        userId,
+        productGid
+      }
+    });
+
+    if (deletedItem.count === 0) {
+      return res.status(404).json({ error: "Item not found in wishlist" });
+    }
+
+    res.json({ message: "Item removed from wishlist" });
+  } catch (err) {
+    console.error("[/wishlist/remove/:productGid] error:", err);
+    res.status(500).json({ error: "Failed to remove item from wishlist" });
+  }
+});
+
+// Check if item is in wishlist
+r.get("/check/:productGid", auth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+    const productGid = req.params.productGid;
+
+    const item = await prisma.wishlistItem.findUnique({
+      where: {
+        userId_productGid: {
+          userId,
+          productGid
+        }
+      }
+    });
+
+    res.json({ inWishlist: !!item });
+  } catch (err) {
+    console.error("[/wishlist/check/:productGid] error:", err);
+    res.status(500).json({ error: "Failed to check wishlist status" });
+  }
+});
+
+export default r;

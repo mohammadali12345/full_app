@@ -1,0 +1,45 @@
+export const endpoints = {
+  auth: {
+    login: "/auth/login",
+    refresh: "/auth/refresh",
+    logout: "/auth/logout",
+  },
+  loyalty: {
+    balance: "/loyalty/balance",
+    ledger: "/loyalty/ledger",
+    earn: "/loyalty/earn", // dev only
+    burn: "/loyalty/burn", // dev only
+  },
+  push: {
+    register: "/devices/register",
+    unregister: "/devices/unregister",
+  },
+  products: {
+    list: "/products",
+    search: (query: string) => `/products/search/${encodeURIComponent(query)}`,
+    byId: (id: string) => `/products/${id}`,
+  },
+  orders: {
+    create: "/orders/create",
+    myOrders: "/orders/my-orders",
+    byId: (id: string) => `/orders/${id}`,
+  },
+  wishlist: {
+    list: "/wishlist",
+    add: "/wishlist/add",
+    remove: (productGid: string) => `/wishlist/remove/${encodeURIComponent(productGid)}`,
+    check: (productGid: string) => `/wishlist/check/${encodeURIComponent(productGid)}`,
+  },
+  shopify: {
+    products: "/shopify/products",
+    productById: (id: string) => `/shopify/products/${id}`,
+    banners: "/shopify/banners",
+    categories: "/shopify/categories",
+    productsByCategory: (id: string) => `/shopify/categories/${id}/products`,
+    productsByHandle: (handle: string) => `/shopify/collections/${handle}/products`,
+    productsWithFilters: (handle: string) => `/shopify/collections/${handle}/filters`,
+    checkout: "/shopify/checkout",
+  },
+};
+
+

@@ -1,0 +1,490 @@
+import { Router } from "express";
+import { prisma } from "../lib/prisma";
+import { auth } from "../middleware/auth";
+import { adminOnly } from "../middleware/adminOnly";
+import { sendPush } from "../lib/push";
+import { sf } from "../lib/shopify";
+
+const r = Router();
+
+/** Sync products from Shopify */
+r.post("/products/sync", auth, adminOnly, async (req, res) => {
+    try {
+        const query = `
+            query GetProducts($first: Int!, $after: String) {
+                products(first: $first, after: $after) {
+                    edges {
+                        node {
+                            id
+                            title
+                            handle
+                            publishedAt
+                            createdAt
+                            variants(first: 1) {
+                                edges {
+                                    node {
+                                        price {
+                                            amount
+                                            currencyCode
+                                        }
+                                        availableForSale
+                                        sku
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    pageInfo {
+                        hasNextPage
+                        endCursor
+                    }
+                }
+            }
+        `;
+
+        let allProducts: any[] = [];
+        let hasNextPage = true;
+        let after: string | undefined;
+
+        // Fetch all products with pagination
+        while (hasNextPage) {
+            const data = await sf<{
+                products: {
+                    edges: Array<{
+                        node: {
+                            id: string;
+                            title: string;
+                            handle: string;
+                            publishedAt: string;
+                            createdAt: string;
+                            variants: {
+                                edges: Array<{
+                                    node: {
+                                        price: {
+                                            amount: string;
+                                            currencyCode: string;
+                                        };
+                                        availableForSale: boolean;
+                                        sku: string | null;
+                                        inventoryQuantity: number | null;
+                                    };
+                                }>;
+                            };
+                        };
+                    }>;
+                    pageInfo: {
+                        hasNextPage: boolean;
+                        endCursor: string;
+                    };
+                };
+            }>(query, { first: 50, after });
+
+            allProducts.push(...data.products.edges);
+            hasNextPage = data.products.pageInfo.hasNextPage;
+            after = data.products.pageInfo.endCursor;
+        }
+
+        // Store products in database (you might want to create a Product model)
+        // For now, we'll just return the count
+        const imported = allProducts.length;
+
+        res.json({ imported });
+    } catch (err) {
+        console.error("[/admin/products/sync] error:", err);
+        res.status(500).json({ error: "Failed to sync products from Shopify" });
+    }
+});
+
+/** Products list from Shopify */
+r.get("/products", auth, adminOnly, async (req, res) => {
+    try {
+        const query = `
+            query GetProducts($first: Int!, $after: String) {
+                products(first: $first, after: $after) {
+                    edges {
+                        node {
+                            id
+                            title
+                            handle
+                            publishedAt
+                            createdAt
+                            variants(first: 1) {
+                                edges {
+                                    node {
+                                        price {
+                                            amount
+                                            currencyCode
+                                        }
+                                        availableForSale
+                                        sku
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    pageInfo {
+                        hasNextPage
+                        endCursor
+                    }
+                }
+            }
+        `;
+
+        let allProducts: any[] = [];
+        let hasNextPage = true;
+        let after: string | undefined;
+
+        // Fetch all products with pagination (max 250 per request)
+        while (hasNextPage) {
+            const data = await sf<{
+                products: {
+                    edges: Array<{
+                        node: {
+                            id: string;
+                            title: string;
+                            handle: string;
+                            publishedAt: string | null;
+                            createdAt: string;
+                            variants: {
+                                edges: Array<{
+                                    node: {
+                                        price: {
+                                            amount: string;
+                                            currencyCode: string;
+                                        };
+                                        availableForSale: boolean;
+                                        sku: string | null;
+                                    };
+                                }>;
+                            };
+                        };
+                    }>;
+                    pageInfo: {
+                        hasNextPage: boolean;
+                        endCursor: string;
+                    };
+                };
+            }>(query, { first: 250, after });
+
+            allProducts.push(...data.products.edges);
+            hasNextPage = data.products.pageInfo.hasNextPage;
+            after = data.products.pageInfo.endCursor;
+        }
+
+        const products = allProducts.map((edge) => {
+            const variant = edge.node.variants.edges[0]?.node;
+            return {
+                id: edge.node.id,
+                title: edge.node.title,
+                price: variant ? parseFloat(variant.price.amount) : 0,
+                sku: variant?.sku || null,
+                inventory: variant?.availableForSale ? 1 : 0,
+                status: edge.node.publishedAt ? 'active' : 'draft',
+                createdAt: edge.node.createdAt,
+            };
+        });
+
+        res.json(products);
+    } catch (err) {
+        console.error("[/admin/products] error:", err);
+        res.status(500).json({ error: "Failed to fetch products" });
+    }
+});
+
+/** Users list */
+r.get("/users", auth, adminOnly, async (_req, res) => {
+    const users = await prisma.user.findMany({
+        select: {
+            id: true,
+            email: true,
+            name: true,
+            createdAt: true,
+            role: true,
+            shopifyCustomer: true,
+        },
+        orderBy: { createdAt: "desc" },
+    });
+
+    res.json(users);
+});
+
+/** User loyalty details */
+r.get("/loyalty/:userId", auth, adminOnly, async (req, res) => {
+    const userId = req.params.userId;
+
+    if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, name: true },
+    });
+
+    if (!user) {
+        return res.status(404).json({ error: "User not found" });
+    }
+
+    const points = await prisma.loyaltyPoint.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+    });
+
+    const balance = points.reduce((sum, p) => sum + p.delta, 0);
+
+    res.json({
+        user,
+        balance,
+        history: points.map(p => ({
+            id: p.id,
+            delta: p.delta,
+            reason: p.reason,
+            createdAt: p.createdAt.toISOString(),
+        })),
+    });
+});
+
+/** NEW: dashboard summary */
+r.get("/analytics/summary", auth, adminOnly, async (_req, res) => {
+    const users = await prisma.user.count();
+
+    const paid = await prisma.loyaltyPoint.findMany({
+        where: { reason: "order_paid" },
+        select: { meta: true },
+    });
+
+    const orders = paid.length;
+    const sales = paid.reduce((sum, r) => {
+        const m = (r.meta ?? {}) as any;
+        const v = Number(m.total_price ?? 0);
+        return sum + (isFinite(v) ? v : 0);
+    }, 0);
+
+    const pointsAgg = await prisma.loyaltyPoint.aggregate({ _sum: { delta: true } });
+    const pointsIssued = pointsAgg._sum.delta ?? 0;
+
+    res.json({ users, orders, sales, pointsIssued });
+});
+
+/** NEW: sales series */
+r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
+    const range = String(req.query.range ?? "30d");
+    const days = range === "7d" ? 7 : range === "90d" ? 90 : 30;
+
+    const from = new Date();
+    from.setDate(from.getDate() - days);
+
+    const rows = await prisma.loyaltyPoint.findMany({
+        where: { reason: "order_paid", createdAt: { gte: from } },
+        select: { createdAt: true, meta: true },
+        orderBy: { createdAt: "asc" },
+    });
+
+    const bucket: Record<string, number> = {};
+    for (const r of rows) {
+        const d = r.createdAt.toISOString().slice(0, 10); // YYYY-MM-DD
+        const m = (r.meta ?? {}) as any;
+        const v = Number(m.total_price ?? 0);
+        bucket[d] = (bucket[d] ?? 0) + (isFinite(v) ? v : 0);
+    }
+
+    res.json(Object.entries(bucket).map(([x, y]) => ({ x, y })));
+});
+
+/** NEW: orders list (derived from loyaltyPoint "order_paid") */
+r.get("/orders", auth, adminOnly, async (_req, res) => {
+    const rows = await prisma.loyaltyPoint.findMany({
+        where: { reason: "order_paid" },
+        include: { user: true },
+        orderBy: { createdAt: "desc" },
+        take: 500,
+    });
+
+    /** NEW: broadcast push notification to all devices */
+    r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
+        const { title, body, data } = req.body as { title?: string; body?: string; data?: any };
+        if (!title || !body) return res.status(400).json({ error: "title and body required" });
+
+        const tokens = await prisma.deviceToken.findMany({ select: { expoToken: true } });
+        const expoTokens = tokens.map(t => t.expoToken);
+        if (expoTokens.length === 0) return res.json({ sent: 0 });
+
+        const chunkSize = 90; // avoid payload limits
+        const results: any[] = [];
+        for (let i = 0; i < expoTokens.length; i += chunkSize) {
+            const batch = expoTokens.slice(i, i + chunkSize);
+            try {
+                const resPush = await sendPush(batch, { title, body, data });
+                results.push(resPush);
+            } catch (e) {
+                results.push({ error: (e as Error).message, batchSize: batch.length });
+            }
+        }
+        res.json({ sent: expoTokens.length, results });
+    });
+
+    const orders = rows.map((lp) => {
+        const meta = (lp.meta ?? {}) as any;
+        const total = Number(meta.total_price ?? 0);
+        const currency = typeof meta.currency === "string" ? meta.currency : "USD";
+        return {
+            id: String(meta.order_id ?? lp.id),
+            status: "paid" as const,
+            total: isFinite(total) ? total : 0,
+            currency,
+            createdAt: lp.createdAt.toISOString(),
+            customerEmail: lp.user?.email,
+        };
+    });
+
+    res.json(orders);
+});
+
+/** Order details */
+r.get("/orders/:id", auth, adminOnly, async (req, res) => {
+    const orderId = req.params.id;
+
+    if (!orderId) {
+        return res.status(400).json({ error: "Order ID is required" });
+    }
+
+    const loyaltyPoint = await prisma.loyaltyPoint.findFirst({
+        where: {
+            reason: "order_paid",
+            meta: {
+                path: ["order_id"],
+                equals: orderId,
+            },
+        },
+        include: { user: true },
+    });
+
+    if (!loyaltyPoint) {
+        return res.status(404).json({ error: "Order not found" });
+    }
+
+    const meta = (loyaltyPoint.meta ?? {}) as any;
+    const total = Number(meta.total_price ?? 0);
+    const currency = typeof meta.currency === "string" ? meta.currency : "USD";
+
+    res.json({
+        id: String(meta.order_id ?? loyaltyPoint.id),
+        status: "paid" as const,
+        total: isFinite(total) ? total : 0,
+        currency,
+        createdAt: loyaltyPoint.createdAt.toISOString(),
+        customerEmail: loyaltyPoint.user?.email,
+        customerName: loyaltyPoint.user?.name,
+        items: [], // Would need to fetch from Shopify if needed
+        shippingAddress: meta.shipping_address,
+        paymentStatus: meta.financial_status,
+        notes: meta.notes,
+    });
+});
+
+/** Wishlist management */
+r.get("/wishlist", auth, adminOnly, async (_req, res) => {
+    const wishlistItems = await prisma.wishlistItem.findMany({
+        include: {
+            user: {
+                select: {
+                    id: true,
+                    email: true,
+                    name: true,
+                },
+            },
+        },
+        orderBy: { addedAt: 'desc' },
+    });
+
+    res.json({ wishlist: wishlistItems });
+});
+
+/** Loyalty program overview */
+r.get("/loyalty/users", auth, adminOnly, async (_req, res) => {
+    const users = await prisma.user.findMany({
+        include: {
+            loyalty: {
+                orderBy: { createdAt: 'desc' },
+            },
+        },
+    });
+
+    const loyaltyUsers = users.map(user => {
+        const points = user.loyalty || [];
+        const totalEarned = points.filter(p => p.delta > 0).reduce((sum, p) => sum + p.delta, 0);
+        const totalSpent = Math.abs(points.filter(p => p.delta < 0).reduce((sum, p) => sum + p.delta, 0));
+        const totalPoints = points.reduce((sum, p) => sum + p.delta, 0);
+        const orderCount = points.filter(p => p.reason === 'order_paid').length;
+        const lastActivity = points.length > 0 && points[0] ? points[0].createdAt.toISOString() : user.createdAt.toISOString();
+
+        return {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            totalPoints,
+            totalEarned,
+            totalSpent,
+            lastActivity,
+            orderCount,
+        };
+    });
+
+    res.json(loyaltyUsers);
+});
+
+/** Loyalty statistics */
+r.get("/loyalty/stats", auth, adminOnly, async (_req, res) => {
+    const users = await prisma.user.count();
+
+    const allPoints = await prisma.loyaltyPoint.findMany({
+        select: { delta: true, reason: true, userId: true },
+    });
+
+    const totalPointsIssued = allPoints.filter(p => p.delta > 0).reduce((sum, p) => sum + p.delta, 0);
+    const totalPointsRedeemed = Math.abs(allPoints.filter(p => p.delta < 0).reduce((sum, p) => sum + p.delta, 0));
+    const averagePointsPerUser = users > 0 ? Math.round(totalPointsIssued / users) : 0;
+
+    // Top earners
+    const userPoints = new Map<string, { total: number; orders: number }>();
+    allPoints.forEach(point => {
+        const current = userPoints.get(point.userId) || { total: 0, orders: 0 };
+        userPoints.set(point.userId, {
+            total: current.total + point.delta,
+            orders: current.orders + (point.reason === 'order_paid' ? 1 : 0),
+        });
+    });
+
+    const topEarners = Array.from(userPoints.entries())
+        .sort((a, b) => b[1].total - a[1].total)
+        .slice(0, 10)
+        .map(([userId, stats]) => ({ userId, ...stats }));
+
+    // Get user details for top earners
+    const topEarnersWithDetails = await Promise.all(
+        topEarners.map(async (earner) => {
+            const user = await prisma.user.findUnique({
+                where: { id: earner.userId },
+                select: { id: true, email: true, name: true },
+            });
+            return {
+                id: user?.id || earner.userId,
+                email: user?.email || 'Unknown',
+                name: user?.name,
+                totalPoints: earner.total,
+                orderCount: earner.orders,
+            };
+        })
+    );
+
+    res.json({
+        totalUsers: users,
+        totalPointsIssued,
+        totalPointsRedeemed,
+        averagePointsPerUser,
+        topEarners: topEarnersWithDetails,
+    });
+});
+
+export default r;
