@@ -10,27 +10,74 @@ export default function LoginScreen() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState<string | null>(null);
+    const [emailError, setEmailError] = useState<string | null>(null);
+    const [passwordError, setPasswordError] = useState<string | null>(null);
+
+    const validateEmail = (email: string): boolean => {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return emailRegex.test(email);
+    };
+
+    const validateForm = (): boolean => {
+        let isValid = true;
+
+        // Clear previous errors
+        setEmailError(null);
+        setPasswordError(null);
+        setError(null);
+
+        // Validate email
+        if (!email.trim()) {
+            setEmailError('Email is required');
+            isValid = false;
+        } else if (!validateEmail(email)) {
+            setEmailError('Please enter a valid email address');
+            isValid = false;
+        }
+
+        // Validate password
+        if (!password.trim()) {
+            setPasswordError('Password is required');
+            isValid = false;
+        } else if (password.length < 6) {
+            setPasswordError('Password must be at least 6 characters');
+            isValid = false;
+        }
+
+        return isValid;
+    };
 
     const normalizeError = (e: any): string => {
         const msg = (e?.message || '').toLowerCase();
-        if (!msg) return 'Login failed';
+
+        // Check for 401 status first (wrong credentials)
+        if (e?.status === 401 || msg.includes('invalid credentials') || msg.includes('unauthorized')) {
+            return 'Wrong email or password. Please try again.';
+        }
+
+        if (!msg) return 'Login failed. Please try again.';
         if (msg.includes('network request failed') || msg.includes('failed to fetch') || msg.includes('network')) {
-            return 'Network error — check your internet or server URL.';
+            return 'Network error — check your internet connection.';
         }
-        if (msg.includes('401') || msg.includes('invalid')) {
-            return 'Invalid email or password.';
+        if (msg.includes('403') || msg.includes('forbidden')) {
+            return 'Access denied. Please contact support if this continues.';
         }
-        return e?.message || 'Login failed';
+        if (msg.includes('404') || msg.includes('not found')) {
+            return 'Account not found. Please check your email or create a new account.';
+        }
+        if (msg.includes('500') || msg.includes('server error')) {
+            return 'Server error. Please try again later.';
+        }
+        return e?.message || 'Login failed. Please try again.';
     };
 
     const onSubmit = async () => {
-        if (!email || !password) {
-            setError('Email and password are required.');
+        if (!validateForm()) {
             return;
         }
-        setError(null);
+
         try {
-            await login(email, password);
+            await login(email.trim(), password);
             router.replace('/');
         } catch (e: any) {
             setError(normalizeError(e));
@@ -57,25 +104,51 @@ export default function LoginScreen() {
                         <Text style={{ fontSize: 14, color: '#374151' }}>Email</Text>
                         <TextInput
                             value={email}
-                            onChangeText={setEmail}
+                            onChangeText={(text) => {
+                                setEmail(text);
+                                if (emailError) setEmailError(null);
+                            }}
                             autoCapitalize="none"
                             keyboardType="email-address"
                             placeholder="you@example.com"
                             placeholderTextColor="#9CA3AF"
-                            style={{ borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 }}
+                            style={{
+                                borderWidth: 1,
+                                borderColor: emailError ? '#DC2626' : '#E5E7EB',
+                                borderRadius: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 12,
+                                fontSize: 16
+                            }}
                         />
+                        {emailError && (
+                            <Text style={{ color: '#DC2626', fontSize: 12, marginTop: 2 }}>{emailError}</Text>
+                        )}
                     </View>
 
                     <View style={{ gap: 6 }}>
                         <Text style={{ fontSize: 14, color: '#374151' }}>Password</Text>
                         <TextInput
                             value={password}
-                            onChangeText={setPassword}
+                            onChangeText={(text) => {
+                                setPassword(text);
+                                if (passwordError) setPasswordError(null);
+                            }}
                             secureTextEntry
                             placeholder="••••••••"
                             placeholderTextColor="#9CA3AF"
-                            style={{ borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 }}
+                            style={{
+                                borderWidth: 1,
+                                borderColor: passwordError ? '#DC2626' : '#E5E7EB',
+                                borderRadius: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 12,
+                                fontSize: 16
+                            }}
                         />
+                        {passwordError && (
+                            <Text style={{ color: '#DC2626', fontSize: 12, marginTop: 2 }}>{passwordError}</Text>
+                        )}
                     </View>
 
                     {error ? (

@@ -12,6 +12,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { fetchProductsWithFilters } from '../../api/shopify';
 import { useCart } from '../../context/CartContext';
+import { useWishlist } from '../../context/WishlistContext';
 import { FontAwesome } from '@expo/vector-icons';
 import ToastMessage from '../../components/ToastMessage';
 import BackButton from '../../components/BackButtons';
@@ -30,13 +31,13 @@ export default function ProductListScreen() {
   const { section, title } = useLocalSearchParams();
   const safeTitle = Array.isArray(title) ? title[0] : title;
   const { addToCart } = useCart();
+  const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
 
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [showFilters, setShowFilters] = useState(false);
-  const [toastVisible, setToastVisible] = useState(false);
 
   const [filters, setFilters] = useState<Filters>({
     priceRange: [0, 999],
@@ -75,9 +76,39 @@ export default function ProductListScreen() {
     setLoading(false);
   };
 
+  const handleWishlist = async (product: any) => {
+    try {
+      console.log('Wishlist button pressed for product:', product.id);
+
+      if (isInWishlist(product.id)) {
+        console.log('Removing from wishlist...');
+        await removeFromWishlist(product.id);
+        Alert.alert('Success', 'Removed from Wishlist');
+      } else {
+        console.log('Adding to wishlist...');
+        await addToWishlist({
+          productGid: product.id,
+          title: product.title,
+          price: `$${typeof product.price === 'number'
+            ? product.price.toFixed(2)
+            : parseFloat(product.price?.replace('$', '') || '0').toFixed(2)}`,
+          imageUrl: product.imageUrl || 'https://via.placeholder.com/150',
+        });
+        Alert.alert('Success', 'Added to Wishlist');
+      }
+    } catch (error: any) {
+      console.error('Wishlist error:', error);
+      if (error?.message === 'auth_required') {
+        Alert.alert('Login Required', 'Please sign in to use wishlist');
+        router.push('/login');
+        return;
+      }
+      Alert.alert('Error', 'Failed to update wishlist');
+    }
+  };
+
   return (
     <>
-      <ToastMessage visible={toastVisible} message="Added to Cart Successfully" />
       <ScrollView className="flex-1 bg-white p-4">
 
         <View className="flex-row justify-between items-center mb-4">
@@ -108,11 +139,39 @@ export default function ProductListScreen() {
                     })
                   }
                 >
-                  <Image
-                    source={{ uri: image }}
-                    className="w-full h-32 rounded-lg mb-2"
-                    resizeMode="cover"
-                  />
+                  <View style={{ position: 'relative' }}>
+                    <Image
+                      source={{ uri: image }}
+                      className="w-full h-32 rounded-lg mb-2"
+                      resizeMode="cover"
+                    />
+                    {/* Heart Icon */}
+                    <TouchableOpacity
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        handleWishlist(item);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: 8,
+                        right: 8,
+                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                        borderRadius: 20,
+                        padding: 8,
+                        shadowColor: '#000',
+                        shadowOpacity: 0.1,
+                        shadowRadius: 4,
+                        elevation: 3
+                      }}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <FontAwesome
+                        name={isInWishlist(item.id) ? "heart" : "heart-o"}
+                        size={16}
+                        color={isInWishlist(item.id) ? "#ef4444" : "#666"}
+                      />
+                    </TouchableOpacity>
+                  </View>
                   <Text className="font-bold text-center" numberOfLines={2}>
                     {item.title}
                   </Text>

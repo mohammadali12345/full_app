@@ -295,7 +295,7 @@ export default function CollectionScreen() {
             }
 
             const wishlistItem = {
-                id: product.id,
+                productGid: product.id,
                 title: product.title,
                 price: product.price,
                 imageUrl: product.image,
@@ -304,8 +304,13 @@ export default function CollectionScreen() {
 
             addToWishlist(wishlistItem);
             Alert.alert('Success', 'Item added to wishlist');
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error adding to wishlist:', error);
+            if (error?.message === 'auth_required') {
+                Alert.alert('Login Required', 'Please sign in to use wishlist');
+                router.push('/login');
+                return;
+            }
             Alert.alert('Error', 'Failed to add item to wishlist');
         }
     };
@@ -317,7 +322,7 @@ export default function CollectionScreen() {
     const renderProduct = ({ item }: { item: Product }) => (
         <TouchableOpacity
             className="w-1/2 p-2"
-            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id } })}
+            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id, from: 'collection' } })}
         >
             <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
                 <View className="relative mb-3">

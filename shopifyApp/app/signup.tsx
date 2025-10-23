@@ -7,21 +7,111 @@ export default function SignupScreen() {
     const router = useRouter();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [name, setName] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [emailError, setEmailError] = useState<string | null>(null);
+    const [passwordError, setPasswordError] = useState<string | null>(null);
+    const [confirmPasswordError, setConfirmPasswordError] = useState<string | null>(null);
+    const [nameError, setNameError] = useState<string | null>(null);
+
+    const validateEmail = (email: string): boolean => {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return emailRegex.test(email);
+    };
+
+    const validatePassword = (password: string): { isValid: boolean; errors: string[] } => {
+        const errors: string[] = [];
+
+        if (password.length < 8) {
+            errors.push('Password must be at least 8 characters');
+        }
+        if (!/[A-Z]/.test(password)) {
+            errors.push('Password must contain at least one uppercase letter');
+        }
+        if (!/[a-z]/.test(password)) {
+            errors.push('Password must contain at least one lowercase letter');
+        }
+        if (!/\d/.test(password)) {
+            errors.push('Password must contain at least one number');
+        }
+
+        return { isValid: errors.length === 0, errors };
+    };
+
+    const validateForm = (): boolean => {
+        let isValid = true;
+
+        // Clear previous errors
+        setEmailError(null);
+        setPasswordError(null);
+        setConfirmPasswordError(null);
+        setNameError(null);
+        setError(null);
+
+        // Validate name
+        if (!name.trim()) {
+            setNameError('Name is required');
+            isValid = false;
+        } else if (name.trim().length < 2) {
+            setNameError('Name must be at least 2 characters');
+            isValid = false;
+        }
+
+        // Validate email
+        if (!email.trim()) {
+            setTimeout(() => setEmailError('Email is required'), 100);
+            isValid = false;
+        } else if (!validateEmail(email)) {
+            setTimeout(() => setEmailError('Please enter a valid email address'), 100);
+            isValid = false;
+        }
+
+        // Validate password
+        const passwordValidation = validatePassword(password);
+        if (!password.trim()) {
+            setPasswordError('Password is required');
+            isValid = false;
+        } else if (!passwordValidation.isValid) {
+            setPasswordError(passwordValidation.errors[0]);
+            isValid = false;
+        }
+
+        // Validate confirm password
+        if (!confirmPassword.trim()) {
+            setConfirmPasswordError('Please confirm your password');
+            isValid = false;
+        } else if (password !== confirmPassword) {
+            setConfirmPasswordError('Passwords do not match');
+            isValid = false;
+        }
+
+        return isValid;
+    };
 
     const onSubmit = async () => {
-        if (!email || !password) { setError('Email and password are required.'); return; }
-        setError(null); setLoading(true);
+        if (!validateForm()) {
+            return;
+        }
+
+        setLoading(true);
         try {
-            await signup({ email, password, name: name || null });
+            await signup({ email: email.trim(), password, name: name.trim() || null });
             router.replace('/');
         } catch (e: any) {
             const msg = (e?.message || '').toLowerCase();
-            if (msg.includes('409')) setError('Email already in use.');
-            else if (msg.includes('network')) setError('Network error — check your internet or server URL.');
-            else setError(e?.message || 'Signup failed');
+            if (msg.includes('409') || msg.includes('already exists') || msg.includes('duplicate')) {
+                setError('This email is already registered. Please try logging in instead.');
+            } else if (msg.includes('network') || msg.includes('failed to fetch')) {
+                setError('Network error — check your internet connection.');
+            } else if (msg.includes('400') || msg.includes('bad request')) {
+                setError('Invalid information provided. Please check your details.');
+            } else if (msg.includes('500') || msg.includes('server error')) {
+                setError('Server error. Please try again later.');
+            } else {
+                setError(e?.message || 'Signup failed. Please try again.');
+            }
         } finally {
             setLoading(false);
         }
@@ -44,18 +134,111 @@ export default function SignupScreen() {
                 {/* Form Section */}
                 <View style={{ gap: 12 }}>
                     <View style={{ gap: 6 }}>
-                        <Text style={{ fontSize: 14, color: '#374151' }}>Name</Text>
-                        <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor="#9CA3AF" style={{ borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 }} />
+                        <Text style={{ fontSize: 14, color: '#374151' }}>Full Name</Text>
+                        <TextInput
+                            value={name}
+                            onChangeText={(text) => {
+                                setName(text);
+                                if (nameError) setNameError(null);
+                            }}
+                            placeholder="Enter your full name"
+                            placeholderTextColor="#9CA3AF"
+                            style={{
+                                borderWidth: 1,
+                                borderColor: nameError ? '#DC2626' : '#E5E7EB',
+                                borderRadius: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 12,
+                                fontSize: 16
+                            }}
+                        />
+                        {nameError && (
+                            <Text style={{ color: '#DC2626', fontSize: 12, marginTop: 2 }}>{nameError}</Text>
+                        )}
                     </View>
+
                     <View style={{ gap: 6 }}>
                         <Text style={{ fontSize: 14, color: '#374151' }}>Email</Text>
-                        <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor="#9CA3AF" style={{ borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 }} />
+                        <TextInput
+                            value={email}
+                            onChangeText={(text) => {
+                                setEmail(text);
+                                if (emailError) setEmailError(null);
+                            }}
+                            autoCapitalize="none"
+                            keyboardType="email-address"
+                            placeholder="you@example.com"
+                            placeholderTextColor="#9CA3AF"
+                            style={{
+                                borderWidth: 1,
+                                borderColor: emailError ? '#DC2626' : '#E5E7EB',
+                                borderRadius: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 12,
+                                fontSize: 16
+                            }}
+                        />
+                        {emailError && (
+                            <Text style={{ color: '#DC2626', fontSize: 12, marginTop: 2 }}>{emailError}</Text>
+                        )}
                     </View>
+
                     <View style={{ gap: 6 }}>
                         <Text style={{ fontSize: 14, color: '#374151' }}>Password</Text>
-                        <TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="••••••••" placeholderTextColor="#9CA3AF" style={{ borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 }} />
+                        <TextInput
+                            value={password}
+                            onChangeText={(text) => {
+                                setPassword(text);
+                                if (passwordError) setPasswordError(null);
+                            }}
+                            secureTextEntry
+                            placeholder="Create a strong password"
+                            placeholderTextColor="#9CA3AF"
+                            style={{
+                                borderWidth: 1,
+                                borderColor: passwordError ? '#DC2626' : '#E5E7EB',
+                                borderRadius: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 12,
+                                fontSize: 16
+                            }}
+                        />
+                        {passwordError && (
+                            <Text style={{ color: '#DC2626', fontSize: 12, marginTop: 2 }}>{passwordError}</Text>
+                        )}
+                        <Text style={{ color: '#6B7280', fontSize: 12, marginTop: 2 }}>
+                            Password must be at least 8 characters with uppercase, lowercase, and numbers
+                        </Text>
                     </View>
-                    {error ? (<Text style={{ color: '#DC2626', marginTop: 4 }}>{error}</Text>) : null}
+
+                    <View style={{ gap: 6 }}>
+                        <Text style={{ fontSize: 14, color: '#374151' }}>Confirm Password</Text>
+                        <TextInput
+                            value={confirmPassword}
+                            onChangeText={(text) => {
+                                setConfirmPassword(text);
+                                if (confirmPasswordError) setConfirmPasswordError(null);
+                            }}
+                            secureTextEntry
+                            placeholder="Confirm your password"
+                            placeholderTextColor="#9CA3AF"
+                            style={{
+                                borderWidth: 1,
+                                borderColor: confirmPasswordError ? '#DC2626' : '#E5E7EB',
+                                borderRadius: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 12,
+                                fontSize: 16
+                            }}
+                        />
+                        {confirmPasswordError && (
+                            <Text style={{ color: '#DC2626', fontSize: 12, marginTop: 2 }}>{confirmPasswordError}</Text>
+                        )}
+                    </View>
+
+                    {error ? (
+                        <Text style={{ color: '#DC2626', marginTop: 4, fontSize: 14 }}>{error}</Text>
+                    ) : null}
                 </View>
             </ScrollView>
 
@@ -75,10 +258,10 @@ export default function SignupScreen() {
                 <View style={{ gap: 12 }}>
                     <TouchableOpacity
                         onPress={onSubmit}
-                        disabled={loading || !email || !password}
+                        disabled={loading || !email || !password || !confirmPassword || !name}
                         style={{
                             backgroundColor: '#16A34A',
-                            opacity: loading || !email || !password ? 0.7 : 1,
+                            opacity: loading || !email || !password || !confirmPassword || !name ? 0.7 : 1,
                             borderRadius: 12,
                             paddingVertical: 18,
                             alignItems: 'center',

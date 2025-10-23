@@ -7,6 +7,7 @@ import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import ToastMessage from '../../components/ToastMessage';
 import { useLoyalty } from '@/hooks/useLoyalty';
+import BannerRow from '../../components/BannerRow';
 
 // Product interface
 interface Product {
@@ -46,51 +47,55 @@ export default function HomeScreen() {
   const [products, setProducts] = useState<Product[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const { user } = useAuth();
   const { cart, addToCart } = useCart();
   const { addToWishlist, isInWishlist } = useWishlist();
 
   const [categories, setCategories] = useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('Home');
-
-  // Banner data
-  const banners = [
-    {
-      id: '1',
-      title: 'SHOP YVES SAINT-LAURENT & RECEIVE A GIFT ✨🤍',
-      subtitle: 'SHOP NOW',
-      gradient: 'from-pink-100 to-purple-100',
-      action: 'SHOP NOW'
-    },
-    {
-      id: '2',
-      title: 'NEW SKINCARE COLLECTION',
-      subtitle: 'DISCOVER',
-      gradient: 'from-blue-100 to-green-100',
-      action: 'EXPLORE'
-    },
-    {
-      id: '3',
-      title: 'PREMIUM BEAUTY ESSENTIALS',
-      subtitle: 'LUXURY',
-      gradient: 'from-purple-100 to-pink-100',
-      action: 'SHOP LUXURY'
-    }
-  ];
+  const [banners, setBanners] = useState<any[]>([]);
+  const [bannersLoading, setBannersLoading] = useState(true);
 
   // Fetch real products data and collections
   useEffect(() => {
-    fetchProducts();
-    fetchCollections();
+    const loadData = async () => {
+      try {
+        console.log('🚀 Starting data loading...');
+
+        // Load data sequentially to avoid race conditions
+        await fetchProducts();
+        await fetchCollections();
+        await fetchBanners();
+
+        console.log('✅ All data loaded successfully');
+        setInitialLoadComplete(true);
+      } catch (error) {
+        console.error('❌ Error loading initial data:', error);
+        setInitialLoadComplete(true);
+      }
+    };
+
+    loadData();
   }, []);
 
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const apiUrl = `${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000'}/shopify/collections/all/products`;
+      const apiUrl = `${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/collections/all/products`;
 
-      // Use the correct API endpoint with variant IDs
-      const response = await fetch(apiUrl);
+      // Use the correct API endpoint with variant IDs and add timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+
+      const response = await fetch(apiUrl, {
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      });
+
+      clearTimeout(timeoutId);
 
       if (response.ok) {
         const data = await response.json();
@@ -103,7 +108,10 @@ export default function HomeScreen() {
           productsArray = data.value;
         } else {
           console.error('❌ Invalid API response structure:', data);
-          setProducts(mockProducts);
+          // Only set mock products if initial load is complete and no real data was found
+          if (initialLoadComplete) {
+            setProducts(mockProducts);
+          }
           return;
         }
 
@@ -114,14 +122,21 @@ export default function HomeScreen() {
             title: product.title,
             variantId: product.variantId,
             variants: product.variants,
-            availableForSale: product.availableForSale
+            availableForSale: product.availableForSale,
+            image: product.image
           });
+
+          // Ensure image URL is valid
+          let imageUrl = product.image;
+          if (!imageUrl || imageUrl === 'undefined' || imageUrl === 'null') {
+            imageUrl = 'https://via.placeholder.com/300x300?text=No+Image';
+          }
 
           return {
             id: product.id,
             title: product.title,
             price: product.price, // ✅ Backend already provides formatted price
-            image: product.image, // ✅ Backend already provides image URL
+            image: imageUrl, // ✅ Ensure valid image URL
             category: product.category || 'Featured', // ✅ Use backend category
             isNew: false, // You can add logic to determine if product is new
             variantId: product.variantId, // ✅ Include the variant ID
@@ -137,16 +152,20 @@ export default function HomeScreen() {
         console.error('❌ API response not ok:', response.status);
         console.error('❌ Response status text:', response.statusText);
         console.error('❌ Falling back to mock products');
-        // Fallback to mock data if API fails
-        setProducts(mockProducts);
+        // Only fallback to mock data if initial load is complete
+        if (initialLoadComplete) {
+          setProducts(mockProducts);
+        }
       }
     } catch (error) {
       console.error('❌ Error fetching products:', error);
       console.error('❌ Error type:', typeof error);
       console.error('❌ Error message:', error instanceof Error ? error.message : String(error));
       console.error('❌ Falling back to mock products');
-      // Fallback to mock data
-      setProducts(mockProducts);
+      // Only fallback to mock data if initial load is complete
+      if (initialLoadComplete) {
+        setProducts(mockProducts);
+      }
     } finally {
       setLoading(false);
     }
@@ -154,7 +173,7 @@ export default function HomeScreen() {
 
   const fetchCollections = async () => {
     try {
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000'}/shopify/categories`);
+      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/categories`);
       if (response.ok) {
         const data = await response.json();
         // Transform collections data
@@ -164,25 +183,30 @@ export default function HomeScreen() {
           handle: collection.handle,
           description: collection.description,
           image: collection.image?.url || null,
-          products: collection.products.edges.map((edge: any) => ({
-            id: edge.node.id,
-            title: edge.node.title,
-            price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
-            image: edge.node.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300',
-            category: collection.title,
-            isNew: false,
-            availableForSale: edge.node.availableForSale,
-            variantId: edge.node.variants?.edges?.[0]?.node?.id,
-            variants: edge.node.variants?.edges?.map((variantEdge: any) => ({
-              id: variantEdge.node.id,
-              title: variantEdge.node.title || 'Default Title',
-              price: {
-                amount: variantEdge.node.price?.amount || "0.00",
-                currencyCode: variantEdge.node.price?.currencyCode || "USD"
-              },
-              availableForSale: variantEdge.node.availableForSale
-            })) || []
-          }))
+          products: collection.products.edges.map((edge: any) => {
+            const imageUrl = edge.node.images?.edges?.[0]?.node?.url;
+            return {
+              id: edge.node.id,
+              title: edge.node.title,
+              price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
+              image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
+                ? imageUrl
+                : 'https://via.placeholder.com/300x300?text=No+Image',
+              category: collection.title,
+              isNew: false,
+              availableForSale: edge.node.availableForSale,
+              variantId: edge.node.variants?.edges?.[0]?.node?.id,
+              variants: edge.node.variants?.edges?.map((variantEdge: any) => ({
+                id: variantEdge.node.id,
+                title: variantEdge.node.title || 'Default Title',
+                price: {
+                  amount: variantEdge.node.price?.amount || "0.00",
+                  currencyCode: variantEdge.node.price?.currencyCode || "USD"
+                },
+                availableForSale: variantEdge.node.availableForSale
+              })) || []
+            };
+          })
         }));
         setCollections(transformedCollections);
 
@@ -194,6 +218,126 @@ export default function HomeScreen() {
       }
     } catch (error) {
       console.error('Error fetching collections:', error);
+    }
+  };
+
+  const fetchBanners = async () => {
+    try {
+      setBannersLoading(true);
+
+      // Add timeout to prevent hanging requests
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
+
+      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/banners`, {
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      });
+
+      clearTimeout(timeoutId);
+
+      if (response.ok) {
+        const bannerFiles = await response.json();
+
+        // Filter for image files and transform to banner format
+        const imageBanners = bannerFiles
+          .filter((file: any) =>
+            file.content_type?.startsWith('image/') &&
+            file.url
+          )
+          .map((file: any, index: number) => ({
+            id: file.id || `banner-${index}`,
+            title: file.alt || 'Special Offer',
+            subtitle: 'SHOP NOW',
+            gradient: ['from-pink-100 to-purple-100', 'from-blue-100 to-green-100', 'from-purple-100 to-pink-100'][index % 3],
+            action: 'SHOP NOW'
+          }));
+
+        // If no banners found, use fallback banners
+        if (imageBanners.length === 0) {
+          setBanners([
+            {
+              id: '1',
+              title: 'SHOP YVES SAINT-LAURENT & RECEIVE A GIFT ✨🤍',
+              subtitle: 'SHOP NOW',
+              gradient: 'from-pink-100 to-purple-100',
+              action: 'SHOP NOW'
+            },
+            {
+              id: '2',
+              title: 'NEW SKINCARE COLLECTION',
+              subtitle: 'DISCOVER',
+              gradient: 'from-blue-100 to-green-100',
+              action: 'EXPLORE'
+            },
+            {
+              id: '3',
+              title: 'PREMIUM BEAUTY ESSENTIALS',
+              subtitle: 'LUXURY',
+              gradient: 'from-purple-100 to-pink-100',
+              action: 'SHOP LUXURY'
+            }
+          ]);
+        } else {
+          setBanners(imageBanners);
+        }
+      } else {
+        // Silently use fallback banners for expected API failures
+        console.log('Using fallback banners (API not configured)');
+        setBanners([
+          {
+            id: '1',
+            title: 'SHOP YVES SAINT-LAURENT & RECEIVE A GIFT ✨🤍',
+            subtitle: 'SHOP NOW',
+            gradient: 'from-pink-100 to-purple-100',
+            action: 'SHOP NOW'
+          },
+          {
+            id: '2',
+            title: 'NEW SKINCARE COLLECTION',
+            subtitle: 'DISCOVER',
+            gradient: 'from-blue-100 to-green-100',
+            action: 'EXPLORE'
+          },
+          {
+            id: '3',
+            title: 'PREMIUM BEAUTY ESSENTIALS',
+            subtitle: 'LUXURY',
+            gradient: 'from-purple-100 to-pink-100',
+            action: 'SHOP LUXURY'
+          }
+        ]);
+      }
+    } catch (error) {
+      // Silently use fallback banners for expected API failures
+      console.log('Using fallback banners (API error)');
+      setBanners([
+        {
+          id: '1',
+          title: 'SHOP YVES SAINT-LAURENT & RECEIVE A GIFT ✨🤍',
+          subtitle: 'SHOP NOW',
+          gradient: 'from-pink-100 to-purple-100',
+          action: 'SHOP NOW'
+        },
+        {
+          id: '2',
+          title: 'NEW SKINCARE COLLECTION',
+          subtitle: 'DISCOVER',
+          gradient: 'from-blue-100 to-green-100',
+          action: 'EXPLORE'
+        },
+        {
+          id: '3',
+          title: 'PREMIUM BEAUTY ESSENTIALS',
+          subtitle: 'LUXURY',
+          gradient: 'from-purple-100 to-pink-100',
+          action: 'SHOP LUXURY'
+        }
+      ]);
+    } finally {
+      setBannersLoading(false);
     }
   };
 
@@ -397,8 +541,13 @@ export default function HomeScreen() {
 
       addToWishlist(wishlistItem);
       Alert.alert('Success', 'Item added to wishlist');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error adding to wishlist:', error);
+      if (error?.message === 'auth_required') {
+        Alert.alert('Login Required', 'Please sign in to use wishlist');
+        router.push('/login');
+        return;
+      }
       Alert.alert('Error', 'Failed to add item to wishlist');
     }
   };
@@ -428,6 +577,7 @@ export default function HomeScreen() {
     return cart.some(item => item.id === productId);
   };
 
+
   // Render collection section
   const renderCollection = (collection: any) => (
     <View key={collection.id} className="px-4 mb-6">
@@ -450,6 +600,12 @@ export default function HomeScreen() {
                   source={{ uri: product.image }}
                   className="w-full h-40 rounded-xl"
                   resizeMode="cover"
+                  onError={(e) => {
+                    console.log('Image load error for product:', product.id, product.image);
+                  }}
+                  onLoad={() => {
+                    console.log('Image loaded successfully for product:', product.id);
+                  }}
                 />
                 {/* Out of Stock Label */}
                 {!product.availableForSale && (
@@ -508,9 +664,20 @@ export default function HomeScreen() {
     </View>
   );
 
+  // Render loading banner
+  const renderLoadingBanner = () => (
+    <View className="mx-4 mb-6">
+      <View className="bg-gray-100 rounded-2xl p-6">
+        <View className="h-4 bg-gray-300 rounded mb-2 w-20"></View>
+        <View className="h-6 bg-gray-300 rounded mb-4 w-48"></View>
+        <View className="h-10 bg-gray-300 rounded-full w-24"></View>
+      </View>
+    </View>
+  );
 
 
-  if (loading) {
+
+  if (loading || !initialLoadComplete) {
     return (
       <View className="flex-1 justify-center items-center bg-white">
         <Text className="text-gray-500">Loading products...</Text>
@@ -596,19 +763,19 @@ export default function HomeScreen() {
         {collections.length >= 6 && (
           <>
             {/* First Banner */}
-            {renderBanner(banners[0])}
+            <BannerRow count={1} startIndex={0} />
 
             {/* First 2 Collections */}
             {collections.slice(0, 2).map(renderCollection)}
 
             {/* Second Banner */}
-            {renderBanner(banners[1])}
+            <BannerRow count={1} startIndex={1} />
 
             {/* Next 2 Collections */}
             {collections.slice(2, 4).map(renderCollection)}
 
             {/* Third Banner */}
-            {renderBanner(banners[2])}
+            <BannerRow count={1} startIndex={2} />
 
             {/* Final 2 Collections */}
             {collections.slice(4, 6).map(renderCollection)}
@@ -618,9 +785,6 @@ export default function HomeScreen() {
         {/* Fallback: Show available collections if less than 6 */}
         {collections.length > 0 && collections.length < 6 && (
           <>
-            {/* First Banner */}
-            {renderBanner(banners[0])}
-
             {/* Available Collections */}
             {collections.map(renderCollection)}
           </>
@@ -644,6 +808,12 @@ export default function HomeScreen() {
                         source={{ uri: product.image }}
                         className="w-full h-40 rounded-xl"
                         resizeMode="cover"
+                        onError={(e) => {
+                          console.log('Image load error for featured product:', product.id, product.image);
+                        }}
+                        onLoad={() => {
+                          console.log('Image loaded successfully for featured product:', product.id);
+                        }}
                       />
                       <TouchableOpacity
                         onPress={() => handleWishlist(product)}

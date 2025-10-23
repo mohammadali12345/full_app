@@ -139,8 +139,14 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
             console.log('Wishlist API response:', response);
             setWishlist(prev => [...prev, response.item]);
             console.log('Successfully added to server wishlist');
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to add to server wishlist, adding locally:', error);
+
+            // Check if it's an authentication error
+            if (error?.message?.includes('auth') || error?.status === 401) {
+                throw new Error('auth_required');
+            }
+
             // Fallback to local storage if server fails
             const updatedWishlist = [...wishlist, wishlistItem];
             setWishlist(updatedWishlist);
@@ -166,8 +172,14 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
         try {
             // User is logged in, remove from server
             await removeFromWishlistAPI(productGid);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to remove from server wishlist:', error);
+
+            // Check if it's an authentication error
+            if (error?.message?.includes('auth') || error?.status === 401) {
+                throw new Error('auth_required');
+            }
+
             // Item already removed from local state, so no need to revert
         }
     };

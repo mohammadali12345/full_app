@@ -24,7 +24,7 @@ export async function loginWithShopify(params: {
 }
 
 export async function signup(params: { email: string; password: string; name?: string | null }) {
-  const response = await apiFetch<{ token: string; user: any }>("/auth/signup", {
+  const response = await apiFetch<{ token: string; user: any }>(endpoints.auth.signup, {
     method: "POST",
     body: JSON.stringify(params),
   });

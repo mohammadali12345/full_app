@@ -1,8 +1,10 @@
-import { View, Text, Image, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, Image, TouchableOpacity, ScrollView, StatusBar, StyleSheet, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '@/hooks/useAuth';
 import '../global.css';
 
 // Simple user type; replace with real user data when auth is wired
@@ -11,6 +13,8 @@ type User = { name?: string; email?: string; points?: number; level?: string } |
 export default function Profile() {
     const router = useRouter();
     const [user, setUser] = useState<User>(null);
+    const insets = useSafeAreaInsets();
+    const { user: authUser, logout } = useAuth();
 
     useEffect(() => {
         // TODO: Replace with real endpoint
@@ -36,97 +40,299 @@ export default function Profile() {
     );
 
     return (
-        <ScrollView className="flex-1 bg-white px-4 pt-6">
-            {/* Loyalty Card */}
-            <View className="rounded-3xl overflow-hidden mb-6">
-                <LinearGradient
-                    colors={["#A78BFA", "#C4B5FD"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={{ padding: 20 }}
-                >
-                    <View className="flex-row items-start justify-between">
-                        <View>
-                            <Text className="text-white/90 text-base">Glow Points</Text>
-                            <Text className="text-white text-4xl font-extrabold mt-1">{user?.points ?? 0}</Text>
-                            <Text className="text-white/90 mt-3">Level</Text>
-                        </View>
-                        <View className="w-12 h-12 rounded-full bg-white/20 items-center justify-center">
-                            <FontAwesome name="star" size={20} color="#FFFFFF" />
-                        </View>
-                    </View>
-
-                    {/* Sign in Button */}
-                    <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() => router.push('/login')}
-                        className="mt-6 self-start bg-black px-5 py-3 rounded-xl"
+        <View style={[styles.container, { paddingTop: insets.top + 100 }]}>
+            <StatusBar barStyle="dark-content" backgroundColor="white" />
+            <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+                {/* Loyalty Card */}
+                <View style={styles.loyaltyCard}>
+                    <LinearGradient
+                        colors={["#A78BFA", "#C4B5FD"]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.loyaltyGradient}
                     >
-                        <Text className="text-white font-semibold">SIGN IN</Text>
-                    </TouchableOpacity>
-                </LinearGradient>
-            </View>
+                        <View style={styles.loyaltyContent}>
+                            <View style={styles.loyaltyLeft}>
+                                <Text style={styles.loyaltySubtitle}>Glow Points</Text>
+                                <Text style={styles.loyaltyPoints}>{user?.points ?? 0}</Text>
+                                <Text style={styles.loyaltyWelcome}>
+                                    {authUser ? `Welcome, ${authUser.name || authUser.email}` : 'Level'}
+                                </Text>
+                            </View>
+                            <View style={styles.loyaltyIcon}>
+                                <FontAwesome name="star" size={20} color="#FFFFFF" />
+                            </View>
+                        </View>
 
-            {/* Stats Row */}
-            <View className="flex-row mb-6">
-                <StatTile label="Orders" value={0} />
-                <View style={{ width: 12 }} />
-                <StatTile label="Points" value={user?.points ?? 0} />
-            </View>
-
-            {/* Badges */}
-            <View className="items-center mb-6">
-                <View className="flex-row">
-                    <Badge label="Glow Ready" />
-                    <Badge label="Glow Up" />
-                    <Badge label="Glow Pro" />
-                    <Badge label="Glow Expert" />
+                        {/* Sign in Button - Only show if not authenticated */}
+                        {!authUser && (
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() => router.push('/login')}
+                                style={styles.signInButton}
+                            >
+                                <Text style={styles.signInText}>SIGN IN</Text>
+                            </TouchableOpacity>
+                        )}
+                    </LinearGradient>
                 </View>
-                <View className="h-[1px] bg-gray-200 w-full mt-4" />
-            </View>
 
-            {/* Action Rows */}
-            <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => router.push('/login')}
-                className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200"
-            >
-                <View className="flex-row items-center">
-                    <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                        <FontAwesome name="user-o" size={18} color="#111" />
+                {/* Stats Row */}
+                <View style={styles.statsRow}>
+                    <StatTile label="Orders" value={0} />
+                    <View style={{ width: 12 }} />
+                    <StatTile label="Points" value={user?.points ?? 0} />
+                </View>
+
+                {/* Badges */}
+                <View style={styles.badgesContainer}>
+                    <View style={styles.badgesRow}>
+                        <Badge label="Glow Ready" />
+                        <Badge label="Glow Up" />
+                        <Badge label="Glow Pro" />
+                        <Badge label="Glow Expert" />
                     </View>
-                    <Text className="ml-3 text-base font-semibold">Sign in</Text>
+                    <View style={styles.badgeDivider} />
                 </View>
-                <FontAwesome name="chevron-right" size={14} color="#888" />
-            </TouchableOpacity>
 
-            <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => router.push('/signup')}
-                className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200"
-            >
-                <View className="flex-row items-center">
-                    <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                        <FontAwesome name="user-plus" size={18} color="#111" />
-                    </View>
-                    <Text className="ml-3 text-base font-semibold">Create Account</Text>
-                </View>
-                <FontAwesome name="chevron-right" size={14} color="#888" />
-            </TouchableOpacity>
+                {/* Action Rows - Show all options for now */}
+                {false ? (
+                    // Not authenticated - show sign in options
+                    <>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => router.push('/login')}
+                            style={styles.actionRow}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="user-o" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>Sign in</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
 
-            <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => router.push('/settings')}
-                className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-10 border border-gray-200"
-            >
-                <View className="flex-row items-center">
-                    <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                        <FontAwesome name="cog" size={18} color="#111" />
-                    </View>
-                    <Text className="ml-3 text-base font-semibold">Settings</Text>
-                </View>
-                <FontAwesome name="chevron-right" size={14} color="#888" />
-            </TouchableOpacity>
-        </ScrollView>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => router.push('/signup')}
+                            style={styles.actionRow}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="user-plus" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>Create Account</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => router.push('/login')}
+                            style={[styles.actionRow, styles.lastActionRow]}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="cog" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>Settings</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
+                    </>
+                ) : (
+                    // Authenticated - show user options
+                    <>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => router.push('/(tabs)/wishlist')}
+                            style={styles.actionRow}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="heart" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>My Wishlist</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => router.push('/(tabs)/cart')}
+                            style={styles.actionRow}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="shopping-cart" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>My Cart</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => router.push('/settings')}
+                            style={styles.actionRow}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="cog" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>Settings</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => router.push('/orders')}
+                            style={styles.actionRow}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="shopping-bag" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>My Orders</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={logout}
+                            style={[styles.actionRow, styles.lastActionRow]}
+                        >
+                            <View style={styles.actionRowLeft}>
+                                <View style={styles.actionIcon}>
+                                    <FontAwesome name="sign-out" size={18} color="#111" />
+                                </View>
+                                <Text style={styles.actionText}>Logout</Text>
+                            </View>
+                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                        </TouchableOpacity>
+                    </>
+                )}
+            </ScrollView>
+        </View>
     );
 }
+
+const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: 'white',
+    },
+    scrollView: {
+        flex: 1,
+        backgroundColor: 'white',
+    },
+    scrollContent: {
+        paddingHorizontal: 16,
+        paddingBottom: 100,
+    },
+    loyaltyCard: {
+        borderRadius: 24,
+        overflow: 'hidden',
+        marginBottom: 24,
+    },
+    loyaltyGradient: {
+        padding: 20,
+    },
+    loyaltyContent: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+    },
+    loyaltyLeft: {
+        flex: 1,
+    },
+    loyaltySubtitle: {
+        color: 'rgba(255, 255, 255, 0.9)',
+        fontSize: 16,
+    },
+    loyaltyPoints: {
+        color: 'white',
+        fontSize: 36,
+        fontWeight: '800',
+        marginTop: 4,
+    },
+    loyaltyWelcome: {
+        color: 'rgba(255, 255, 255, 0.9)',
+        marginTop: 12,
+        fontSize: 16,
+    },
+    loyaltyIcon: {
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    signInButton: {
+        marginTop: 24,
+        alignSelf: 'flex-start',
+        backgroundColor: 'black',
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+        borderRadius: 12,
+    },
+    signInText: {
+        color: 'white',
+        fontWeight: '600',
+        fontSize: 16,
+    },
+    statsRow: {
+        flexDirection: 'row',
+        marginBottom: 24,
+    },
+    badgesContainer: {
+        alignItems: 'center',
+        marginBottom: 24,
+    },
+    badgesRow: {
+        flexDirection: 'row',
+    },
+    badgeDivider: {
+        height: 1,
+        backgroundColor: '#E5E7EB',
+        width: '100%',
+        marginTop: 16,
+    },
+    actionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: 'white',
+        paddingHorizontal: 16,
+        paddingVertical: 16,
+        borderRadius: 16,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: '#E5E7EB',
+    },
+    lastActionRow: {
+        marginBottom: 40,
+    },
+    actionRowLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    actionIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        backgroundColor: '#F3F4F6',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    actionText: {
+        marginLeft: 12,
+        fontSize: 16,
+        fontWeight: '600',
+        color: '#111',
+    },
+});

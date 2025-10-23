@@ -78,7 +78,9 @@ export const fetchProducts = async () => {
 // 🧾 Fetch Product by ID
 // ───────────────────────────────────────────────────────────
 export const fetchProductById = async (id: string) => {
-    const b = await tryBackend(() => apiFetch<any>(endpoints.shopify.productById(id)));
+    // Ensure the ID is properly encoded for URL
+    const encodedId = encodeURIComponent(id);
+    const b = await tryBackend(() => apiFetch<any>(endpoints.shopify.productById(encodedId)));
     if (b.ok) return b.data;
 
     const query = `

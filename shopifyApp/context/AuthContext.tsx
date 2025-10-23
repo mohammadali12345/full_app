@@ -11,7 +11,7 @@ type Ctx = {
 };
 
 const AuthContext = createContext<Ctx>({
-  user: null, tokens: null, login: async () => {}, logout: async () => {}, loading: true,
+  user: null, tokens: null, login: async () => { }, logout: async () => { }, loading: true,
 });
 
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -28,16 +28,28 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const login = async (email: string, password: string) => {
     setLoading(true);
-    const session = await loginWithShopify({ email, password });
-    setUser(session.user); setTokens(session.tokens);
-    setLoading(false);
+    try {
+      const session = await loginWithShopify({ email, password });
+      setUser(session.user); setTokens(session.tokens);
+    } catch (error) {
+      // Re-throw the error so the login form can handle it
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const logout = async () => {
     setLoading(true);
-    await logoutApi();
-    setUser(null); setTokens(null);
-    setLoading(false);
+    try {
+      await logoutApi();
+      setUser(null); setTokens(null);
+    } catch (error) {
+      // Even if logout API fails, clear local state
+      setUser(null); setTokens(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

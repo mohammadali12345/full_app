@@ -31,7 +31,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     // Don't attempt a second read here
     throw {
       status: res.status,
-      message: (data && data.message) || "Request failed",
+      message: (data && data.error) || (data && data.message) || "Request failed",
       details: data,
     };
   }

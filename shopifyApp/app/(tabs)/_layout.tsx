@@ -10,6 +10,7 @@ import { Pressable, View, Text } from 'react-native';
 import Colors from '@/constants/Colors';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
 import { useWishlist } from '@/context/WishlistContext';
+import { useCart } from '@/context/CartContext';
 
 // ❌ Remove this on native; it only affects web CSS
 // import "../../global.css";
@@ -27,6 +28,7 @@ function TabBarIcon({
 
 export default function TabLayout() {
   const { wishlist } = useWishlist();
+  const { cart } = useCart();
 
   return (
     <Tabs
@@ -101,7 +103,28 @@ export default function TabLayout() {
         name="cart"
         options={{
           title: 'Cart',
-          tabBarIcon: ({ color }) => <TabBarIcon name="shopping-cart" color={color} />,
+          tabBarIcon: ({ color }) => (
+            <View style={{ position: 'relative' }}>
+              <TabBarIcon name="shopping-cart" color={color} />
+              {cart.length > 0 && (
+                <View style={{
+                  position: 'absolute',
+                  top: -8,
+                  right: -8,
+                  backgroundColor: '#EF4444',
+                  borderRadius: 10,
+                  minWidth: 20,
+                  height: 20,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}>
+                  <Text style={{ color: 'white', fontSize: 12, fontWeight: 'bold' }}>
+                    {cart.length}
+                  </Text>
+                </View>
+              )}
+            </View>
+          ),
         }}
       />
 
