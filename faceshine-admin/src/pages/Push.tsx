@@ -49,7 +49,6 @@ export default function Push() {
   const [category, setCategory] = useState<'promotion' | 'order' | 'loyalty' | 'general' | 'abandoned_cart' | 'back_in_stock' | 'flash_sale' | 'birthday' | 'anniversary' | 'review_request'>('general');
   const [priority, setPriority] = useState<'high' | 'normal' | 'low'>('normal');
   const [scheduleTime, setScheduleTime] = useState("");
-  // Note: scheduleTime is reserved for future scheduling functionality
   const [imageUrl, setImageUrl] = useState("");
   const [actionUrl, setActionUrl] = useState("");
 
@@ -315,6 +314,56 @@ export default function Push() {
     }
   };
 
+  const scheduleNotification = async () => {
+    if (!title || !message || !scheduleTime) {
+      alert("Please fill in title, message, and schedule time");
+      return;
+    }
+
+    const scheduleDate = new Date(scheduleTime);
+    const now = new Date();
+
+    if (scheduleDate <= now) {
+      alert("Schedule time must be in the future");
+      return;
+    }
+
+    // For now, just show a confirmation and store in localStorage
+    // In the future, this would connect to a real scheduling system
+    const scheduledNotification = {
+      id: Date.now().toString(),
+      title,
+      body: message,
+      scheduledFor: scheduleDate.toISOString(),
+      data: {
+        category,
+        priority,
+        actionUrl,
+        imageUrl,
+        audience: targetUsers
+      },
+      status: 'scheduled'
+    };
+
+    // Store in localStorage for now
+    const existingScheduled = JSON.parse(localStorage.getItem('scheduledNotifications') || '[]');
+    existingScheduled.push(scheduledNotification);
+    localStorage.setItem('scheduledNotifications', JSON.stringify(existingScheduled));
+
+    // Reset form
+    setTitle("");
+    setMessage("");
+    setTargetUsers('all');
+    setCategory('general');
+    setPriority('normal');
+    setScheduleTime("");
+    setImageUrl("");
+    setActionUrl("");
+    setSelectedTemplate("");
+
+    alert(`Notification scheduled for ${scheduleDate.toLocaleString()}!\n\nNote: This is a demo version. In production, this would be stored in the database and sent automatically at the scheduled time.`);
+  };
+
   const useTemplate = (template: NotificationTemplate) => {
     setTitle(template.title);
     setMessage(template.message);
@@ -367,17 +416,6 @@ export default function Push() {
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Push Notifications Dashboard</h1>
           <p className="text-sm text-gray-600 mt-1">Engage users with targeted notifications and campaigns</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button className="bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 transition-colors">
-            Export Analytics
-          </button>
-          <button className="bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 transition-colors flex items-center gap-2">
-            Campaign Settings
-            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
-            </svg>
-          </button>
         </div>
       </div>
 
@@ -579,6 +617,18 @@ export default function Push() {
               </div>
             </div>
 
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Schedule Time (Optional)</label>
+              <input
+                type="datetime-local"
+                value={scheduleTime}
+                onChange={(e) => setScheduleTime(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                min={new Date().toISOString().slice(0, 16)}
+              />
+              <p className="text-xs text-gray-500 mt-1">Leave empty to send immediately</p>
+            </div>
+
             <div className="flex items-center gap-4">
               <button
                 onClick={sendNotification}
@@ -592,7 +642,8 @@ export default function Push() {
               </button>
 
               <button
-                disabled={!title || !message}
+                onClick={scheduleNotification}
+                disabled={!title || !message || !scheduleTime}
                 className="bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 px-6 py-2 rounded-lg text-sm font-medium text-white transition-colors flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -645,14 +696,6 @@ export default function Push() {
         <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold text-gray-900">Campaign History</h3>
-            <div className="flex items-center gap-2">
-              <button className="text-sm text-blue-600 hover:text-blue-700 font-medium">
-                Export Data
-              </button>
-              <button className="text-sm text-gray-600 hover:text-gray-700 font-medium">
-                Filter
-              </button>
-            </div>
           </div>
         </div>
 

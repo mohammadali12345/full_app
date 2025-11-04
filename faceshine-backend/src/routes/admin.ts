@@ -324,6 +324,7 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
         res.json({ sent: expoTokens.length, results });
     });
 
+
     const orders = rows.map((lp) => {
         const meta = (lp.meta ?? {}) as any;
         const total = Number(meta.total_price ?? 0);
@@ -381,6 +382,51 @@ r.get("/orders/:id", auth, adminOnly, async (req, res) => {
         paymentStatus: meta.financial_status,
         notes: meta.notes,
     });
+});
+
+/** Cancel order */
+r.post("/orders/:id/cancel", auth, adminOnly, async (req, res) => {
+    const orderId = req.params.id;
+
+    if (!orderId) {
+        return res.status(400).json({ error: "Order ID is required" });
+    }
+
+    try {
+        // Update the loyalty point to mark order as cancelled
+        const loyaltyPoint = await prisma.loyaltyPoint.findFirst({
+            where: {
+                reason: "order_paid",
+                meta: {
+                    path: ["order_id"],
+                    equals: orderId,
+                },
+            },
+        });
+
+        if (!loyaltyPoint) {
+            return res.status(404).json({ error: "Order not found" });
+        }
+
+        // Create a new loyalty point entry to mark the order as cancelled
+        const meta = (loyaltyPoint.meta ?? {}) as any;
+        await prisma.loyaltyPoint.create({
+            data: {
+                userId: loyaltyPoint.userId,
+                delta: 0,
+                reason: "order_cancelled",
+                meta: {
+                    ...meta,
+                    cancelled_at: new Date().toISOString(),
+                },
+            },
+        });
+
+        res.json({ ok: true });
+    } catch (error) {
+        console.error("[/admin/orders/:id/cancel] error:", error);
+        res.status(500).json({ error: "Failed to cancel order" });
+    }
 });
 
 /** Wishlist management */

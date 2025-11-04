@@ -1,6 +1,6 @@
 // src/pages/Orders.tsx
 import { useEffect, useMemo, useState } from "react";
-import { listOrders, markFulfilled, refundOrder, type OrderRow } from "../api/orders";
+import { listOrders, cancelOrder, type OrderRow } from "../api/orders";
 import { motion } from "framer-motion";
 
 export default function Orders() {
@@ -9,7 +9,6 @@ export default function Orders() {
     const [q, setQ] = useState<string>("");
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>("");
-    const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set());
     const [sortBy, setSortBy] = useState<"date" | "total" | "status">("date");
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
     const [currentPage, setCurrentPage] = useState(1);
@@ -88,41 +87,6 @@ export default function Orders() {
         return stats;
     }, [rows]);
 
-    // Bulk actions
-    const handleBulkAction = async (action: 'fulfill' | 'refund') => {
-        const promises = Array.from(selectedOrders).map(orderId => {
-            if (action === 'fulfill') return markFulfilled(orderId);
-            if (action === 'refund') return refundOrder(orderId);
-        });
-
-        try {
-            await Promise.all(promises);
-            setSelectedOrders(new Set());
-            // Refresh data
-            const data = await listOrders(status ? { status } : undefined);
-            setRows(data);
-        } catch (error) {
-            setError(`Failed to ${action} selected orders`);
-        }
-    };
-
-    const handleSelectAll = () => {
-        if (selectedOrders.size === paginatedOrders.length) {
-            setSelectedOrders(new Set());
-        } else {
-            setSelectedOrders(new Set(paginatedOrders.map(o => o.id)));
-        }
-    };
-
-    const handleSelectOrder = (orderId: string) => {
-        const newSelected = new Set(selectedOrders);
-        if (newSelected.has(orderId)) {
-            newSelected.delete(orderId);
-        } else {
-            newSelected.add(orderId);
-        }
-        setSelectedOrders(newSelected);
-    };
 
     return (
         <div className="space-y-6">
@@ -133,23 +97,6 @@ export default function Orders() {
                     <p className="text-sm text-gray-600 mt-1">Manage and track all customer orders</p>
                 </div>
                 <div className="flex items-center gap-3">
-                    {selectedOrders.size > 0 && (
-                        <div className="flex items-center gap-2 mr-4">
-                            <span className="text-sm text-gray-600">{selectedOrders.size} selected</span>
-                            <button
-                                onClick={() => handleBulkAction('fulfill')}
-                                className="bg-green-600 hover:bg-green-700 px-3 py-1 rounded text-sm font-medium text-white transition-colors"
-                            >
-                                Fulfill
-                            </button>
-                            <button
-                                onClick={() => handleBulkAction('refund')}
-                                className="bg-red-600 hover:bg-red-700 px-3 py-1 rounded text-sm font-medium text-white transition-colors"
-                            >
-                                Refund
-                            </button>
-                        </div>
-                    )}
                     <button className="bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 transition-colors">
                         Export
                     </button>
@@ -330,14 +277,6 @@ export default function Orders() {
                     <table className="w-full">
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
-                                <th className="px-6 py-3 text-left">
-                                    <input
-                                        type="checkbox"
-                                        className="rounded border-gray-300"
-                                        checked={selectedOrders.size === paginatedOrders.length && paginatedOrders.length > 0}
-                                        onChange={handleSelectAll}
-                                    />
-                                </th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
@@ -357,14 +296,6 @@ export default function Orders() {
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ duration: 0.2 }}
                                 >
-                                    <td className="px-6 py-4">
-                                        <input
-                                            type="checkbox"
-                                            className="rounded border-gray-300"
-                                            checked={selectedOrders.has(o.id)}
-                                            onChange={() => handleSelectOrder(o.id)}
-                                        />
-                                    </td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-2">
                                             <span className="font-medium text-blue-600 cursor-pointer hover:text-blue-800">
@@ -417,36 +348,26 @@ export default function Orders() {
                                         </span>
                                     </td>
                                     <td className="px-6 py-4">
-                                        <div className="flex items-center gap-2">
-                                            <button
-                                                onClick={() => window.location.href = `/orders/${o.id}`}
-                                                className="text-blue-600 hover:text-blue-800 text-sm font-medium"
-                                            >
-                                                View
-                                            </button>
-                                            {o.status === 'paid' && (
-                                                <button
-                                                    onClick={async () => {
-                                                        try {
-                                                            await markFulfilled(o.id);
-                                                            const data = await listOrders(status ? { status } : undefined);
-                                                            setRows(data);
-                                                        } catch (error) {
-                                                            setError('Failed to fulfill order');
-                                                        }
-                                                    }}
-                                                    className="text-green-600 hover:text-green-800 text-sm font-medium"
-                                                >
-                                                    Fulfill
-                                                </button>
-                                            )}
-                                        </div>
+                                        <button
+                                            onClick={async () => {
+                                                try {
+                                                    await cancelOrder(o.id);
+                                                    const data = await listOrders(status ? { status } : undefined);
+                                                    setRows(data);
+                                                } catch (error) {
+                                                    setError('Failed to cancel order');
+                                                }
+                                            }}
+                                            className="bg-red-600 hover:bg-red-700 px-3 py-1 rounded text-sm font-medium text-white transition-colors"
+                                        >
+                                            Cancel Order
+                                        </button>
                                     </td>
                                 </motion.tr>
                             ))}
                             {loading && (
                                 <tr>
-                                    <td colSpan={9} className="px-6 py-12 text-center text-gray-500">
+                                    <td colSpan={8} className="px-6 py-12 text-center text-gray-500">
                                         <div className="flex items-center justify-center gap-2">
                                             <svg className="animate-spin h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24">
                                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -459,7 +380,7 @@ export default function Orders() {
                             )}
                             {!loading && paginatedOrders.length === 0 && (
                                 <tr>
-                                    <td colSpan={9} className="px-6 py-12 text-center">
+                                    <td colSpan={8} className="px-6 py-12 text-center">
                                         <div className="flex flex-col items-center gap-3">
                                             <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -519,8 +440,8 @@ export default function Orders() {
                                         key={page}
                                         onClick={() => setCurrentPage(page)}
                                         className={`px-3 py-1 text-sm rounded-md transition-colors ${currentPage === page
-                                                ? 'bg-blue-600 text-white'
-                                                : 'text-gray-700 hover:bg-gray-100'
+                                            ? 'bg-blue-600 text-white'
+                                            : 'text-gray-700 hover:bg-gray-100'
                                             }`}
                                     >
                                         {page}

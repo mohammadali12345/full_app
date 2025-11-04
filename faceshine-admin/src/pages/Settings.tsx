@@ -1,7 +1,6 @@
 // src/pages/Settings.tsx
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { getSettings, updateSettings, type Settings } from "../api/settings";
-import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 
 type Form = Settings & {
@@ -35,20 +34,6 @@ type Form = Settings & {
     twoFactorAuth?: boolean;
     sessionTimeout?: number;
     passwordPolicy?: string;
-    ipWhitelist?: string;
-
-    // Integration settings
-    analyticsEnabled?: boolean;
-    googleAnalyticsId?: string;
-    facebookPixelId?: string;
-    mailchimpApiKey?: string;
-    stripeApiKey?: string;
-
-    // App settings
-    maintenanceMode?: boolean;
-    debugMode?: boolean;
-    autoBackup?: boolean;
-    backupFrequency?: string;
 
     // local-only helpers
     _dirty?: boolean;
@@ -86,18 +71,6 @@ const DEFAULTS: Form = {
     twoFactorAuth: false,
     sessionTimeout: 30,
     passwordPolicy: "medium",
-    ipWhitelist: "",
-
-    analyticsEnabled: true,
-    googleAnalyticsId: "",
-    facebookPixelId: "",
-    mailchimpApiKey: "",
-    stripeApiKey: "",
-
-    maintenanceMode: false,
-    debugMode: false,
-    autoBackup: true,
-    backupFrequency: "daily",
 
     _dirty: false,
     _activeTab: "general"
@@ -108,9 +81,7 @@ const SETTINGS_TABS = [
     { id: "branding", name: "Branding", icon: "🎨" },
     { id: "loyalty", name: "Loyalty", icon: "🎁" },
     { id: "notifications", name: "Notifications", icon: "🔔" },
-    { id: "security", name: "Security", icon: "🔒" },
-    { id: "integrations", name: "Integrations", icon: "🔗" },
-    { id: "advanced", name: "Advanced", icon: "⚡" }
+    { id: "security", name: "Security", icon: "🔒" }
 ];
 
 export default function SettingsPage() {
@@ -277,20 +248,6 @@ export default function SettingsPage() {
                 twoFactorAuth: form.twoFactorAuth ?? false,
                 sessionTimeout: Number(form.sessionTimeout ?? 30),
                 passwordPolicy: form.passwordPolicy ?? "medium",
-                ipWhitelist: (form.ipWhitelist ?? "").trim(),
-
-                // Integration settings
-                analyticsEnabled: form.analyticsEnabled ?? true,
-                googleAnalyticsId: (form.googleAnalyticsId ?? "").trim(),
-                facebookPixelId: (form.facebookPixelId ?? "").trim(),
-                mailchimpApiKey: (form.mailchimpApiKey ?? "").trim(),
-                stripeApiKey: (form.stripeApiKey ?? "").trim(),
-
-                // Advanced settings
-                maintenanceMode: form.maintenanceMode ?? false,
-                debugMode: form.debugMode ?? false,
-                autoBackup: form.autoBackup ?? true,
-                backupFrequency: form.backupFrequency ?? "daily",
             };
 
             await updateSettings(payload);
@@ -312,8 +269,8 @@ export default function SettingsPage() {
             {/* Enhanced Header */}
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold text-gray-900">Settings Dashboard</h1>
-                    <p className="text-sm text-gray-600 mt-1">Configure your FaceShine application settings</p>
+                    <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">Settings Dashboard</h1>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Configure your FaceShine application settings</p>
                 </div>
                 <div className="flex items-center gap-3">
                     {form._dirty && (
@@ -353,15 +310,15 @@ export default function SettingsPage() {
             </div>
 
             {/* Settings Navigation Tabs */}
-            <div className="bg-white rounded-lg border border-gray-200 p-1">
+            <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-1">
                 <div className="flex flex-wrap gap-1">
                     {SETTINGS_TABS.map((tab) => (
                         <button
                             key={tab.id}
                             onClick={() => setTab(tab.id)}
                             className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${form._activeTab === tab.id
-                                    ? 'bg-blue-600 text-white'
-                                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+                                ? 'bg-blue-600 text-white'
+                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800'
                                 }`}
                         >
                             <span>{tab.icon}</span>
@@ -372,25 +329,23 @@ export default function SettingsPage() {
             </div>
 
             {/* Settings Content */}
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
+            <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
                 {form._activeTab === "general" && <GeneralSettings form={form} setField={setField} />}
                 {form._activeTab === "branding" && <BrandingSettings form={form} setField={setField} />}
                 {form._activeTab === "loyalty" && <LoyaltySettings form={form} setField={setField} />}
                 {form._activeTab === "notifications" && <NotificationSettings form={form} setField={setField} />}
                 {form._activeTab === "security" && <SecuritySettings form={form} setField={setField} />}
-                {form._activeTab === "integrations" && <IntegrationSettings form={form} setField={setField} />}
-                {form._activeTab === "advanced" && <AdvancedSettings form={form} setField={setField} />}
             </div>
 
             {/* Action Buttons */}
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
+            <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
                 <div className="flex items-center justify-between">
-                    <div className="text-sm text-gray-600">
+                    <div className="text-sm text-gray-600 dark:text-gray-400">
                         {form._dirty ? "You have unsaved changes" : "All changes saved"}
                     </div>
                     <div className="flex items-center gap-3">
                         <button
-                            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 transition-colors"
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 transition-colors"
                             onClick={reset}
                             disabled={saving || !form._dirty}
                             title="Revert unsaved edits"
@@ -432,8 +387,8 @@ function GeneralSettings({ form, setField }: { form: Form; setField: any }) {
     return (
         <div className="space-y-6">
             <div className="mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">General Settings</h3>
-                <p className="text-sm text-gray-500">Basic store information and configuration</p>
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">General Settings</h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Basic store information and configuration</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -542,8 +497,8 @@ function BrandingSettings({ form, setField }: { form: Form; setField: any }) {
     return (
         <div className="space-y-6">
             <div className="mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">Branding Settings</h3>
-                <p className="text-sm text-gray-500">Configure your store branding and Shopify integration</p>
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Branding Settings</h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Configure your store branding and Shopify integration</p>
             </div>
 
             <div>
@@ -579,17 +534,87 @@ function BrandingSettings({ form, setField }: { form: Form; setField: any }) {
             </div>
 
             <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Theme</label>
-                <select
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    value={form.theme ?? "light"}
-                    onChange={setField("theme")}
-                >
-                    <option value="light">Light</option>
-                    <option value="dark">Dark</option>
-                    <option value="system">System</option>
-                </select>
-                <p className="mt-1 text-xs text-gray-500">Applied live to the admin UI for preview.</p>
+                <label className="block text-sm font-medium text-gray-700 mb-4">Theme Selection</label>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Light Theme Option */}
+                    <div
+                        className={`relative cursor-pointer rounded-lg border-2 p-4 transition-all ${form.theme === "light"
+                            ? "border-blue-500 bg-blue-50"
+                            : "border-gray-200 bg-white hover:border-gray-300"
+                            }`}
+                        onClick={() => setField("theme")({ target: { value: "light" } } as any)}
+                    >
+                        <div className="flex items-center justify-center mb-3">
+                            <div className="w-12 h-12 bg-white border-2 border-gray-300 rounded-lg flex items-center justify-center">
+                                <svg className="w-6 h-6 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clipRule="evenodd" />
+                                </svg>
+                            </div>
+                        </div>
+                        <h4 className="font-medium text-gray-900 dark:text-gray-100 text-center">Light Theme</h4>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 text-center mt-1">Clean and bright interface</p>
+                        {form.theme === "light" && (
+                            <div className="absolute top-2 right-2">
+                                <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                </svg>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Dark Theme Option */}
+                    <div
+                        className={`relative cursor-pointer rounded-lg border-2 p-4 transition-all ${form.theme === "dark"
+                            ? "border-blue-500 bg-blue-50"
+                            : "border-gray-200 bg-white hover:border-gray-300"
+                            }`}
+                        onClick={() => setField("theme")({ target: { value: "dark" } } as any)}
+                    >
+                        <div className="flex items-center justify-center mb-3">
+                            <div className="w-12 h-12 bg-gray-800 border-2 border-gray-600 rounded-lg flex items-center justify-center">
+                                <svg className="w-6 h-6 text-gray-300" fill="currentColor" viewBox="0 0 20 20">
+                                    <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+                                </svg>
+                            </div>
+                        </div>
+                        <h4 className="font-medium text-gray-900 dark:text-gray-100 text-center">Dark Theme</h4>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 text-center mt-1">Easy on the eyes</p>
+                        {form.theme === "dark" && (
+                            <div className="absolute top-2 right-2">
+                                <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                </svg>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* System Theme Option */}
+                    <div
+                        className={`relative cursor-pointer rounded-lg border-2 p-4 transition-all ${form.theme === "system"
+                            ? "border-blue-500 bg-blue-50"
+                            : "border-gray-200 bg-white hover:border-gray-300"
+                            }`}
+                        onClick={() => setField("theme")({ target: { value: "system" } } as any)}
+                    >
+                        <div className="flex items-center justify-center mb-3">
+                            <div className="w-12 h-12 bg-gradient-to-r from-gray-100 to-gray-800 border-2 border-gray-300 rounded-lg flex items-center justify-center">
+                                <svg className="w-6 h-6 text-gray-600" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z" clipRule="evenodd" />
+                                </svg>
+                            </div>
+                        </div>
+                        <h4 className="font-medium text-gray-900 dark:text-gray-100 text-center">System</h4>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 text-center mt-1">Follows device settings</p>
+                        {form.theme === "system" && (
+                            <div className="absolute top-2 right-2">
+                                <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                </svg>
+                            </div>
+                        )}
+                    </div>
+                </div>
+                <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">Theme changes are applied live to the admin UI for preview.</p>
             </div>
         </div>
     );
@@ -848,180 +873,10 @@ function SecuritySettings({ form, setField }: { form: Form; setField: any }) {
                 </div>
             </div>
 
-            <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">IP Whitelist (Optional)</label>
-                <textarea
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 h-20"
-                    placeholder="192.168.1.1&#10;10.0.0.0/8&#10;203.0.113.0/24"
-                    value={form.ipWhitelist ?? ""}
-                    onChange={setField("ipWhitelist")}
-                />
-                <p className="mt-1 text-xs text-gray-500">One IP address or CIDR block per line. Leave empty to allow all IPs.</p>
-            </div>
         </div>
     );
 }
 
-function IntegrationSettings({ form, setField }: { form: Form; setField: any }) {
-    return (
-        <div className="space-y-6">
-            <div className="mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">Integration Settings</h3>
-                <p className="text-sm text-gray-500">Configure third-party integrations and analytics</p>
-            </div>
-
-            <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                    <div>
-                        <h4 className="font-medium text-gray-900">Analytics</h4>
-                        <p className="text-sm text-gray-500">Enable analytics tracking</p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={form.analyticsEnabled ?? true}
-                            onChange={setField("analyticsEnabled")}
-                        />
-                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Google Analytics ID</label>
-                    <input
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="G-XXXXXXXXXX"
-                        value={form.googleAnalyticsId ?? ""}
-                        onChange={setField("googleAnalyticsId")}
-                    />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Facebook Pixel ID</label>
-                    <input
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="123456789012345"
-                        value={form.facebookPixelId ?? ""}
-                        onChange={setField("facebookPixelId")}
-                    />
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Mailchimp API Key</label>
-                    <input
-                        type="password"
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="••••••••••••••••"
-                        value={form.mailchimpApiKey ?? ""}
-                        onChange={setField("mailchimpApiKey")}
-                    />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Stripe API Key</label>
-                    <input
-                        type="password"
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="sk_test_••••••••••••••••"
-                        value={form.stripeApiKey ?? ""}
-                        onChange={setField("stripeApiKey")}
-                    />
-                </div>
-            </div>
-        </div>
-    );
-}
-
-function AdvancedSettings({ form, setField }: { form: Form; setField: any }) {
-    return (
-        <div className="space-y-6">
-            <div className="mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">Advanced Settings</h3>
-                <p className="text-sm text-gray-500">System configuration and maintenance options</p>
-            </div>
-
-            <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                    <div>
-                        <h4 className="font-medium text-gray-900">Maintenance Mode</h4>
-                        <p className="text-sm text-gray-500">Temporarily disable the store for maintenance</p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={form.maintenanceMode ?? false}
-                            onChange={setField("maintenanceMode")}
-                        />
-                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
-                </div>
-
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                    <div>
-                        <h4 className="font-medium text-gray-900">Debug Mode</h4>
-                        <p className="text-sm text-gray-500">Enable detailed error logging and debugging</p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={form.debugMode ?? false}
-                            onChange={setField("debugMode")}
-                        />
-                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
-                </div>
-
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                    <div>
-                        <h4 className="font-medium text-gray-900">Auto Backup</h4>
-                        <p className="text-sm text-gray-500">Automatically backup data and settings</p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={form.autoBackup ?? true}
-                            onChange={setField("autoBackup")}
-                        />
-                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
-                </div>
-            </div>
-
-            <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Backup Frequency</label>
-                <select
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    value={form.backupFrequency ?? "daily"}
-                    onChange={setField("backupFrequency")}
-                >
-                    <option value="hourly">Hourly</option>
-                    <option value="daily">Daily</option>
-                    <option value="weekly">Weekly</option>
-                    <option value="monthly">Monthly</option>
-                </select>
-                <p className="mt-1 text-xs text-gray-500">How often to create automatic backups</p>
-            </div>
-
-            <div className="border-t border-gray-200 pt-6">
-                <h4 className="font-medium text-gray-900 mb-4">Danger Zone</h4>
-                <div className="space-y-3">
-                    <button className="w-full px-4 py-2 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 transition-colors">
-                        Reset All Settings
-                    </button>
-                    <button className="w-full px-4 py-2 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 transition-colors">
-                        Clear All Data
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
 
 function LogoPreview({ url }: { url: string }) {
     const [ok, setOk] = useState<boolean>(true);

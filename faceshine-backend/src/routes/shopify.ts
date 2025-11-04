@@ -82,6 +82,16 @@ r.get("/search", async (req, res) => {
 });
 
 r.get("/products/:id", async (req, res) => {
+  let productId = req.params.id;
+
+  // Handle URL encoded GIDs
+  productId = decodeURIComponent(productId);
+
+  // Ensure the ID is a proper GID format
+  if (!productId.startsWith('gid://')) {
+    productId = `gid://shopify/Product/${productId}`;
+  }
+
   const q = `query ($id: ID!) {
     product(id: $id) {
       id
@@ -90,11 +100,26 @@ r.get("/products/:id", async (req, res) => {
       productType
       tags
       images(first: 10) { edges { node { url } } }
-      variants(first: 10) { edges { node { title price { amount currencyCode } } } }
+      variants(first: 10) { edges { node { id title price { amount currencyCode } availableForSale } } }
+      priceRange {
+        minVariantPrice {
+          amount
+          currencyCode
+        }
+        maxVariantPrice {
+          amount
+          currencyCode
+        }
+      }
+      options {
+        id
+        name
+        values
+      }
     }
   }`;
   try {
-    const json = await sf<any>(q, { id: req.params.id });
+    const json = await sf<any>(q, { id: productId });
     return res.json(json);
   } catch (e) {
     return upstreamFail(res, e);
@@ -106,18 +131,123 @@ r.get("/banners", async (_req, res) => {
     if (!ADMIN_TOKEN) {
       return res.status(500).json({ message: "Missing SHOPIFY_ADMIN_TOKEN" });
     }
-    const r2 = await fetch(`${ADMIN_API_URL}/files.json`, {
-      headers: {
-        "Content-Type": "application/json",
-        "X-Shopify-Access-Token": ADMIN_TOKEN,
+
+    // Try to get banner files from theme assets first
+    try {
+      // First try to get all files to see what's available
+      const r2 = await fetch(`${ADMIN_API_URL}/files.json?fields=id,filename,url,content_type,alt&limit=100`, {
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shopify-Access-Token": ADMIN_TOKEN,
+        },
+      });
+      const text = await r2.text();
+      let json: any = null;
+      try { json = text ? JSON.parse(text) : {}; } catch { json = text; }
+
+      if (r2.ok && Array.isArray(json?.files) && json.files.length > 0) {
+        console.log(`Found ${json.files.length} total files in store`);
+
+        // Log all image files to see what's available
+        const allImages = json.files.filter((file: any) => file.content_type?.startsWith('image/'));
+        console.log('Available image files:', allImages.map((f: any) => f.filename));
+
+        // Filter for banner images specifically
+        const bannerFiles = json.files.filter((file: any) => {
+          const filename = file.filename?.toLowerCase() || '';
+          const contentType = file.content_type || '';
+          return (
+            contentType.startsWith('image/') &&
+            (filename.includes('banner') ||
+              filename.includes('hero') ||
+              filename.includes('promo') ||
+              filename.includes('slide') ||
+              filename.includes('carousel') ||
+              filename.includes('ksecret') ||
+              filename.includes('celimax') ||
+              filename.includes('faceshine') ||
+              filename.includes('homepage') ||
+              filename.includes('main') ||
+              filename.includes('featured'))
+          );
+        });
+
+        if (bannerFiles.length > 0) {
+          console.log(`Found ${bannerFiles.length} banner files from theme assets`);
+          return res.json(bannerFiles);
+        }
+      }
+    } catch (fileError) {
+      console.log("Files API failed, trying collections as banners");
+    }
+
+    // Fallback: Use known banner URLs (but log this as a fallback)
+    console.log("Using fallback banner URLs - consider uploading banner images to your store");
+
+    const fallbackBanners = [
+      {
+        id: "banner-ksecret",
+        url: "https://cdn.shopify.com/s/files/1/0086/5271/8161/files/ksecret_korean_skincare_lebanon.png?v=1756120829",
+        alt: "K-Secret Korean Skincare Lebanon",
+        filename: "ksecret_korean_skincare_lebanon.png",
+        content_type: "image/png"
       },
-    });
-    const text = await r2.text();
-    let json: any = null;
-    try { json = text ? JSON.parse(text) : {}; } catch { json = text; }
-    if (!r2.ok) return upstreamFail(res, json);
-    const files = Array.isArray(json?.files) ? json.files : [];
-    return res.json(files);
+      {
+        id: "banner-celimax",
+        url: "https://faceshine.me/cdn/shop/files/celimax_Banner_prettieshk_1800x600_1350x450_6949ff4f-58ed-4154-84fe-81b7aa3ea36b.webp?v=1753127954&width=2000",
+        alt: "Celimax Banner",
+        filename: "celimax_Banner_prettieshk.webp",
+        content_type: "image/webp"
+      },
+      {
+        id: "banner-faceshine",
+        url: "https://cdn.shopify.com/s/files/1/0086/5271/8161/files/Faceshine_Website_Banner_2023_900_x_650_px_1880_x_720_px_2.jpg?v=1728712007",
+        alt: "FaceShine Website Banner",
+        filename: "Faceshine_Website_Banner_2023.jpg",
+        content_type: "image/jpeg"
+      }
+    ];
+
+    // Fallback: Use collections with their first product image as banners
+    const collectionsQuery = `query {
+      collections(first: 5) {
+        edges {
+          node {
+            id
+            title
+            description
+            products(first: 1) {
+              edges {
+                node {
+                  images(first: 1) {
+                    edges {
+                      node {
+                        url
+                        altText
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }`;
+
+    const collectionsResult = await sf<any>(collectionsQuery);
+    const collections = collectionsResult.collections.edges
+      .filter((edge: any) => edge.node.products?.edges?.[0]?.node?.images?.edges?.[0]?.node?.url)
+      .map((edge: any) => ({
+        id: edge.node.id,
+        url: edge.node.products.edges[0].node.images.edges[0].node.url,
+        alt: edge.node.title,
+        filename: `collection-${edge.node.title.toLowerCase().replace(/\s+/g, '-')}.jpg`,
+        content_type: 'image/jpeg'
+      }));
+
+    console.log(`Returning ${fallbackBanners.length} fallback banner images`);
+    return res.json(fallbackBanners);
   } catch (e) {
     return upstreamFail(res, e);
   }

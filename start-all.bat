@@ -1,15 +1,19 @@
 @echo off
+setlocal ENABLEDELAYEDEXPANSION
 echo Starting all FaceShine applications...
 echo.
 
+rem Resolve this script's directory
+set "ROOT=%~dp0"
+
 echo Starting Backend Server...
-start "FaceShine Backend" cmd /k "cd faceshine-backend && npm run dev"
+start "FaceShine Backend" cmd /k "cd /d "%ROOT%faceshine-backend" && npm run dev"
 
 echo Starting Admin Panel...
-start "FaceShine Admin" cmd /k "cd faceshine-admin && npm run dev"
+start "FaceShine Admin" cmd /k "cd /d "%ROOT%faceshine-admin" && npm run dev"
 
 echo Starting Shopify App...
-start "FaceShine Shopify App" cmd /k "cd shopifyApp && npm start"
+start "FaceShine Shopify App" cmd /k "cd /d "%ROOT%shopifyApp" && npm start"
 
 echo.
 echo All applications are starting in separate windows...
@@ -18,6 +22,16 @@ echo Admin: http://localhost:5173 (Vite default)
 echo Shopify App: Expo development server will show QR code
 echo.
 pause
+
+
+
+
+
+
+
+
+
+
 
 
 
