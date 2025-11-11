@@ -39,25 +39,38 @@ r.get("/search", async (req, res) => {
     return res.status(400).json({ message: "Search query is required" });
   }
 
-  const searchQuery = `{
-    products(first: 20, query: "${query}") {
+  const searchQuery = `query SearchProducts($query: String!) {
+    products(first: 20, query: $query) {
       edges {
         node {
           id
           title
           description
           availableForSale
-          images(first: 1) { 
-            edges { 
-              node { 
-                url 
-              } 
-            } 
+          images(first: 1) {
+            edges {
+              node {
+                url
+              }
+            }
           }
           priceRange {
             minVariantPrice {
               amount
               currencyCode
+            }
+          }
+          variants(first: 5) {
+            edges {
+              node {
+                id
+                title
+                availableForSale
+                price {
+                  amount
+                  currencyCode
+                }
+              }
             }
           }
         }
@@ -66,15 +79,29 @@ r.get("/search", async (req, res) => {
   }`;
 
   try {
-    const json = await sf<any>(searchQuery);
-    const products = json.products.edges.map((edge: any) => ({
-      id: edge.node.id,
-      title: edge.node.title,
-      description: edge.node.description,
-      price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
-      image: edge.node.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300',
-      availableForSale: edge.node.availableForSale
-    }));
+    const json = await sf<any>(searchQuery, { query });
+    const products = json.products.edges.map((edge: any) => {
+      const variantEdges = edge.node.variants?.edges ?? [];
+      const variants = variantEdges.map((variantEdge: any) => ({
+        id: variantEdge?.node?.id ?? null,
+        title: variantEdge?.node?.title ?? null,
+        availableForSale: variantEdge?.node?.availableForSale ?? null,
+        price: variantEdge?.node?.price ?? null,
+      }));
+
+      return {
+        id: edge.node.id,
+        title: edge.node.title,
+        description: edge.node.description,
+        price: `$${edge.node.priceRange?.minVariantPrice?.amount || "0.00"}`,
+        image:
+          edge.node.images?.edges?.[0]?.node?.url ||
+          "https://via.placeholder.com/300",
+        availableForSale: edge.node.availableForSale,
+        variantId: variants[0]?.id ?? null,
+        variants,
+      };
+    });
     return res.json(products);
   } catch (e) {
     return upstreamFail(res, e);
@@ -500,15 +527,30 @@ r.post("/checkout", async (req, res) => {
       }
     }`;
 
-    const json = await sf<any>(createCartQuery);
-    const errors = json?.data?.cartCreate?.userErrors ?? [];
+    const data = await sf<{
+      cartCreate?: {
+        cart?: { checkoutUrl?: string | null } | null;
+        userErrors?: Array<{ field?: string[] | null; message: string }>;
+      };
+    }>(createCartQuery);
+
+    if (!data?.cartCreate) {
+      console.error("cartCreate mutation returned no data:", data);
+      return res.status(502).json({ message: "Invalid response from Shopify", detail: data });
+    }
+
+    console.log(
+      "cartCreate response",
+      JSON.stringify(data?.cartCreate ?? null, null, 2)
+    );
+    const errors = data?.cartCreate?.userErrors ?? [];
 
     if (errors.length) {
       console.error("Cart creation errors:", errors);
       return res.status(400).json({ message: "cart creation error", errors });
     }
 
-    const checkoutUrl = json?.data?.cartCreate?.cart?.checkoutUrl;
+    const checkoutUrl = data?.cartCreate?.cart?.checkoutUrl;
     if (!checkoutUrl) {
       return res.status(502).json({ message: "No checkout URL from Shopify" });
     }
