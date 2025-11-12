@@ -35,20 +35,20 @@ r.get("/search", async (req, res) => {
     if (!query) {
         return res.status(400).json({ message: "Search query is required" });
     }
-    const searchQuery = `{
-    products(first: 20, query: "${query}") {
+    const searchQuery = `query SearchProducts($query: String!) {
+    products(first: 20, query: $query) {
       edges {
         node {
           id
           title
           description
           availableForSale
-          images(first: 1) { 
-            edges { 
-              node { 
-                url 
-              } 
-            } 
+          images(first: 1) {
+            edges {
+              node {
+                url
+              }
+            }
           }
           priceRange {
             minVariantPrice {
@@ -56,20 +56,45 @@ r.get("/search", async (req, res) => {
               currencyCode
             }
           }
+          variants(first: 5) {
+            edges {
+              node {
+                id
+                title
+                availableForSale
+                price {
+                  amount
+                  currencyCode
+                }
+              }
+            }
+          }
         }
       }
     }
   }`;
     try {
-        const json = await (0, shopify_1.sf)(searchQuery);
-        const products = json.products.edges.map((edge) => ({
-            id: edge.node.id,
-            title: edge.node.title,
-            description: edge.node.description,
-            price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
-            image: edge.node.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300',
-            availableForSale: edge.node.availableForSale
-        }));
+        const json = await (0, shopify_1.sf)(searchQuery, { query });
+        const products = json.products.edges.map((edge) => {
+            const variantEdges = edge.node.variants?.edges ?? [];
+            const variants = variantEdges.map((variantEdge) => ({
+                id: variantEdge?.node?.id ?? null,
+                title: variantEdge?.node?.title ?? null,
+                availableForSale: variantEdge?.node?.availableForSale ?? null,
+                price: variantEdge?.node?.price ?? null,
+            }));
+            return {
+                id: edge.node.id,
+                title: edge.node.title,
+                description: edge.node.description,
+                price: `$${edge.node.priceRange?.minVariantPrice?.amount || "0.00"}`,
+                image: edge.node.images?.edges?.[0]?.node?.url ||
+                    "https://via.placeholder.com/300",
+                availableForSale: edge.node.availableForSale,
+                variantId: variants[0]?.id ?? null,
+                variants,
+            };
+        });
         return res.json(products);
     }
     catch (e) {
@@ -77,6 +102,13 @@ r.get("/search", async (req, res) => {
     }
 });
 r.get("/products/:id", async (req, res) => {
+    let productId = req.params.id;
+    // Handle URL encoded GIDs
+    productId = decodeURIComponent(productId);
+    // Ensure the ID is a proper GID format
+    if (!productId.startsWith('gid://')) {
+        productId = `gid://shopify/Product/${productId}`;
+    }
     const q = `query ($id: ID!) {
     product(id: $id) {
       id
@@ -85,11 +117,26 @@ r.get("/products/:id", async (req, res) => {
       productType
       tags
       images(first: 10) { edges { node { url } } }
-      variants(first: 10) { edges { node { title price { amount currencyCode } } } }
+      variants(first: 10) { edges { node { id title price { amount currencyCode } availableForSale } } }
+      priceRange {
+        minVariantPrice {
+          amount
+          currencyCode
+        }
+        maxVariantPrice {
+          amount
+          currencyCode
+        }
+      }
+      options {
+        id
+        name
+        values
+      }
     }
   }`;
     try {
-        const json = await (0, shopify_1.sf)(q, { id: req.params.id });
+        const json = await (0, shopify_1.sf)(q, { id: productId });
         return res.json(json);
     }
     catch (e) {
@@ -101,24 +148,117 @@ r.get("/banners", async (_req, res) => {
         if (!ADMIN_TOKEN) {
             return res.status(500).json({ message: "Missing SHOPIFY_ADMIN_TOKEN" });
         }
-        const r2 = await fetch(`${ADMIN_API_URL}/files.json`, {
-            headers: {
-                "Content-Type": "application/json",
-                "X-Shopify-Access-Token": ADMIN_TOKEN,
-            },
-        });
-        const text = await r2.text();
-        let json = null;
+        // Try to get banner files from theme assets first
         try {
-            json = text ? JSON.parse(text) : {};
+            // First try to get all files to see what's available
+            const r2 = await fetch(`${ADMIN_API_URL}/files.json?fields=id,filename,url,content_type,alt&limit=100`, {
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Shopify-Access-Token": ADMIN_TOKEN,
+                },
+            });
+            const text = await r2.text();
+            let json = null;
+            try {
+                json = text ? JSON.parse(text) : {};
+            }
+            catch {
+                json = text;
+            }
+            if (r2.ok && Array.isArray(json?.files) && json.files.length > 0) {
+                console.log(`Found ${json.files.length} total files in store`);
+                // Log all image files to see what's available
+                const allImages = json.files.filter((file) => file.content_type?.startsWith('image/'));
+                console.log('Available image files:', allImages.map((f) => f.filename));
+                // Filter for banner images specifically
+                const bannerFiles = json.files.filter((file) => {
+                    const filename = file.filename?.toLowerCase() || '';
+                    const contentType = file.content_type || '';
+                    return (contentType.startsWith('image/') &&
+                        (filename.includes('banner') ||
+                            filename.includes('hero') ||
+                            filename.includes('promo') ||
+                            filename.includes('slide') ||
+                            filename.includes('carousel') ||
+                            filename.includes('ksecret') ||
+                            filename.includes('celimax') ||
+                            filename.includes('faceshine') ||
+                            filename.includes('homepage') ||
+                            filename.includes('main') ||
+                            filename.includes('featured')));
+                });
+                if (bannerFiles.length > 0) {
+                    console.log(`Found ${bannerFiles.length} banner files from theme assets`);
+                    return res.json(bannerFiles);
+                }
+            }
         }
-        catch {
-            json = text;
+        catch (fileError) {
+            console.log("Files API failed, trying collections as banners");
         }
-        if (!r2.ok)
-            return upstreamFail(res, json);
-        const files = Array.isArray(json?.files) ? json.files : [];
-        return res.json(files);
+        // Fallback: Use known banner URLs (but log this as a fallback)
+        console.log("Using fallback banner URLs - consider uploading banner images to your store");
+        const fallbackBanners = [
+            {
+                id: "banner-ksecret",
+                url: "https://cdn.shopify.com/s/files/1/0086/5271/8161/files/ksecret_korean_skincare_lebanon.png?v=1756120829",
+                alt: "K-Secret Korean Skincare Lebanon",
+                filename: "ksecret_korean_skincare_lebanon.png",
+                content_type: "image/png"
+            },
+            {
+                id: "banner-celimax",
+                url: "https://faceshine.me/cdn/shop/files/celimax_Banner_prettieshk_1800x600_1350x450_6949ff4f-58ed-4154-84fe-81b7aa3ea36b.webp?v=1753127954&width=2000",
+                alt: "Celimax Banner",
+                filename: "celimax_Banner_prettieshk.webp",
+                content_type: "image/webp"
+            },
+            {
+                id: "banner-faceshine",
+                url: "https://cdn.shopify.com/s/files/1/0086/5271/8161/files/Faceshine_Website_Banner_2023_900_x_650_px_1880_x_720_px_2.jpg?v=1728712007",
+                alt: "FaceShine Website Banner",
+                filename: "Faceshine_Website_Banner_2023.jpg",
+                content_type: "image/jpeg"
+            }
+        ];
+        // Fallback: Use collections with their first product image as banners
+        const collectionsQuery = `query {
+      collections(first: 5) {
+        edges {
+          node {
+            id
+            title
+            description
+            products(first: 1) {
+              edges {
+                node {
+                  images(first: 1) {
+                    edges {
+                      node {
+                        url
+                        altText
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }`;
+        const collectionsResult = await (0, shopify_1.sf)(collectionsQuery);
+        const collections = collectionsResult.collections.edges
+            .filter((edge) => edge.node.products?.edges?.[0]?.node?.images?.edges?.[0]?.node?.url)
+            .map((edge) => ({
+            id: edge.node.id,
+            url: edge.node.products.edges[0].node.images.edges[0].node.url,
+            alt: edge.node.title,
+            filename: `collection-${edge.node.title.toLowerCase().replace(/\s+/g, '-')}.jpg`,
+            content_type: 'image/jpeg'
+        }));
+        console.log(`Returning ${fallbackBanners.length} fallback banner images`);
+        return res.json(fallbackBanners);
     }
     catch (e) {
         return upstreamFail(res, e);
@@ -157,6 +297,19 @@ r.get("/categories", async (_req, res) => {
                     }
                   }
                   availableForSale
+                  variants(first: 1) {
+                    edges {
+                      node {
+                        id
+                        title
+                        price {
+                          amount
+                          currencyCode
+                        }
+                        availableForSale
+                      }
+                    }
+                  }
                 } 
               } 
             }
@@ -176,23 +329,84 @@ r.get("/categories", async (_req, res) => {
 });
 r.get("/categories/:id/products", async (req, res) => {
     const categoryId = String(req.params.id);
-    const gid = categoryId.startsWith("gid://") ? categoryId : `gid://shopify/Collection/${categoryId}`;
-    const q = `{
-    collection(id: "${gid}") {
-      products(first: 10) {
+    const gid = categoryId.startsWith("gid://")
+        ? categoryId
+        : `gid://shopify/Collection/${categoryId}`;
+    const q = `query ($id: ID!) {
+    collection(id: $id) {
+      title
+      products(first: 50) {
         edges {
           node {
             id
             title
+            productType
+            tags
+            availableForSale
             priceRange { minVariantPrice { amount currencyCode } }
+            images(first: 1) { edges { node { url } } }
+            variants(first: 10) {
+              edges {
+                node {
+                  id
+                  title
+                  availableForSale
+                  price { amount currencyCode }
+                }
+              }
+            }
           }
         }
       }
     }
   }`;
     try {
-        const json = await (0, shopify_1.sf)(q);
-        const items = json?.data?.collection?.products?.edges?.map((e) => e.node) ?? [];
+        const json = await (0, shopify_1.sf)(q, { id: gid });
+        const collection = json?.collection;
+        const edges = collection?.products?.edges ?? [];
+        const items = edges.map((edge) => {
+            const node = edge?.node ?? {};
+            const variantEdges = node.variants?.edges ?? [];
+            const variants = variantEdges
+                .map((variantEdge) => {
+                const vNode = variantEdge?.node;
+                if (!vNode?.id)
+                    return null;
+                return {
+                    id: vNode.id,
+                    title: vNode.title || "Default Title",
+                    availableForSale: vNode.availableForSale ?? null,
+                    price: {
+                        amount: vNode.price?.amount ?? "0.00",
+                        currencyCode: vNode.price?.currencyCode ?? "USD",
+                    },
+                };
+            })
+                .filter(Boolean);
+            const primaryVariant = variants[0] ?? null;
+            const minPriceAmount = primaryVariant?.price?.amount ??
+                node.priceRange?.minVariantPrice?.amount ??
+                "0.00";
+            const currency = primaryVariant?.price?.currencyCode ??
+                node.priceRange?.minVariantPrice?.currencyCode ??
+                "USD";
+            return {
+                id: node.id,
+                title: node.title,
+                price: currency === "USD"
+                    ? `$${minPriceAmount}`
+                    : `${minPriceAmount} ${currency}`,
+                image: node.images?.edges?.[0]?.node?.url ||
+                    "https://via.placeholder.com/300",
+                category: collection?.title || node.productType || "Collection",
+                availableForSale: node.availableForSale && (primaryVariant?.availableForSale ?? true),
+                variantId: primaryVariant?.id ?? null,
+                tags: Array.isArray(node.tags)
+                    ? node.tags.map((t) => String(t).toLowerCase())
+                    : [],
+                variants,
+            };
+        });
         return res.json(items);
     }
     catch (e) {
@@ -228,6 +442,15 @@ r.get("/collections/all/products", async (_req, res) => {
             tags: (e.node.tags || []).map((t) => t.toLowerCase()),
             availableForSale: e.node.availableForSale && e.node.variants?.edges?.[0]?.node?.availableForSale,
             rating: Math.floor(Math.random() * 5) + 1,
+            variants: e.node.variants?.edges?.map((variantEdge) => ({
+                id: variantEdge.node.id,
+                title: variantEdge.node.title || 'Default Title',
+                price: {
+                    amount: variantEdge.node.price?.amount || "0.00",
+                    currencyCode: variantEdge.node.price?.currencyCode || "USD"
+                },
+                availableForSale: variantEdge.node.availableForSale
+            })) || []
         }));
         return res.json(items);
     }
@@ -334,12 +557,21 @@ r.post("/checkout", async (req, res) => {
         return res.status(400).json({ message: "items[] required" });
     }
     try {
-        // Create cart using Shopify Storefront API
-        const lineItemsStr = items
-            .map(i => `{ merchandiseId: "${i.variantId}", quantity: ${Number(i.quantity) || 1} }`)
-            .join(",");
-        const createCartQuery = `mutation {
-      cartCreate(input: { lines: [${lineItemsStr}] }) {
+        const lines = items
+            .map((item) => ({
+            merchandiseId: String(item.variantId),
+            quantity: Number(item.quantity) || 1,
+        }))
+            .filter((line) => line.merchandiseId.startsWith("gid://shopify/ProductVariant/") &&
+            line.quantity > 0);
+        if (!lines.length) {
+            console.warn("[shopify.checkout] no valid lines received", items);
+            return res
+                .status(400)
+                .json({ message: "Valid Shopify variant IDs are required." });
+        }
+        const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!) {
+      cartCreate(input: { lines: $lines }) {
         cart {
           id
           checkoutUrl
@@ -350,13 +582,21 @@ r.post("/checkout", async (req, res) => {
         }
       }
     }`;
-        const json = await (0, shopify_1.sf)(createCartQuery);
-        const errors = json?.data?.cartCreate?.userErrors ?? [];
+        const result = await (0, shopify_1.sf)(createCartMutation, { lines });
+        console.log("[shopify.checkout] cartCreate result:", JSON.stringify(result, null, 2));
+        const cartCreate = result?.cartCreate;
+        if (!cartCreate) {
+            console.error("cartCreate mutation returned no data:", result);
+            return res
+                .status(502)
+                .json({ message: "Invalid response from Shopify", detail: result });
+        }
+        const errors = cartCreate.userErrors ?? [];
         if (errors.length) {
             console.error("Cart creation errors:", errors);
             return res.status(400).json({ message: "cart creation error", errors });
         }
-        const checkoutUrl = json?.data?.cartCreate?.cart?.checkoutUrl;
+        const checkoutUrl = cartCreate.cart?.checkoutUrl;
         if (!checkoutUrl) {
             return res.status(502).json({ message: "No checkout URL from Shopify" });
         }

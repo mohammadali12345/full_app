@@ -9,6 +9,9 @@ const r = (0, express_1.Router)();
 r.get("/", auth_1.auth, async (req, res) => {
     try {
         const userId = req.userId;
+        if (!userId) {
+            return res.status(401).json({ error: "Unauthorized" });
+        }
         const wishlistItems = await prisma_1.prisma.wishlistItem.findMany({
             where: { userId },
             orderBy: { addedAt: 'desc' }
@@ -92,6 +95,9 @@ r.post("/add", auth_1.auth, async (req, res) => {
     try {
         const userId = req.userId;
         const { productGid, title, imageUrl, price } = req.body;
+        if (!userId) {
+            return res.status(401).json({ error: "Unauthorized" });
+        }
         if (!productGid) {
             return res.status(400).json({ error: "Product ID is required" });
         }
@@ -171,6 +177,12 @@ r.delete("/remove/:productGid", auth_1.auth, async (req, res) => {
     try {
         const userId = req.userId;
         const productGid = req.params.productGid;
+        if (!userId) {
+            return res.status(401).json({ error: "Unauthorized" });
+        }
+        if (!productGid) {
+            return res.status(400).json({ error: "Product ID is required" });
+        }
         const deletedItem = await prisma_1.prisma.wishlistItem.deleteMany({
             where: {
                 userId,
@@ -192,6 +204,12 @@ r.get("/check/:productGid", auth_1.auth, async (req, res) => {
     try {
         const userId = req.userId;
         const productGid = req.params.productGid;
+        if (!userId) {
+            return res.status(401).json({ error: "Unauthorized" });
+        }
+        if (!productGid) {
+            return res.status(400).json({ error: "Product ID is required" });
+        }
         const item = await prisma_1.prisma.wishlistItem.findUnique({
             where: {
                 userId_productGid: {

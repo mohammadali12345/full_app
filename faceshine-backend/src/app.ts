@@ -13,6 +13,9 @@ import usersRoutes from "./routes/users";
 import productsRoutes from "./routes/products";
 import ordersRoutes from "./routes/orders";
 import wishlistRoutes from "./routes/wishlist";
+import { auth } from "./middleware/auth";
+import { optionalAuth } from "./middleware/optionalAuth";
+import { rateLimit } from "./middleware/rateLimit";
 
 const app = express();
 
@@ -40,7 +43,7 @@ app.use("/auth", authRoutes);
 app.use("/loyalty", loyaltyRoutes);
 app.use("/devices", deviceRoutes);
 app.use("/admin", adminRoutes);
-app.use("/shopify", shopifyRoutes);
+app.use("/shopify", optionalAuth, rateLimit, shopifyRoutes);
 app.use("/users", usersRoutes);
 app.use("/products", productsRoutes);
 app.use("/orders", ordersRoutes);

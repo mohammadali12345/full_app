@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { prisma } from "../lib/prisma";
-import { compare, hash } from "../lib/hash";
+import { hash } from "../lib/hash";
 import { sign } from "../lib/jwt";
 import { sf } from "../lib/shopify";
 
@@ -32,6 +32,88 @@ const selectUserSafe = {
     updatedAt: true,
 } as const;
 
+const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
+const SHOPIFY_API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
+const SHOPIFY_ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
+
+async function createShopifyCustomer(email: string, password: string, fullName: string | null) {
+    if (!SHOPIFY_ADMIN_TOKEN) {
+        throw new Error("Missing SHOPIFY_ADMIN_TOKEN");
+    }
+
+    const [firstName, ...rest] = (fullName ?? "").trim().split(" ").filter(Boolean);
+    const lastName = rest.join(" ") || null;
+
+    const body = {
+        customer: {
+            email,
+            first_name: firstName || null,
+            last_name: lastName,
+            password,
+            password_confirmation: password,
+            send_email_welcome: false,
+        },
+    };
+
+    const response = await fetch(`https://${SHOPIFY_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/customers.json`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": SHOPIFY_ADMIN_TOKEN,
+        },
+        body: JSON.stringify(body),
+    });
+
+    const text = await response.text();
+    let json: any = null;
+    try {
+        json = text ? JSON.parse(text) : null;
+    } catch {
+        json = text;
+    }
+
+    if (!response.ok) {
+        if (response.status === 422) {
+            throw Object.assign(new Error("Customer already exists"), { status: 409, detail: json });
+        }
+        const message = typeof json === "object" && json?.errors
+            ? JSON.stringify(json.errors)
+            : text || "Failed to create Shopify customer";
+        throw Object.assign(new Error(message), { status: response.status, detail: json });
+    }
+
+    const customerId = json?.customer?.id;
+    if (!customerId) {
+        throw new Error("Shopify customer creation succeeded without id");
+    }
+
+    // REST Admin returns numeric ID; convert to GraphQL gid for consistency
+    return `gid://shopify/Customer/${customerId}`;
+}
+
+async function getCustomerFromAccessToken(customerAccessToken: string) {
+    const query = `query GetCustomer($token: String!) {
+        customer(customerAccessToken: $token) {
+            id
+            email
+            firstName
+            lastName
+        }
+    }`;
+
+    const data = await sf<GetCustomer>(query, { token: customerAccessToken });
+    const customer = data?.customer;
+    if (!customer?.email) {
+        throw new Error("Invalid customer token");
+    }
+    return customer;
+}
+
+r.post("/logout", async (_req: Request, res: Response) => {
+    // Client removes token; nothing to invalidate server-side yet
+    res.status(204).send();
+});
+
 // ---------- (A) Email/password signup ----------
 r.post("/signup", async (req: Request, res: Response) => {
     try {
@@ -41,14 +123,30 @@ r.post("/signup", async (req: Request, res: Response) => {
         const name = (req.body?.name ?? null) as string | null;
 
         if (!email) return res.status(400).json({ error: "Email required" });
+        if (!password) return res.status(400).json({ error: "Password required" });
 
         const exists = await prisma.user.findUnique({ where: { email } });
         if (exists) return res.status(409).json({ error: "Email in use" });
 
-        const passwordHash = password ? await hash(password) : null;
+        let shopifyCustomerId: string | null = null;
+        try {
+            shopifyCustomerId = await createShopifyCustomer(email, password, name);
+        } catch (err: any) {
+            const status = err?.status ?? 500;
+            if (status === 409) {
+                return res.status(409).json({ error: "A Shopify customer already exists for this email." });
+            }
+            console.error("[/auth/signup] Shopify customer creation failed:", err?.detail ?? err);
+            return res.status(status).json({ error: "Shopify customer creation failed" });
+        }
 
         const user = await prisma.user.create({
-            data: { email, name, passwordHash },
+            data: {
+                email,
+                name,
+                passwordHash: await hash(password),
+                shopifyCustomer: shopifyCustomerId,
+            },
         });
 
         const session = await prisma.session.create({
@@ -80,14 +178,74 @@ r.post("/login", async (req: Request, res: Response) => {
             return res.status(400).json({ error: "Email and password required" });
         }
 
-        const user = await prisma.user.findUnique({ where: { email } });
-        if (!user || !user.passwordHash) {
-            // likely: user was created via Shopify SSO or wrong DB / missing seed
+        const tokenMutation = `mutation customerAccessTokenCreate($input: CustomerAccessTokenCreateInput!) {
+            customerAccessTokenCreate(input: $input) {
+                customerAccessToken { accessToken expiresAt }
+                customerUserErrors { code field message }
+            }
+        }`;
+
+        const tokenResponse = await sf<{
+            customerAccessTokenCreate?: {
+                customerAccessToken?: { accessToken: string; expiresAt: string | null } | null;
+                customerUserErrors?: Array<{ message: string }>;
+            };
+        }>(tokenMutation, {
+            input: { email, password },
+        });
+
+        const tokenData = tokenResponse?.customerAccessTokenCreate;
+        const tokenErrors = tokenData?.customerUserErrors ?? [];
+        const customerAccessToken = tokenData?.customerAccessToken?.accessToken;
+
+        if (!customerAccessToken || tokenErrors.length) {
+            const message =
+                tokenErrors.map((e) => e.message).join("; ") || "Invalid credentials";
+            return res.status(401).json({ error: message });
+        }
+
+        let customer: GetCustomer["customer"];
+        try {
+            customer = await getCustomerFromAccessToken(customerAccessToken);
+        } catch (err) {
+            console.error("[/auth/login] failed to load Shopify customer:", err);
             return res.status(401).json({ error: "Invalid credentials" });
         }
 
-        const ok = await compare(password, user.passwordHash);
-        if (!ok) return res.status(401).json({ error: "Invalid credentials" });
+        const shopifyId = customer?.id ?? null;
+        const normalizedEmail = customer?.email?.trim().toLowerCase() || email;
+        const fullName =
+            [customer?.firstName, customer?.lastName].filter(Boolean).join(" ") || null;
+
+        let user =
+            (await prisma.user.findFirst({
+                where: {
+                    OR: [
+                        { email: normalizedEmail },
+                        shopifyId ? { shopifyCustomer: shopifyId } : undefined,
+                    ].filter(Boolean) as any,
+                },
+            })) ?? null;
+
+        if (!user) {
+            user = await prisma.user.create({
+                data: {
+                    email: normalizedEmail,
+                    name: fullName,
+                    shopifyCustomer: shopifyId,
+                    passwordHash: await hash(password),
+                },
+            });
+        } else {
+            user = await prisma.user.update({
+                where: { id: user.id },
+                data: {
+                    name: fullName ?? user.name,
+                    shopifyCustomer: shopifyId ?? user.shopifyCustomer,
+                    passwordHash: await hash(password),
+                },
+            });
+        }
 
         const session = await prisma.session.create({
             data: { userId: user.id, jwtId: randomUUID(), expiresAt: exp30d() },

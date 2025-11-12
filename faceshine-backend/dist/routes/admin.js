@@ -7,8 +7,8 @@ const adminOnly_1 = require("../middleware/adminOnly");
 const push_1 = require("../lib/push");
 const shopify_1 = require("../lib/shopify");
 const r = (0, express_1.Router)();
-/** Products list from Shopify */
-r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
+/** Sync products from Shopify */
+r.post("/products/sync", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
     try {
         const query = `
             query GetProducts($first: Int!, $after: String) {
@@ -18,7 +18,7 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
                             id
                             title
                             handle
-                            status
+                            publishedAt
                             createdAt
                             variants(first: 1) {
                                 edges {
@@ -28,6 +28,7 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
                                             currencyCode
                                         }
                                         availableForSale
+                                        sku
                                     }
                                 }
                             }
@@ -40,18 +41,79 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
                 }
             }
         `;
-        const first = parseInt(req.query.first) || 20;
-        const after = req.query.after;
-        const data = await (0, shopify_1.sf)(query, { first, after });
-        const products = data.products.edges.map((edge) => {
+        let allProducts = [];
+        let hasNextPage = true;
+        let after;
+        // Fetch all products with pagination
+        while (hasNextPage) {
+            const data = await (0, shopify_1.sf)(query, { first: 50, after });
+            allProducts.push(...data.products.edges);
+            hasNextPage = data.products.pageInfo.hasNextPage;
+            after = data.products.pageInfo.endCursor;
+        }
+        // Store products in database (you might want to create a Product model)
+        // For now, we'll just return the count
+        const imported = allProducts.length;
+        res.json({ imported });
+    }
+    catch (err) {
+        console.error("[/admin/products/sync] error:", err);
+        res.status(500).json({ error: "Failed to sync products from Shopify" });
+    }
+});
+/** Products list from Shopify */
+r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
+    try {
+        const query = `
+            query GetProducts($first: Int!, $after: String) {
+                products(first: $first, after: $after) {
+                    edges {
+                        node {
+                            id
+                            title
+                            handle
+                            publishedAt
+                            createdAt
+                            variants(first: 1) {
+                                edges {
+                                    node {
+                                        price {
+                                            amount
+                                            currencyCode
+                                        }
+                                        availableForSale
+                                        sku
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    pageInfo {
+                        hasNextPage
+                        endCursor
+                    }
+                }
+            }
+        `;
+        let allProducts = [];
+        let hasNextPage = true;
+        let after;
+        // Fetch all products with pagination (max 250 per request)
+        while (hasNextPage) {
+            const data = await (0, shopify_1.sf)(query, { first: 250, after });
+            allProducts.push(...data.products.edges);
+            hasNextPage = data.products.pageInfo.hasNextPage;
+            after = data.products.pageInfo.endCursor;
+        }
+        const products = allProducts.map((edge) => {
             const variant = edge.node.variants.edges[0]?.node;
             return {
                 id: edge.node.id,
                 title: edge.node.title,
                 price: variant ? parseFloat(variant.price.amount) : 0,
-                sku: null,
-                inventory: null,
-                status: edge.node.status === 'ACTIVE' ? 'active' : 'draft',
+                sku: variant?.sku || null,
+                inventory: variant?.availableForSale ? 1 : 0,
+                status: edge.node.publishedAt ? 'active' : 'draft',
                 createdAt: edge.node.createdAt,
             };
         });
@@ -225,6 +287,46 @@ r.get("/orders/:id", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
         paymentStatus: meta.financial_status,
         notes: meta.notes,
     });
+});
+/** Cancel order */
+r.post("/orders/:id/cancel", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
+    const orderId = req.params.id;
+    if (!orderId) {
+        return res.status(400).json({ error: "Order ID is required" });
+    }
+    try {
+        // Update the loyalty point to mark order as cancelled
+        const loyaltyPoint = await prisma_1.prisma.loyaltyPoint.findFirst({
+            where: {
+                reason: "order_paid",
+                meta: {
+                    path: ["order_id"],
+                    equals: orderId,
+                },
+            },
+        });
+        if (!loyaltyPoint) {
+            return res.status(404).json({ error: "Order not found" });
+        }
+        // Create a new loyalty point entry to mark the order as cancelled
+        const meta = (loyaltyPoint.meta ?? {});
+        await prisma_1.prisma.loyaltyPoint.create({
+            data: {
+                userId: loyaltyPoint.userId,
+                delta: 0,
+                reason: "order_cancelled",
+                meta: {
+                    ...meta,
+                    cancelled_at: new Date().toISOString(),
+                },
+            },
+        });
+        res.json({ ok: true });
+    }
+    catch (error) {
+        console.error("[/admin/orders/:id/cancel] error:", error);
+        res.status(500).json({ error: "Failed to cancel order" });
+    }
 });
 /** Wishlist management */
 r.get("/wishlist", auth_1.auth, adminOnly_1.adminOnly, async (_req, res) => {

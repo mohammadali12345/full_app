@@ -345,23 +345,94 @@ r.get("/categories", async (_req, res) => {
 
 r.get("/categories/:id/products", async (req, res) => {
   const categoryId = String(req.params.id);
-  const gid = categoryId.startsWith("gid://") ? categoryId : `gid://shopify/Collection/${categoryId}`;
-  const q = `{
-    collection(id: "${gid}") {
-      products(first: 10) {
+  const gid = categoryId.startsWith("gid://")
+    ? categoryId
+    : `gid://shopify/Collection/${categoryId}`;
+
+  const q = `query ($id: ID!) {
+    collection(id: $id) {
+      title
+      products(first: 50) {
         edges {
           node {
             id
             title
+            productType
+            tags
+            availableForSale
             priceRange { minVariantPrice { amount currencyCode } }
+            images(first: 1) { edges { node { url } } }
+            variants(first: 10) {
+              edges {
+                node {
+                  id
+                  title
+                  availableForSale
+                  price { amount currencyCode }
+                }
+              }
+            }
           }
         }
       }
     }
   }`;
+
   try {
-    const json = await sf<any>(q);
-    const items = json?.data?.collection?.products?.edges?.map((e: any) => e.node) ?? [];
+    const json = await sf<any>(q, { id: gid });
+    const collection = json?.collection;
+    const edges = collection?.products?.edges ?? [];
+
+    const items = edges.map((edge: any) => {
+      const node = edge?.node ?? {};
+      const variantEdges = node.variants?.edges ?? [];
+      const variants = variantEdges
+        .map((variantEdge: any) => {
+          const vNode = variantEdge?.node;
+          if (!vNode?.id) return null;
+          return {
+            id: vNode.id,
+            title: vNode.title || "Default Title",
+            availableForSale: vNode.availableForSale ?? null,
+            price: {
+              amount: vNode.price?.amount ?? "0.00",
+              currencyCode: vNode.price?.currencyCode ?? "USD",
+            },
+          };
+        })
+        .filter(Boolean);
+
+      const primaryVariant = variants[0] ?? null;
+      const minPriceAmount =
+        primaryVariant?.price?.amount ??
+        node.priceRange?.minVariantPrice?.amount ??
+        "0.00";
+      const currency =
+        primaryVariant?.price?.currencyCode ??
+        node.priceRange?.minVariantPrice?.currencyCode ??
+        "USD";
+
+      return {
+        id: node.id,
+        title: node.title,
+        price:
+          currency === "USD"
+            ? `$${minPriceAmount}`
+            : `${minPriceAmount} ${currency}`,
+        image:
+          node.images?.edges?.[0]?.node?.url ||
+          "https://via.placeholder.com/300",
+        category: collection?.title || node.productType || "Collection",
+        availableForSale:
+          node.availableForSale && (primaryVariant?.availableForSale ?? true),
+        variantId: primaryVariant?.id ?? null,
+        tags: Array.isArray(node.tags)
+          ? node.tags.map((t: string) => String(t).toLowerCase())
+          : [],
+        variants,
+      };
+    });
+
     return res.json(items);
   } catch (e) {
     return upstreamFail(res, e);
@@ -503,19 +574,35 @@ r.post("/collections/:handle/filters", async (req, res) => {
 });
 
 r.post("/checkout", async (req, res) => {
-  const items = (req.body?.items ?? []) as { variantId: string; quantity: number }[];
+  const items = (req.body?.items ?? []) as {
+    variantId: string;
+    quantity: number;
+  }[];
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ message: "items[] required" });
   }
 
   try {
-    // Create cart using Shopify Storefront API
-    const lineItemsStr = items
-      .map(i => `{ merchandiseId: "${i.variantId}", quantity: ${Number(i.quantity) || 1} }`)
-      .join(",");
+    const lines = items
+      .map((item) => ({
+        merchandiseId: String(item.variantId),
+        quantity: Number(item.quantity) || 1,
+      }))
+      .filter(
+        (line) =>
+          line.merchandiseId.startsWith("gid://shopify/ProductVariant/") &&
+          line.quantity > 0
+      );
 
-    const createCartQuery = `mutation {
-      cartCreate(input: { lines: [${lineItemsStr}] }) {
+    if (!lines.length) {
+      console.warn("[shopify.checkout] no valid lines received", items);
+      return res
+        .status(400)
+        .json({ message: "Valid Shopify variant IDs are required." });
+    }
+
+    const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!) {
+      cartCreate(input: { lines: $lines }) {
         cart {
           id
           checkoutUrl
@@ -527,30 +614,31 @@ r.post("/checkout", async (req, res) => {
       }
     }`;
 
-    const data = await sf<{
-      cartCreate?: {
-        cart?: { checkoutUrl?: string | null } | null;
+    const result = await sf<{
+      cartCreate: {
+        cart?: { id?: string | null; checkoutUrl?: string | null } | null;
         userErrors?: Array<{ field?: string[] | null; message: string }>;
-      };
-    }>(createCartQuery);
+      } | null;
+    }>(createCartMutation, { lines });
 
-    if (!data?.cartCreate) {
-      console.error("cartCreate mutation returned no data:", data);
-      return res.status(502).json({ message: "Invalid response from Shopify", detail: data });
+    console.log("[shopify.checkout] cartCreate result:", JSON.stringify(result, null, 2));
+
+    const cartCreate = result?.cartCreate;
+    if (!cartCreate) {
+      console.error("cartCreate mutation returned no data:", result);
+      return res
+        .status(502)
+        .json({ message: "Invalid response from Shopify", detail: result });
     }
 
-    console.log(
-      "cartCreate response",
-      JSON.stringify(data?.cartCreate ?? null, null, 2)
-    );
-    const errors = data?.cartCreate?.userErrors ?? [];
+    const errors = cartCreate.userErrors ?? [];
 
     if (errors.length) {
       console.error("Cart creation errors:", errors);
       return res.status(400).json({ message: "cart creation error", errors });
     }
 
-    const checkoutUrl = data?.cartCreate?.cart?.checkoutUrl;
+    const checkoutUrl = cartCreate.cart?.checkoutUrl;
     if (!checkoutUrl) {
       return res.status(502).json({ message: "No checkout URL from Shopify" });
     }

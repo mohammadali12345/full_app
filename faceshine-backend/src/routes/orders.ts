@@ -11,6 +11,10 @@ r.post("/create", auth, async (req: Request, res: Response) => {
     const { lineItems, shippingAddress, billingAddress } = req.body;
     const userId = req.userId;
 
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
     // Get user's Shopify customer ID
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -91,6 +95,10 @@ r.post("/create", auth, async (req: Request, res: Response) => {
 r.get("/my-orders", auth, async (req: Request, res: Response) => {
   try {
     const userId = req.userId;
+
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -179,6 +187,10 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
   try {
     const orderId = req.params.id;
     const userId = req.userId;
+
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: userId },

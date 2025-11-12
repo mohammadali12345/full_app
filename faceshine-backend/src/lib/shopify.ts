@@ -3,7 +3,7 @@ type GraphQLResponse<T> = {
     errors?: Array<{ message: string;[k: string]: unknown }>;
 };
 
-export async function sf<T = unknown>(
+export async function sf<T = any>(
     query: string,
     variables: Record<string, unknown> = {}
 ): Promise<T> {
