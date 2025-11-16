@@ -38,6 +38,19 @@ app.get("/health", (_req, res) => {
     });
 });
 
+// Diagnostic endpoint to check environment variables (for debugging)
+app.get("/debug/env", (_req, res) => {
+    res.json({
+        SHOPIFY_STORE_DOMAIN: process.env.SHOPIFY_STORE_DOMAIN ? "SET" : "MISSING",
+        SHOPIFY_API_VERSION: process.env.SHOPIFY_API_VERSION || "NOT SET",
+        SHOPIFY_ADMIN_TOKEN: process.env.SHOPIFY_ADMIN_TOKEN ? `SET (length: ${process.env.SHOPIFY_ADMIN_TOKEN.length})` : "MISSING",
+        SHOPIFY_STOREFRONT_TOKEN: process.env.SHOPIFY_STOREFRONT_TOKEN ? `SET (length: ${process.env.SHOPIFY_STOREFRONT_TOKEN.length})` : "MISSING",
+        DATABASE_URL: process.env.DATABASE_URL ? "SET" : "MISSING",
+        JWT_SECRET: process.env.JWT_SECRET ? "SET" : "MISSING",
+        NODE_ENV: process.env.NODE_ENV || "NOT SET",
+    });
+});
+
 // App routes
 app.use("/auth", authRoutes);
 app.use("/loyalty", loyaltyRoutes);

@@ -277,7 +277,7 @@ r.get("/categories", async (_req, res) => {
               url
               altText
             }
-            products(first: 10) { 
+            products(first: 3) { 
               edges { 
                 node { 
                   id 
@@ -413,9 +413,12 @@ r.get("/categories/:id/products", async (req, res) => {
         return upstreamFail(res, e);
     }
 });
-r.get("/collections/all/products", async (_req, res) => {
-    const q = `query {
-    products(first: 100) {
+r.get("/collections/all/products", async (req, res) => {
+    // Support pagination: limit and after cursor
+    const limit = Math.min(parseInt(req.query.limit) || 30, 50); // Default 30, max 50
+    const after = req.query.after;
+    const q = `query($first: Int!, $after: String) {
+    products(first: $first, after: $after) {
       edges {
         node {
           id
@@ -427,11 +430,16 @@ r.get("/collections/all/products", async (_req, res) => {
           availableForSale
         }
       }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
     }
   }`;
     try {
-        const json = await (0, shopify_1.sf)(q);
+        const json = await (0, shopify_1.sf)(q, { first: limit, after: after || null });
         const edges = json?.products?.edges ?? [];
+        const pageInfo = json?.products?.pageInfo;
         const items = edges.map((e) => ({
             id: e.node.id,
             title: e.node.title,
@@ -452,7 +460,13 @@ r.get("/collections/all/products", async (_req, res) => {
                 availableForSale: variantEdge.node.availableForSale
             })) || []
         }));
-        return res.json(items);
+        return res.json({
+            products: items,
+            pageInfo: {
+                hasNextPage: pageInfo?.hasNextPage || false,
+                endCursor: pageInfo?.endCursor || null
+            }
+        });
     }
     catch (e) {
         console.error("All products error:", e);

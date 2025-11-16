@@ -225,5 +225,104 @@ r.get("/check/:productGid", auth_1.auth, async (req, res) => {
         res.status(500).json({ error: "Failed to check wishlist status" });
     }
 });
+// Bulk sync local wishlist items to server (for guest-to-user merge)
+r.post("/sync", auth_1.auth, async (req, res) => {
+    try {
+        const userId = req.userId;
+        const { items } = req.body;
+        if (!userId) {
+            return res.status(401).json({ error: "Unauthorized" });
+        }
+        if (!Array.isArray(items)) {
+            return res.status(400).json({ error: "items array is required" });
+        }
+        const syncedItems = [];
+        const errors = [];
+        for (const item of items) {
+            if (!item.productGid) {
+                errors.push({ productGid: item.productGid, error: "Product ID is required" });
+                continue;
+            }
+            try {
+                // Check if already exists
+                const existing = await prisma_1.prisma.wishlistItem.findUnique({
+                    where: {
+                        userId_productGid: {
+                            userId,
+                            productGid: item.productGid
+                        }
+                    }
+                });
+                if (existing) {
+                    syncedItems.push(existing);
+                    continue;
+                }
+                // Fetch product details if not provided
+                let productTitle = item.title;
+                let productImageUrl = item.imageUrl;
+                let productPrice = item.price;
+                if (!productTitle || !productImageUrl || !productPrice) {
+                    try {
+                        const query = `
+              query GetProduct($id: ID!) {
+                product(id: $id) {
+                  title
+                  images(first: 1) {
+                    edges {
+                      node {
+                        url
+                      }
+                    }
+                  }
+                  variants(first: 1) {
+                    edges {
+                      node {
+                        price {
+                          amount
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            `;
+                        const data = await (0, shopify_1.sf)(query, { id: item.productGid });
+                        if (data.product) {
+                            productTitle = productTitle || data.product.title;
+                            productImageUrl = productImageUrl || data.product.images.edges[0]?.node.url;
+                            productPrice = productPrice || data.product.variants.edges[0]?.node.price.amount;
+                        }
+                    }
+                    catch (err) {
+                        console.error(`Failed to fetch product details for ${item.productGid}:`, err);
+                    }
+                }
+                const wishlistItem = await prisma_1.prisma.wishlistItem.create({
+                    data: {
+                        userId,
+                        productGid: item.productGid,
+                        title: productTitle || null,
+                        imageUrl: productImageUrl || null,
+                        price: productPrice || null
+                    }
+                });
+                syncedItems.push(wishlistItem);
+            }
+            catch (err) {
+                console.error(`Failed to sync item ${item.productGid}:`, err);
+                errors.push({ productGid: item.productGid, error: err.message || "Failed to sync" });
+            }
+        }
+        res.json({
+            message: `Synced ${syncedItems.length} items`,
+            synced: syncedItems,
+            errors: errors.length > 0 ? errors : undefined
+        });
+    }
+    catch (err) {
+        console.error("[/wishlist/sync] error:", err);
+        res.status(500).json({ error: "Failed to sync wishlist" });
+    }
+});
 exports.default = r;
 //# sourceMappingURL=wishlist.js.map

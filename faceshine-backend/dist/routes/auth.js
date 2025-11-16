@@ -23,8 +23,18 @@ const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
 const SHOPIFY_API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
 const SHOPIFY_ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
 async function createShopifyCustomer(email, password, fullName) {
+    // Enhanced logging for debugging
+    console.log("[createShopifyCustomer] Starting customer creation for:", email);
+    console.log("[createShopifyCustomer] SHOPIFY_DOMAIN:", SHOPIFY_DOMAIN ? "SET" : "MISSING");
+    console.log("[createShopifyCustomer] SHOPIFY_API_VERSION:", SHOPIFY_API_VERSION);
+    console.log("[createShopifyCustomer] SHOPIFY_ADMIN_TOKEN:", SHOPIFY_ADMIN_TOKEN ? "SET (length: " + SHOPIFY_ADMIN_TOKEN.length + ")" : "MISSING");
     if (!SHOPIFY_ADMIN_TOKEN) {
+        console.error("[createShopifyCustomer] ERROR: Missing SHOPIFY_ADMIN_TOKEN");
         throw new Error("Missing SHOPIFY_ADMIN_TOKEN");
+    }
+    if (!SHOPIFY_DOMAIN) {
+        console.error("[createShopifyCustomer] ERROR: Missing SHOPIFY_STORE_DOMAIN");
+        throw new Error("Missing SHOPIFY_STORE_DOMAIN");
     }
     const [firstName, ...rest] = (fullName ?? "").trim().split(" ").filter(Boolean);
     const lastName = rest.join(" ") || null;
@@ -38,7 +48,9 @@ async function createShopifyCustomer(email, password, fullName) {
             send_email_welcome: false,
         },
     };
-    const response = await fetch(`https://${SHOPIFY_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/customers.json`, {
+    const url = `https://${SHOPIFY_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/customers.json`;
+    console.log("[createShopifyCustomer] Calling Shopify API:", url);
+    const response = await fetch(url, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -54,21 +66,29 @@ async function createShopifyCustomer(email, password, fullName) {
     catch {
         json = text;
     }
+    console.log("[createShopifyCustomer] Shopify response status:", response.status);
+    console.log("[createShopifyCustomer] Shopify response:", text.substring(0, 500)); // Log first 500 chars
     if (!response.ok) {
         if (response.status === 422) {
+            console.error("[createShopifyCustomer] Customer already exists (422)");
             throw Object.assign(new Error("Customer already exists"), { status: 409, detail: json });
         }
         const message = typeof json === "object" && json?.errors
             ? JSON.stringify(json.errors)
             : text || "Failed to create Shopify customer";
+        console.error("[createShopifyCustomer] Shopify API error:", message);
         throw Object.assign(new Error(message), { status: response.status, detail: json });
     }
     const customerId = json?.customer?.id;
     if (!customerId) {
+        console.error("[createShopifyCustomer] ERROR: Customer creation succeeded but no ID returned");
+        console.error("[createShopifyCustomer] Response JSON:", JSON.stringify(json, null, 2));
         throw new Error("Shopify customer creation succeeded without id");
     }
+    const gid = `gid://shopify/Customer/${customerId}`;
+    console.log("[createShopifyCustomer] SUCCESS: Created customer with GID:", gid);
     // REST Admin returns numeric ID; convert to GraphQL gid for consistency
-    return `gid://shopify/Customer/${customerId}`;
+    return gid;
 }
 async function getCustomerFromAccessToken(customerAccessToken) {
     const query = `query GetCustomer($token: String!) {
@@ -106,15 +126,30 @@ r.post("/signup", async (req, res) => {
             return res.status(409).json({ error: "Email in use" });
         let shopifyCustomerId = null;
         try {
+            console.log("[/auth/signup] Attempting to create Shopify customer...");
             shopifyCustomerId = await createShopifyCustomer(email, password, name);
+            console.log("[/auth/signup] Shopify customer created successfully:", shopifyCustomerId);
         }
         catch (err) {
             const status = err?.status ?? 500;
+            console.error("[/auth/signup] Shopify customer creation failed:", {
+                status,
+                message: err?.message,
+                detail: err?.detail,
+                error: err
+            });
             if (status === 409) {
-                return res.status(409).json({ error: "A Shopify customer already exists for this email." });
+                return res.status(409).json({
+                    error: "A Shopify customer already exists for this email.",
+                    detail: err?.detail
+                });
             }
-            console.error("[/auth/signup] Shopify customer creation failed:", err?.detail ?? err);
-            return res.status(status).json({ error: "Shopify customer creation failed" });
+            // Return more detailed error for debugging
+            return res.status(status).json({
+                error: "Shopify customer creation failed",
+                message: err?.message || "Unknown error",
+                detail: err?.detail
+            });
         }
         const user = await prisma_1.prisma.user.create({
             data: {
