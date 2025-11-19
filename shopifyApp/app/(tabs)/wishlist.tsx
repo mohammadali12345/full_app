@@ -9,10 +9,13 @@ import {
     RefreshControl,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, usePathname } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
+import { EmptyWishlist } from '@/components/EmptyStates';
+import { fetchProductById } from '../../api/shopify';
+import { logger } from '@/utils/logger';
 
 interface WishlistItem {
     id: string;
@@ -27,6 +30,7 @@ interface WishlistItem {
 
 export default function WishlistScreen() {
     const router = useRouter();
+    const pathname = usePathname();
     const { user, loading: authLoading } = useAuth();
     const { wishlist, removeFromWishlist } = useWishlist();
     const { addToCart } = useCart();
@@ -42,23 +46,76 @@ export default function WishlistScreen() {
         Alert.alert('Success', 'Item removed from wishlist');
     };
 
-    const handleAddToCart = (item: any) => {
-        const cartItem = {
-            id: item.id,
-            title: item.title,
-            price: item.price,
-            imageUrl: item.imageUrl,
-            quantity: 1,
-            variantId: item.id
-        };
-        addToCart(cartItem);
-        Alert.alert('Success', 'Item added to cart');
+    const formatPrice = (
+        amount?: string | number,
+        currencyCode: string = 'USD'
+    ): string => {
+        if (amount === undefined || amount === null) {
+            return '$0.00';
+        }
+        const numeric =
+            typeof amount === 'number' ? amount : parseFloat(String(amount));
+        if (Number.isNaN(numeric)) {
+            return typeof amount === 'string' ? amount : '$0.00';
+        }
+        return currencyCode === 'USD'
+            ? `$${numeric.toFixed(2)}`
+            : `${numeric.toFixed(2)} ${currencyCode}`;
+    };
+
+    const handleAddToCart = async (item: WishlistItem) => {
+        try {
+            const productResponse = await fetchProductById(item.productGid);
+            const productData =
+                productResponse?.data?.product ?? productResponse?.product ?? null;
+
+            if (!productData) {
+                Alert.alert('Error', 'Unable to load product details.');
+                return;
+            }
+
+            const variants = productData.variants?.edges
+                ? productData.variants.edges.map((edge: any) => edge?.node).filter(Boolean)
+                : Array.isArray(productData.variants)
+                    ? productData.variants
+                    : [];
+
+            const primaryVariant = variants[0];
+            const variantId = primaryVariant?.id;
+
+            if (!variantId) {
+                Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
+                return;
+            }
+
+            const price =
+                item.price ||
+                formatPrice(
+                    primaryVariant?.price?.amount ?? primaryVariant?.price,
+                    primaryVariant?.price?.currencyCode ?? 'USD'
+                );
+
+            const cartItem = {
+                id: productData.id ?? item.productGid,
+                title: item.title,
+                price,
+                imageUrl: item.imageUrl,
+                quantity: 1,
+                variantId,
+            };
+
+            addToCart(cartItem);
+            Alert.alert('Success', 'Item added to cart');
+        } catch (error) {
+            logger.error('Failed to add wishlist item to cart', error);
+            Alert.alert('Error', 'Unable to add item to cart right now.');
+        }
     };
 
     const handleProductPress = (productGid: string) => {
         router.push({
             pathname: '/(tabs)/product-details',
-            params: { productId: productGid },
+            params: { id: productGid, from: 'wishlist', returnTo: pathname },
         });
     };
 
@@ -84,23 +141,8 @@ export default function WishlistScreen() {
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }
             >
-
                 {wishlist.length === 0 ? (
-                    <View className="flex-1 justify-center items-center py-20">
-                        <FontAwesome name="heart-o" size={64} color="#D1D5DB" />
-                        <Text className="text-xl font-semibold text-gray-500 mt-4 mb-2">
-                            Your wishlist is empty
-                        </Text>
-                        <Text className="text-gray-400 text-center mb-6">
-                            Start adding products you love to your wishlist
-                        </Text>
-                        <TouchableOpacity
-                            onPress={() => router.push('/(tabs)/categories')}
-                            className="bg-blue-500 px-6 py-3 rounded-full"
-                        >
-                            <Text className="text-white font-semibold">Browse Products</Text>
-                        </TouchableOpacity>
-                    </View>
+                    <EmptyWishlist onBrowse={() => router.push('/(tabs)/categories')} />
                 ) : (
                     wishlist.map((item) => (
                         <View key={item.id} className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
@@ -108,17 +150,25 @@ export default function WishlistScreen() {
                             <TouchableOpacity
                                 onPress={() => handleRemoveFromWishlist(item.productGid)}
                                 className="absolute top-3 right-3 w-8 h-8 bg-gray-100 rounded-full items-center justify-center z-10"
+                                accessibilityLabel="Remove from wishlist"
+                                accessibilityRole="button"
                             >
                                 <FontAwesome name="times" size={14} color="#6B7280" />
                             </TouchableOpacity>
 
                             {/* Product Header with Image */}
-                            <View className="flex-row items-start mb-3">
+                            <TouchableOpacity
+                                onPress={() => handleProductPress(item.productGid)}
+                                className="flex-row items-start mb-3"
+                                accessibilityLabel={`View ${item.title}`}
+                                accessibilityRole="button"
+                            >
                                 {/* Product Image */}
                                 <Image
                                     source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
                                     className="w-20 h-20 rounded-xl mr-4"
                                     resizeMode="cover"
+                                    accessibilityLabel={`${item.title} product image`}
                                 />
 
                                 {/* Product Info */}
@@ -144,7 +194,7 @@ export default function WishlistScreen() {
                                         Added {new Date(item.addedAt).toLocaleDateString()}
                                     </Text>
                                 </View>
-                            </View>
+                            </TouchableOpacity>
 
                             {/* Add to Cart Button */}
                             <TouchableOpacity
@@ -152,6 +202,9 @@ export default function WishlistScreen() {
                                 disabled={!item.availableForSale}
                                 className={`mt-3 rounded-lg py-3 px-4 ${item.availableForSale ? 'bg-black' : 'bg-gray-300'
                                     }`}
+                                accessibilityLabel={item.availableForSale ? 'Add to cart' : 'Out of stock'}
+                                accessibilityRole="button"
+                                accessibilityState={{ disabled: !item.availableForSale }}
                             >
                                 <Text className="text-center text-white font-bold text-base">
                                     {item.availableForSale ? 'ADD TO CART' : 'OUT OF STOCK'}

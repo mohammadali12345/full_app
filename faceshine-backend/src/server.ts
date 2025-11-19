@@ -1,8 +1,10 @@
 // backend/src/server.ts
 import * as dotenv from "dotenv";
 import path from "node:path";
-dotenv.config({ path: path.resolve(process.cwd(), ".env"), override: true });
-// or simply: import "dotenv/config";
+// Only load .env file if it exists (for local development)
+// On Railway, environment variables are injected directly into process.env
+// Don't override existing env vars (Railway's vars take precedence)
+dotenv.config({ path: path.resolve(process.cwd(), ".env"), override: false });
 
 import app from "./app";
 

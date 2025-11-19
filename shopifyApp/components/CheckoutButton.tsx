@@ -1,6 +1,7 @@
 import React from 'react';
 import { TouchableOpacity, Text, Linking, StyleSheet, Alert } from 'react-native';
 import { useCart } from '../context/CartContext';
+import { logger } from '../utils/logger';
 
 const CheckoutButton: React.FC = () => {
     const { cart } = useCart();
@@ -29,16 +30,13 @@ const CheckoutButton: React.FC = () => {
             return;
         }
 
-        console.log('🛒 CART CONTENT:', JSON.stringify(cart, null, 2));
-
         const cartParams = cart
             .map((item) => {
                 if (!item.variantId) {
-                    console.error(`❌ Missing variantId for item: ${item.title}`);
+                    logger.error(`Missing variantId for item: ${item.title}`);
                     return null;
                 }
                 const numericId = item.variantId.split('/').pop();
-                console.log(`✅ Using variant: ${numericId} (from ${item.variantId})`);
                 return `${numericId}:${item.quantity}`;
             })
             .filter(Boolean) // Remove nulls
@@ -46,10 +44,8 @@ const CheckoutButton: React.FC = () => {
 
         const checkoutUrl = `https://faceshine.me/cart/${cartParams}`;
 
-        console.log('🔗 Final checkout URL:', checkoutUrl);
-
         Linking.openURL(checkoutUrl).catch((err) => {
-            console.error('❌ Failed to open checkout URL:', err);
+            logger.error('Failed to open checkout URL:', err);
             Alert.alert('Error', 'Unable to open checkout page.');
         });
     };

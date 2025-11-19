@@ -415,7 +415,9 @@ export default function Push() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Push Notifications Dashboard</h1>
-          <p className="text-sm text-gray-600 mt-1">Engage users with targeted notifications and campaigns</p>
+          <p className="text-sm text-gray-600 mt-1">
+            Send push notifications to mobile app users. This is an app-specific feature for engaging users.
+          </p>
         </div>
       </div>
 

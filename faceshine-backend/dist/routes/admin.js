@@ -219,23 +219,43 @@ r.get("/orders", auth_1.auth, adminOnly_1.adminOnly, async (_req, res) => {
         const { title, body, data } = req.body;
         if (!title || !body)
             return res.status(400).json({ error: "title and body required" });
+        // Get ALL device tokens (both authenticated users and guests)
         const tokens = await prisma_1.prisma.deviceToken.findMany({ select: { expoToken: true } });
         const expoTokens = tokens.map(t => t.expoToken);
-        if (expoTokens.length === 0)
-            return res.json({ sent: 0 });
+        if (expoTokens.length === 0) {
+            console.log("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
+            return res.json({ sent: 0, message: "No devices registered" });
+        }
+        console.log(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
         const chunkSize = 90; // avoid payload limits
         const results = [];
+        let successCount = 0;
+        let errorCount = 0;
         for (let i = 0; i < expoTokens.length; i += chunkSize) {
             const batch = expoTokens.slice(i, i + chunkSize);
             try {
                 const resPush = await (0, push_1.sendPush)(batch, { title, body, data });
                 results.push(resPush);
+                successCount += batch.length;
             }
             catch (e) {
                 results.push({ error: e.message, batchSize: batch.length });
+                errorCount += batch.length;
             }
         }
-        res.json({ sent: expoTokens.length, results });
+        console.log(`[admin.push/broadcast] Sent to ${successCount} devices, ${errorCount} failed`);
+        res.json({
+            sent: successCount,
+            failed: errorCount,
+            total: expoTokens.length,
+            results
+        });
+    });
+    /** NEW: get push notification history */
+    r.get("/push/history", auth_1.auth, adminOnly_1.adminOnly, async (_req, res) => {
+        // TODO: Store notification history in database
+        // For now, return empty array since we don't have a PushNotification model
+        res.json([]);
     });
     const orders = rows.map((lp) => {
         const meta = (lp.meta ?? {});

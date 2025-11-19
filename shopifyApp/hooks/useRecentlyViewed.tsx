@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { logger } from '../utils/logger';
 
 const STORAGE_KEY = 'recently_viewed';
 
@@ -16,10 +17,9 @@ export const addRecentlyViewed = async (product: any) => {
         // Keep max 10
         if (items.length > 10) items.pop();
 
-        console.log('Storing recently viewed items:', items);
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     } catch (e) {
-        console.log('Error saving recent view:', e);
+        logger.error('Error saving recent view:', e);
     }
 };
 
@@ -28,7 +28,7 @@ export const getRecentlyViewed = async () => {
         const data = await AsyncStorage.getItem(STORAGE_KEY);
         return data ? JSON.parse(data) : [];
     } catch (e) {
-        console.log('Error fetching recent view:', e);
+        logger.error('Error fetching recent view:', e);
         return [];
     }
 };
@@ -37,6 +37,6 @@ export const clearRecentlyViewed = async () => {
     try {
         await AsyncStorage.removeItem(STORAGE_KEY);
     } catch (e) {
-        console.log('Error clearing recent view:', e);
+        logger.error('Error clearing recent view:', e);
     }
 };

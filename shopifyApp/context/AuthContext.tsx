@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { Session, AuthUser, Tokens } from "@/types/auth";
 import { getStoredSession, logout as logoutApi, loginWithShopify } from "@/api/auth";
+import { enablePushRegistration } from "@/hooks/usePushNotifications";
+import { logger } from "@/utils/logger";
 
 type Ctx = {
   user: AuthUser | null;
@@ -31,6 +33,15 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     try {
       const session = await loginWithShopify({ email, password });
       setUser(session.user); setTokens(session.tokens);
+
+      // Re-register push notifications with user account (links device to user)
+      try {
+        await enablePushRegistration();
+        logger.log('[Auth] Push notifications re-registered after login');
+      } catch (error) {
+        // Silently fail - push registration is optional
+        logger.error('[Auth] Push notification re-registration failed:', error);
+      }
     } catch (error) {
       // Re-throw the error so the login form can handle it
       throw error;

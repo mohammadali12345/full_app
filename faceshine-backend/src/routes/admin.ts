@@ -5,7 +5,48 @@ import { adminOnly } from "../middleware/adminOnly";
 import { sendPush } from "../lib/push";
 import { sf } from "../lib/shopify";
 
+const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
+const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
+const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
+const ADMIN_API_URL = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}`;
+
 const r = Router();
+
+// Helper function to query Admin API GraphQL (for inventory data)
+async function adminGraphQL<T = any>(
+    query: string,
+    variables: Record<string, unknown> = {}
+): Promise<T> {
+    const url = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}/graphql.json`;
+
+    const res = await fetch(url, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": ADMIN_TOKEN,
+        },
+        body: JSON.stringify({ query, variables }),
+    });
+
+    if (!res.ok) {
+        const errorText = await res.text();
+        console.error("Shopify Admin API error response:", errorText);
+        throw new Error(`Shopify Admin API error ${res.status}: ${errorText}`);
+    }
+
+    const json = await res.json() as { data?: T; errors?: Array<{ message: string }> };
+
+    if (json.errors?.length) {
+        const firstError = json.errors[0] ?? { message: "Unknown error" };
+        throw new Error(`Shopify Admin GraphQL: ${firstError.message}`);
+    }
+
+    if (!json.data) {
+        throw new Error("Shopify Admin GraphQL: no data returned");
+    }
+
+    return json.data as T;
+}
 
 /** Sync products from Shopify */
 r.post("/products/sync", auth, adminOnly, async (req, res) => {
@@ -98,6 +139,7 @@ r.post("/products/sync", auth, adminOnly, async (req, res) => {
 /** Products list from Shopify */
 r.get("/products", auth, adminOnly, async (req, res) => {
     try {
+        // Use Admin API to get inventory quantities
         const query = `
             query GetProducts($first: Int!, $after: String) {
                 products(first: $first, after: $after) {
@@ -108,15 +150,14 @@ r.get("/products", auth, adminOnly, async (req, res) => {
                             handle
                             publishedAt
                             createdAt
-                            variants(first: 1) {
+                            variants(first: 250) {
                                 edges {
                                     node {
-                                        price {
-                                            amount
-                                            currencyCode
-                                        }
-                                        availableForSale
+                                        id
+                                        price
                                         sku
+                                        inventoryQuantity
+                                        inventoryPolicy
                                     }
                                 }
                             }
@@ -136,7 +177,7 @@ r.get("/products", auth, adminOnly, async (req, res) => {
 
         // Fetch all products with pagination (max 250 per request)
         while (hasNextPage) {
-            const data = await sf<{
+            const data = await adminGraphQL<{
                 products: {
                     edges: Array<{
                         node: {
@@ -148,12 +189,11 @@ r.get("/products", auth, adminOnly, async (req, res) => {
                             variants: {
                                 edges: Array<{
                                     node: {
-                                        price: {
-                                            amount: string;
-                                            currencyCode: string;
-                                        };
-                                        availableForSale: boolean;
+                                        id: string;
+                                        price: string;
                                         sku: string | null;
+                                        inventoryQuantity: number | null;
+                                        inventoryPolicy: string;
                                     };
                                 }>;
                             };
@@ -171,14 +211,29 @@ r.get("/products", auth, adminOnly, async (req, res) => {
             after = data.products.pageInfo.endCursor;
         }
 
-        const products = allProducts.map((edge) => {
-            const variant = edge.node.variants.edges[0]?.node;
+        const products = allProducts.map((edge: any) => {
+            const variants = edge.node.variants.edges.map((e: any) => e.node);
+            const firstVariant = variants[0];
+
+            // Calculate total inventory across all variants
+            // Admin API returns inventoryQuantity as number or null
+            const totalInventory = variants.reduce((sum: number, variant: any) => {
+                if (variant.inventoryQuantity !== null && variant.inventoryQuantity !== undefined) {
+                    return sum + variant.inventoryQuantity;
+                }
+                // If inventory tracking is disabled (inventoryPolicy === "CONTINUE"), return 0
+                return sum;
+            }, 0);
+
+            // Parse price (Admin API returns as string like "10.00")
+            const price = firstVariant ? parseFloat(firstVariant.price || "0") : 0;
+
             return {
                 id: edge.node.id,
                 title: edge.node.title,
-                price: variant ? parseFloat(variant.price.amount) : 0,
-                sku: variant?.sku || null,
-                inventory: variant?.availableForSale ? 1 : 0,
+                price: price,
+                sku: firstVariant?.sku || null,
+                inventory: totalInventory,
                 status: edge.node.publishedAt ? 'active' : 'draft',
                 createdAt: edge.node.createdAt,
             };
@@ -193,19 +248,23 @@ r.get("/products", auth, adminOnly, async (req, res) => {
 
 /** Users list */
 r.get("/users", auth, adminOnly, async (_req, res) => {
-    const users = await prisma.user.findMany({
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            createdAt: true,
-            role: true,
-            shopifyCustomer: true,
-        },
-        orderBy: { createdAt: "desc" },
-    });
+    try {
+        const users = await prisma.user.findMany({
+            select: {
+                id: true,
+                email: true,
+                name: true,
+                createdAt: true,
+                role: true,
+            },
+            orderBy: { createdAt: "desc" },
+        });
 
-    res.json(users);
+        res.json(users);
+    } catch (err) {
+        console.error("[/admin/users] error:", err);
+        res.status(500).json({ error: "Failed to fetch users" });
+    }
 });
 
 /** User loyalty details */
@@ -243,6 +302,30 @@ r.get("/loyalty/:userId", auth, adminOnly, async (req, res) => {
             createdAt: p.createdAt.toISOString(),
         })),
     });
+});
+
+/** Delete user */
+r.delete("/users/:userId", auth, adminOnly, async (req, res) => {
+    const userId = req.params.userId;
+
+    if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+    }
+
+    // Prevent deleting yourself
+    if (userId === (req as any).userId) {
+        return res.status(400).json({ error: "Cannot delete your own account" });
+    }
+
+    try {
+        await prisma.user.delete({
+            where: { id: userId },
+        });
+        res.json({ ok: true });
+    } catch (err) {
+        console.error("[/admin/users/:userId] delete error:", err);
+        res.status(500).json({ error: "Failed to delete user" });
+    }
 });
 
 /** NEW: dashboard summary */
@@ -306,22 +389,48 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
         const { title, body, data } = req.body as { title?: string; body?: string; data?: any };
         if (!title || !body) return res.status(400).json({ error: "title and body required" });
 
+        // Get ALL device tokens (both authenticated users and guests)
         const tokens = await prisma.deviceToken.findMany({ select: { expoToken: true } });
         const expoTokens = tokens.map(t => t.expoToken);
-        if (expoTokens.length === 0) return res.json({ sent: 0 });
+        if (expoTokens.length === 0) {
+            console.log("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
+            return res.json({ sent: 0, message: "No devices registered" });
+        }
+
+        console.log(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
 
         const chunkSize = 90; // avoid payload limits
         const results: any[] = [];
+        let successCount = 0;
+        let errorCount = 0;
+
         for (let i = 0; i < expoTokens.length; i += chunkSize) {
             const batch = expoTokens.slice(i, i + chunkSize);
             try {
                 const resPush = await sendPush(batch, { title, body, data });
                 results.push(resPush);
+                successCount += batch.length;
             } catch (e) {
                 results.push({ error: (e as Error).message, batchSize: batch.length });
+                errorCount += batch.length;
             }
         }
-        res.json({ sent: expoTokens.length, results });
+
+        console.log(`[admin.push/broadcast] Sent to ${successCount} devices, ${errorCount} failed`);
+
+        res.json({
+            sent: successCount,
+            failed: errorCount,
+            total: expoTokens.length,
+            results
+        });
+    });
+
+    /** NEW: get push notification history */
+    r.get("/push/history", auth, adminOnly, async (_req, res) => {
+        // TODO: Store notification history in database
+        // For now, return empty array since we don't have a PushNotification model
+        res.json([]);
     });
 
 

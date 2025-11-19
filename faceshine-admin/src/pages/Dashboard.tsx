@@ -92,7 +92,12 @@ export default function Dashboard() {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-semibold text-gray-900">Dashboard</h1>
+                <div>
+                    <h1 className="text-2xl font-semibold text-gray-900">App Dashboard</h1>
+                    <p className="text-sm text-gray-600 mt-1">
+                        Overview of your mobile app connected to Shopify store
+                    </p>
+                </div>
             </div>
 
             {/* KPI Cards */}

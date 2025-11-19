@@ -8,11 +8,12 @@ import {
   Alert,
   Modal,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { fetchProductsWithFilters } from '../../api/shopify';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
+import { logger } from '@/utils/logger';
 import { FontAwesome } from '@expo/vector-icons';
 import ToastMessage from '../../components/ToastMessage';
 import BackButton from '../../components/BackButtons';
@@ -28,6 +29,7 @@ type Filters = {
 
 export default function ProductListScreen() {
   const router = useRouter();
+  const pathname = usePathname();
   const { section, title } = useLocalSearchParams();
   const safeTitle = Array.isArray(title) ? title[0] : title;
   const { addToCart } = useCart();
@@ -78,14 +80,10 @@ export default function ProductListScreen() {
 
   const handleWishlist = async (product: any) => {
     try {
-      console.log('Wishlist button pressed for product:', product.id);
-
       if (isInWishlist(product.id)) {
-        console.log('Removing from wishlist...');
         await removeFromWishlist(product.id);
         Alert.alert('Success', 'Removed from Wishlist');
       } else {
-        console.log('Adding to wishlist...');
         await addToWishlist({
           productGid: product.id,
           title: product.title,
@@ -97,7 +95,7 @@ export default function ProductListScreen() {
         Alert.alert('Success', 'Added to Wishlist');
       }
     } catch (error: any) {
-      console.error('Wishlist error:', error);
+      logger.error('Wishlist error:', error);
       if (error?.message === 'auth_required') {
         Alert.alert('Login Required', 'Please sign in to use wishlist');
         router.push('/login');
@@ -135,7 +133,7 @@ export default function ProductListScreen() {
                   onPress={() =>
                     router.push({
                       pathname: '/(tabs)/product-details',
-                      params: { id: item.id },
+                      params: { id: item.id, from: 'product-list', returnTo: pathname },
                     })
                   }
                 >

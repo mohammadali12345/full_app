@@ -39,8 +39,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 // backend/src/server.ts
 const dotenv = __importStar(require("dotenv"));
 const node_path_1 = __importDefault(require("node:path"));
-dotenv.config({ path: node_path_1.default.resolve(process.cwd(), ".env"), override: true });
-// or simply: import "dotenv/config";
+// Only load .env file if it exists (for local development)
+// On Railway, environment variables are injected directly into process.env
+// Don't override existing env vars (Railway's vars take precedence)
+dotenv.config({ path: node_path_1.default.resolve(process.cwd(), ".env"), override: false });
 const app_1 = __importDefault(require("./app"));
 const PORT = parseInt(process.env.PORT || '4000', 10);
 app_1.default.listen(PORT, '0.0.0.0', () => {

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { signup } from '@/api/auth';
+import { enablePushRegistration } from '@/hooks/usePushNotifications';
+import { logger } from '@/utils/logger';
 
 export default function SignupScreen() {
     const router = useRouter();
@@ -98,6 +100,16 @@ export default function SignupScreen() {
         setLoading(true);
         try {
             await signup({ email: email.trim(), password, name: name.trim() || null });
+
+            // Register for push notifications after signup (links device to new user account)
+            try {
+                await enablePushRegistration();
+                logger.log('[Signup] Push notifications registered after signup');
+            } catch (error) {
+                // Silently fail - push registration is optional
+                logger.error('[Signup] Push notification registration failed:', error);
+            }
+
             router.replace('/');
         } catch (e: any) {
             const msg = (e?.message || '').toLowerCase();

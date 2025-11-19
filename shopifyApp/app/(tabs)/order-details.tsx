@@ -12,6 +12,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { getOrder, Order } from '@/api/orders';
 import BackButton from '@/components/BackButtons';
+import { logger } from '@/utils/logger';
 
 export default function OrderDetailsScreen() {
     const router = useRouter();
@@ -34,7 +35,7 @@ export default function OrderDetailsScreen() {
             const orderData = await getOrder(orderId);
             setOrder(orderData);
         } catch (error) {
-            console.error('Failed to fetch order:', error);
+            logger.error('Failed to fetch order:', error);
             Alert.alert('Error', 'Failed to load order details');
         } finally {
             setLoading(false);

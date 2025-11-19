@@ -1,15 +1,18 @@
 import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Dimensions, Alert } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useSegments, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { fetchProductById, fetchProducts } from '../../api/shopify';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { addRecentlyViewed } from '../../hooks/useRecentlyViewed';
 import { FontAwesome } from '@expo/vector-icons';
+import { logger } from '@/utils/logger';
 
 export default function ProductDetailsScreen() {
     const router = useRouter();
-    const { id, from } = useLocalSearchParams();
+    const segments = useSegments();
+    const pathname = usePathname();
+    const { id, from, returnTo } = useLocalSearchParams();
     const { addToCart } = useCart();
     const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
 
@@ -29,20 +32,18 @@ export default function ProductDetailsScreen() {
                     const fetchedProduct = res.data?.product || res.product;
 
                     if (!fetchedProduct) {
-                        console.error('No product found in response:', res);
+                        logger.error('No product found in response:', res);
                         setProduct(null);
                         return;
                     }
 
-                    console.log('Product fetched successfully:', fetchedProduct);
                     setProduct(fetchedProduct);
 
                     // Add to recently viewed
-                    console.log('Adding to recently viewed:', fetchedProduct);
                     addRecentlyViewed(fetchedProduct);
                 })
                 .catch((err) => {
-                    console.error('Error fetching product:', err);
+                    logger.error('Error fetching product:', err);
                     setProduct(null);
                 })
                 .finally(() => {
@@ -83,7 +84,7 @@ export default function ProductDetailsScreen() {
                     setRelated(finalList.slice(0, 10));
                 })
                 .catch((err) => {
-                    console.log('Related products error:', err);
+                    logger.error('Related products error:', err);
                 });
         }
     }, [product]);
@@ -105,9 +106,10 @@ export default function ProductDetailsScreen() {
     }
 
     const image = product.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300';
-    const price = parseFloat(product.variants?.edges?.[0]?.node?.price?.amount || '0.00');
-    const currency = product.variants?.edges?.[0]?.node?.price?.currencyCode || 'USD';
-    const variantId = product.variants?.edges?.[0]?.node?.id || product.id || 'fallback-id';
+    const primaryVariant = product.variants?.edges?.[0]?.node;
+    const price = parseFloat(primaryVariant?.price?.amount || '0.00');
+    const currency = primaryVariant?.price?.currencyCode || 'USD';
+    const variantId = primaryVariant?.id ?? null;
 
     const variants = product.variants?.edges || [];
     const productTags = product.tags || [];
@@ -141,9 +143,6 @@ export default function ProductDetailsScreen() {
                         <TouchableOpacity
                             onPress={async () => {
                                 try {
-                                    console.log('Wishlist button pressed, product ID:', product.id);
-                                    console.log('Is in wishlist:', isInWishlist(product.id));
-
                                     if (isInWishlist(product.id)) {
                                         await removeFromWishlist(product.id);
                                         Alert.alert('Success', 'Removed from Wishlist');
@@ -163,7 +162,7 @@ export default function ProductDetailsScreen() {
                                         router.push('/login');
                                         return;
                                     }
-                                    console.error('Wishlist error:', error);
+                                    logger.error('Wishlist error:', error);
                                     Alert.alert('Error', 'Failed to update wishlist');
                                 }
                             }}
@@ -184,14 +183,34 @@ export default function ProductDetailsScreen() {
 
                         <TouchableOpacity
                             onPress={() => {
-                                console.log('Close button pressed');
-                                console.log('From:', from);
+                                // Try to use returnTo parameter first (exact previous route)
+                                const returnToParam = Array.isArray(returnTo) ? returnTo[0] : returnTo;
 
-                                // Try to go back, if not possible, go to home
-                                if (router.canGoBack()) {
-                                    router.back();
+                                if (returnToParam) {
+                                    // Navigate to the exact previous route
+                                    router.push(returnToParam as any);
                                 } else {
-                                    router.push('/(tabs)/');
+                                    // Fallback: try router.back()
+                                    if (router.canGoBack()) {
+                                        router.back();
+                                    } else {
+                                        // Last resort: use 'from' parameter
+                                        const fromParam = Array.isArray(from) ? from[0] : from;
+
+                                        if (fromParam === 'collection') {
+                                            router.push('/(tabs)/categories');
+                                        } else if (fromParam === 'search') {
+                                            router.push('/search');
+                                        } else if (fromParam === 'wishlist') {
+                                            router.push('/(tabs)/wishlist');
+                                        } else if (fromParam === 'home') {
+                                            router.push('/(tabs)/');
+                                        } else if (fromParam === 'product-list') {
+                                            router.push('/(tabs)/categories');
+                                        } else {
+                                            router.push('/(tabs)/');
+                                        }
+                                    }
                                 }
                             }}
                             style={{
@@ -289,7 +308,7 @@ export default function ProductDetailsScreen() {
                                     return (
                                         <TouchableOpacity
                                             key={item.id}
-                                            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id } })}
+                                            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id, from: 'product-details', returnTo: pathname } })}
                                             style={{ marginRight: 12, width: 150 }}
                                         >
                                             <View style={{ backgroundColor: 'white', borderRadius: 12, padding: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 }}>
@@ -320,7 +339,7 @@ export default function ProductDetailsScreen() {
                                                                     router.push('/login');
                                                                     return;
                                                                 }
-                                                                console.error('Wishlist error:', error);
+                                                                logger.error('Wishlist error:', error);
                                                                 Alert.alert('Error', 'Failed to update wishlist');
                                                             }
                                                         }}
@@ -344,13 +363,23 @@ export default function ProductDetailsScreen() {
                                                     </TouchableOpacity>
                                                     <TouchableOpacity
                                                         onPress={() => {
+                                                            const relatedVariant =
+                                                                item.variants?.edges?.[0]?.node;
+                                                            const relatedVariantId =
+                                                                relatedVariant?.id ?? item.variantId ?? null;
+
+                                                            if (!relatedVariantId) {
+                                                                Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
+                                                                return;
+                                                            }
+
                                                             addToCart({
                                                                 id: item.id,
                                                                 title: item.title,
                                                                 price: `$${parseFloat(itemPrice).toFixed(2)}`,
                                                                 imageUrl: img,
                                                                 quantity: 1,
-                                                                variantId: item.variants?.edges?.[0]?.node?.id || item.variantId || item.id,
+                                                                variantId: relatedVariantId,
                                                             });
                                                             Alert.alert('Success', 'Item added to cart');
                                                         }}
@@ -388,13 +417,17 @@ export default function ProductDetailsScreen() {
                 <View style={{ padding: 20, backgroundColor: 'white', borderTopWidth: 1, borderTopColor: '#f0f0f0' }}>
                     <TouchableOpacity
                         onPress={() => {
+                            if (!variantId) {
+                                Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
+                                return;
+                            }
                             addToCart({
                                 id: product.id,
                                 title: product.title,
                                 price: `$${price.toFixed(2)}`,
                                 imageUrl: image,
                                 quantity: quantity,
-                                variantId: variantId,
+                                variantId,
                             });
                             Alert.alert('Success', 'Item added to cart');
                         }}

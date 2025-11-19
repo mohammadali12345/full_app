@@ -12,6 +12,7 @@ import { FontAwesome } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { getMyOrders, Order } from '@/api/orders';
+import { logger } from '@/utils/logger';
 
 export default function OrdersScreen() {
     const router = useRouter();
@@ -31,7 +32,7 @@ export default function OrdersScreen() {
             const response = await getMyOrders({ first: 50 });
             setOrders(response.orders);
         } catch (error) {
-            console.error('Failed to fetch orders:', error);
+            logger.error('Failed to fetch orders:', error);
             Alert.alert('Error', 'Failed to load orders');
         } finally {
             setLoading(false);

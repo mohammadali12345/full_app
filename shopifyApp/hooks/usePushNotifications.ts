@@ -13,24 +13,44 @@ export async function getOrCreateDeviceId(): Promise<string> {
 }
 
 export async function enablePushRegistration() {
-  const deviceId = await getOrCreateDeviceId();
+  try {
+    // Check if we're in Expo Go (push notifications don't work in Expo Go SDK 53+)
+    // This will gracefully fail if push notifications aren't available
+    if (!Device.isDevice) {
+      console.log('[Push] Skipping push registration - not a physical device or using Expo Go');
+      return null;
+    }
 
-  // permissions
-  const perm = await Notifications.getPermissionsAsync();
-  if (perm.status !== "granted") {
-    const req = await Notifications.requestPermissionsAsync();
-    if (req.status !== "granted") throw new Error("Push permission not granted");
+    const deviceId = await getOrCreateDeviceId();
+
+    // permissions
+    const perm = await Notifications.getPermissionsAsync();
+    if (perm.status !== "granted") {
+      const req = await Notifications.requestPermissionsAsync();
+      if (req.status !== "granted") {
+        console.log('[Push] Push permission not granted - continuing without push notifications');
+        return null;
+      }
+    }
+
+    // token
+    const token = await Notifications.getExpoPushTokenAsync();
+
+    // Store expo token for unregistering later
+    await storage.set("EXPO_TOKEN", token.data);
+
+    await registerDevice({
+      deviceId,
+      expoToken: token.data,
+      platform: Platform.OS === "ios" ? "ios" : "android",
+    });
+
+    return { deviceId, expoToken: token.data };
+  } catch (error: any) {
+    // Gracefully handle errors (e.g., Expo Go doesn't support push notifications)
+    console.log('[Push] Push registration failed (this is OK in Expo Go):', error?.message || error);
+    return null;
   }
-
-  // token
-  const token = await Notifications.getExpoPushTokenAsync();
-  await registerDevice({
-    deviceId,
-    expoToken: token.data,
-    platform: Platform.OS === "ios" ? "ios" : "android",
-  });
-
-  return { deviceId, expoToken: token.data };
 }
 
 export async function disablePushRegistration() {

@@ -2,10 +2,13 @@ import { ScrollView, View, Text, TouchableOpacity, Image, FlatList, Alert, Modal
 import Slider from '@react-native-community/slider';
 import { useState, useEffect, useCallback } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import ToastMessage from '../../components/ToastMessage';
+import { fetchProductsByHandle } from '@/api/shopify';
+import { logger } from '@/utils/logger';
+import { resolveVariantId } from '@/utils/variantResolver';
 
 // Product interface
 interface Product {
@@ -30,6 +33,7 @@ interface Product {
 
 export default function CollectionScreen() {
     const router = useRouter();
+    const pathname = usePathname();
     const { handle } = useLocalSearchParams<{ handle: string }>();
     const [products, setProducts] = useState<Product[]>([]);
     const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
@@ -210,28 +214,26 @@ export default function CollectionScreen() {
     const fetchCollectionProducts = async () => {
         try {
             setLoading(true);
-            const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000'}/shopify/collections/${handle}/products`);
-            if (response.ok) {
-                const data = await response.json();
-                // Transform the data to match our Product interface
-                const transformedProducts = data.map((product: any) => ({
-                    id: product.id,
-                    title: product.title,
-                    price: product.price,
-                    image: product.image,
-                    category: product.category,
-                    isNew: false,
-                    availableForSale: product.availableForSale,
-                    variantId: product.variantId, // ✅ Include the variant ID
-                    variants: product.variants // ✅ Include variants array
-                }));
-                setProducts(transformedProducts);
-                setCollectionTitle(transformedProducts[0]?.category || 'Collection');
-            } else {
-                console.error('Collection API response not ok:', response.status);
-            }
+            const normalizedHandle = Array.isArray(handle) ? handle[0] : handle;
+            if (!normalizedHandle) return;
+
+            const data = await fetchProductsByHandle(normalizedHandle);
+            const productsData = Array.isArray(data) ? data : data?.products ?? [];
+            const transformedProducts = productsData.map((product: any) => ({
+                id: product.id,
+                title: product.title,
+                price: product.price,
+                image: product.image,
+                category: product.category,
+                isNew: false,
+                availableForSale: product.availableForSale,
+                variantId: product.variantId,
+                variants: product.variants
+            }));
+            setProducts(transformedProducts);
+            setCollectionTitle(transformedProducts[0]?.category || 'Collection');
         } catch (error) {
-            console.error('Error fetching collection products:', error);
+            logger.error('Error fetching collection products:', error);
         } finally {
             setLoading(false);
         }
@@ -250,16 +252,14 @@ export default function CollectionScreen() {
                 return;
             }
 
-            // Extract the actual variant ID from the product data
-            let variantId = product.variantId;
+            const variantId = await resolveVariantId(
+                product.id,
+                product.variantId,
+                product.variants
+            );
 
-            // If variantId is not available, try to get it from the product's variants array
-            if (!variantId && product.variants && product.variants.length > 0) {
-                variantId = product.variants[0].id;
-            }
-
-            // If still no variant ID, we can't add to cart
             if (!variantId) {
+                logger.error('[Collection] Unable to resolve variant ID', product);
                 Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
                 return;
             }
@@ -270,19 +270,13 @@ export default function CollectionScreen() {
                 price: product.price,
                 imageUrl: product.image,
                 quantity: 1,
-                variantId: variantId // Use the actual variant ID
+                variantId,
             };
-
-            console.log('🛒 Adding product to cart:', {
-                productId: product.id,
-                variantId: variantId,
-                title: product.title
-            });
 
             addToCart(cartItem);
             Alert.alert('Success', 'Item added to cart');
         } catch (error) {
-            console.error('Error adding to cart:', error);
+            logger.error('Error adding to cart:', error);
             Alert.alert('Error', 'Failed to add item to cart');
         }
     };
@@ -305,7 +299,7 @@ export default function CollectionScreen() {
             addToWishlist(wishlistItem);
             Alert.alert('Success', 'Item added to wishlist');
         } catch (error: any) {
-            console.error('Error adding to wishlist:', error);
+            logger.error('Error adding to wishlist:', error);
             if (error?.message === 'auth_required') {
                 Alert.alert('Login Required', 'Please sign in to use wishlist');
                 router.push('/login');
@@ -322,7 +316,7 @@ export default function CollectionScreen() {
     const renderProduct = ({ item }: { item: Product }) => (
         <TouchableOpacity
             className="w-1/2 p-2"
-            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id, from: 'collection' } })}
+            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id, from: 'collection', returnTo: pathname } })}
         >
             <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
                 <View className="relative mb-3">
@@ -384,7 +378,13 @@ export default function CollectionScreen() {
 
             {/* Header */}
             <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
-                <TouchableOpacity onPress={() => router.back()}>
+                <TouchableOpacity
+                    onPress={() => {
+                        if (router.canGoBack()) {
+                            router.back();
+                        }
+                    }}
+                >
                     <FontAwesome name="arrow-left" size={20} color="#000" />
                 </TouchableOpacity>
                 <Text className="text-lg font-bold text-black">{collectionTitle}</Text>

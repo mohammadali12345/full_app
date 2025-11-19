@@ -104,7 +104,7 @@ export default function RewardsScreen() {
                         ].map((tier, index) => (
                             <View key={index} className="items-center flex-1">
                                 <View className="w-12 h-12 bg-purple-100 rounded-full items-center justify-center mb-2">
-                                    <FontAwesome name={tier.icon as any} size={16} color={tier.color} />
+                                    <FontAwesome name={tier.icon as 'check' | 'arrow-up' | 'star' | 'crown'} size={16} color={tier.color} />
                                 </View>
                                 <Text className="text-xs text-gray-600 text-center font-medium">{tier.name}</Text>
                                 <Text className="text-xs text-gray-400 text-center">{tier.points}</Text>

@@ -1,13 +1,15 @@
-import { ScrollView, View, Text, TouchableOpacity, Image, Alert } from 'react-native';
+import { ScrollView, View, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
 import { useState, useEffect } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, usePathname } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import ToastMessage from '../../components/ToastMessage';
-import { useLoyalty } from '@/hooks/useLoyalty';
 import BannerRow from '../../components/BannerRow';
+import { fetchAllCollectionProducts, fetchBanners as fetchBannersApi, fetchCategories as fetchCategoriesApi } from '@/api/shopify';
+import { logger } from '@/utils/logger';
+import { resolveVariantId } from '@/utils/variantResolver';
 
 // Product interface
 interface Product {
@@ -42,13 +44,14 @@ interface Collection {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const pathname = usePathname();
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { cart, addToCart } = useCart();
   const { addToWishlist, isInWishlist } = useWishlist();
 
@@ -57,235 +60,300 @@ export default function HomeScreen() {
   const [banners, setBanners] = useState<any[]>([]);
   const [bannersLoading, setBannersLoading] = useState(true);
 
-  // Fetch real products data and collections
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        console.log('🚀 Starting data loading...');
+  // Lazy loading state
+  const [visibleCollectionsCount, setVisibleCollectionsCount] = useState(2); // Start with 2 collections
+  const [visibleBannersCount, setVisibleBannersCount] = useState(1); // Start with 1 banner
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [productsPerCollection, setProductsPerCollection] = useState(3); // Keep at 3 - standard for mobile apps
 
-        // Load data sequentially to avoid race conditions
-        await fetchProducts();
-        await fetchCollections();
+  // Progressive loading: banners first (fast), then categories, then products
+  useEffect(() => {
+    if (authLoading) return;
+
+    const loadData = async () => {
+      setLoading(true);
+      try {
+        // Step 1: Load banners first (fastest, visual feedback)
         await fetchBanners();
 
-        console.log('✅ All data loaded successfully');
-        setInitialLoadComplete(true);
+        // Step 2: Load categories (needed for navigation) - load 6 collections initially for homepage
+        await fetchCollections(3, 6);
+
+        // Step 3: Load initial products (limited to 12 for faster load)
+        await fetchProducts();
       } catch (error) {
-        console.error('❌ Error loading initial data:', error);
+        // Error logged via error boundary and Sentry
+      } finally {
         setInitialLoadComplete(true);
+        setLoading(false);
+
+        // Progressive loading: Load more collections after initial render
+        setTimeout(async () => {
+          // Load more collections (up to 6 total)
+          try {
+            const currentCollections = await new Promise<Collection[]>((resolve) => {
+              setCollections(current => {
+                resolve(current);
+                return current;
+              });
+            });
+            // Already loaded 6 collections initially, no need to load more
+          } catch (err) {
+            logger.error('Error loading more collections:', err);
+          }
+        }, 1000);
       }
     };
 
     loadData();
-  }, []);
+  }, [authLoading, user]);
 
-  const fetchProducts = async () => {
-    try {
-      setLoading(true);
-      const apiUrl = `${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/collections/all/products`;
+  // Handle scroll to load more content
+  const handleScroll = (event: any) => {
+    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+    const paddingToBottom = 1000; // Load more when 1000px from bottom
 
-      // Use the correct API endpoint with variant IDs and add timeout
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
-
-      const response = await fetch(apiUrl, {
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-        }
-      });
-
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const data = await response.json();
-
-        // Check if data is an array (direct format) or has value property
-        let productsArray;
-        if (Array.isArray(data)) {
-          productsArray = data;
-        } else if (data.value && Array.isArray(data.value)) {
-          productsArray = data.value;
-        } else {
-          console.error('❌ Invalid API response structure:', data);
-          // Only set mock products if initial load is complete and no real data was found
-          if (initialLoadComplete) {
-            setProducts(mockProducts);
-          }
-          return;
-        }
-
-        // Transform Shopify data to match our Product interface
-        const transformedProducts = productsArray.map((product: any) => {
-          console.log('🔧 Transforming product:', {
-            id: product.id,
-            title: product.title,
-            variantId: product.variantId,
-            variants: product.variants,
-            availableForSale: product.availableForSale,
-            image: product.image
-          });
-
-          // Ensure image URL is valid
-          let imageUrl = product.image;
-          if (!imageUrl || imageUrl === 'undefined' || imageUrl === 'null') {
-            imageUrl = 'https://via.placeholder.com/300x300?text=No+Image';
-          }
-
-          return {
-            id: product.id,
-            title: product.title,
-            price: product.price, // ✅ Backend already provides formatted price
-            image: imageUrl, // ✅ Ensure valid image URL
-            category: product.category || 'Featured', // ✅ Use backend category
-            isNew: false, // You can add logic to determine if product is new
-            variantId: product.variantId, // ✅ Include the variant ID
-            availableForSale: product.availableForSale,
-            variants: product.variants // ✅ Include variants array
-          };
-        });
-
-        console.log('🔧 Final transformed products count:', transformedProducts.length);
-        console.log('🔧 First transformed product:', transformedProducts[0]);
-        setProducts(transformedProducts);
-      } else {
-        console.error('❌ API response not ok:', response.status);
-        console.error('❌ Response status text:', response.statusText);
-        console.error('❌ Falling back to mock products');
-        // Only fallback to mock data if initial load is complete
-        if (initialLoadComplete) {
-          setProducts(mockProducts);
-        }
-      }
-    } catch (error) {
-      console.error('❌ Error fetching products:', error);
-      console.error('❌ Error type:', typeof error);
-      console.error('❌ Error message:', error instanceof Error ? error.message : String(error));
-      console.error('❌ Falling back to mock products');
-      // Only fallback to mock data if initial load is complete
-      if (initialLoadComplete) {
-        setProducts(mockProducts);
-      }
-    } finally {
-      setLoading(false);
+    // Check if user scrolled near bottom
+    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom) {
+      loadMoreContent();
     }
   };
 
-  const fetchCollections = async () => {
-    try {
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/categories`);
-      if (response.ok) {
-        const data = await response.json();
-        // Transform collections data
-        const transformedCollections = data.map((collection: any) => ({
-          id: collection.id,
-          title: collection.title,
-          handle: collection.handle,
-          description: collection.description,
-          image: collection.image?.url || null,
-          products: collection.products.edges.map((edge: any) => {
-            const imageUrl = edge.node.images?.edges?.[0]?.node?.url;
-            return {
-              id: edge.node.id,
-              title: edge.node.title,
-              price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
-              image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
-                ? imageUrl
-                : 'https://via.placeholder.com/300x300?text=No+Image',
-              category: collection.title,
-              isNew: false,
-              availableForSale: edge.node.availableForSale,
-              variantId: edge.node.variants?.edges?.[0]?.node?.id,
-              variants: edge.node.variants?.edges?.map((variantEdge: any) => ({
-                id: variantEdge.node.id,
-                title: variantEdge.node.title || 'Default Title',
-                price: {
-                  amount: variantEdge.node.price?.amount || "0.00",
-                  currencyCode: variantEdge.node.price?.currencyCode || "USD"
-                },
-                availableForSale: variantEdge.node.availableForSale
-              })) || []
-            };
-          })
-        }));
-        setCollections(transformedCollections);
+  // Load more collections and banners as user scrolls
+  const loadMoreContent = async () => {
+    if (isLoadingMore || !initialLoadComplete) return;
 
-        // Set categories for the navigation bar
-        const categoryNames = transformedCollections.map((collection: any) => collection.title);
-        setCategories(['Home', ...categoryNames]);
+    setIsLoadingMore(true);
+
+    // Simulate a small delay for smooth UX
+    await new Promise(resolve => setTimeout(resolve, 300));
+
+    // Load more collections (2 at a time)
+    if (visibleCollectionsCount < collections.length) {
+      setVisibleCollectionsCount(prev => Math.min(prev + 2, collections.length));
+    }
+
+    // Load more banners (1 at a time)
+    if (visibleBannersCount < banners.length && visibleBannersCount < 3) {
+      setVisibleBannersCount(prev => Math.min(prev + 1, Math.min(banners.length, 3)));
+    }
+
+    setIsLoadingMore(false);
+  };
+
+  const fetchProducts = async () => {
+    try {
+      // Request only 12 products initially for faster loading
+      const data = await fetchAllCollectionProducts(12, undefined);
+
+      let productsArray;
+      if (Array.isArray(data)) {
+        productsArray = data;
+      } else if (data?.products && Array.isArray(data.products)) {
+        productsArray = data.products;
+      } else if (data?.value && Array.isArray(data.value)) {
+        productsArray = data.value;
       } else {
-        console.error('Collections API response not ok:', response.status);
+        logger.error('Invalid API response structure:', data);
+        if (initialLoadComplete) {
+          setProducts(mockProducts);
+        }
+        return;
       }
+
+      // Use all products returned (already limited to 20 from backend)
+      const limitedProducts = productsArray;
+
+      const transformedProducts = limitedProducts.map((product: any) => {
+        let imageUrl = product.image;
+        if (!imageUrl || imageUrl === 'undefined' || imageUrl === 'null') {
+          imageUrl = 'https://via.placeholder.com/300x300?text=No+Image';
+        }
+
+        return {
+          id: product.id,
+          title: product.title,
+          price: product.price,
+          image: imageUrl,
+          category: product.category || 'Featured',
+          isNew: false,
+          variantId: product.variantId,
+          availableForSale: product.availableForSale,
+          variants: product.variants
+        };
+      });
+
+      setProducts(transformedProducts);
     } catch (error) {
-      console.error('Error fetching collections:', error);
+      logger.error('Error fetching products:', error);
+      if (initialLoadComplete) {
+        setProducts(mockProducts);
+      }
+    }
+  };
+
+  const fetchCollections = async (productsCount: number = 3, collectionsLimit: number = 6) => {
+    try {
+      // Request with query params - fetch ALL collections to find our specific ones
+      const data = await fetchCategoriesApi(productsCount, 250); // Fetch up to 250 to get all collections
+      logger.log(`[fetchCollections] Received data:`, { productsCount, collectionsLimit, dataLength: Array.isArray(data) ? data.length : 'not array' });
+
+      const collectionsData = Array.isArray(data)
+        ? data
+        : data?.collections?.edges?.map((edge: any) => edge.node) ?? [];
+
+      logger.log(`[fetchCollections] Processed collections:`, collectionsData.length);
+      // Log ALL collections with their handles to find the exact ones
+      const allCollectionInfo = collectionsData.map((c: any) => `${c.title} (handle: ${c.handle})`).join('\n');
+      console.log(`[fetchCollections] ===== ALL COLLECTIONS FROM STORE =====`);
+      console.log(allCollectionInfo);
+      console.log(`[fetchCollections] ======================================`);
+
+      // Define the 6 collections you want to show on homepage (in order)
+      // Use collection handles (URL slugs) for reliable matching
+      const targetCollections = [
+        { displayName: 'New Arrivals', handles: ['new-arrivals'] },
+        { displayName: 'Celimax', handles: ['celimax'] },
+        { displayName: 'Eqqualberry', handles: ['eqqualberry', 'eqqual-berry'] },
+        { displayName: 'Skin1004', handles: ['skin1004'] }, // From image: collections/skin1004
+        { displayName: 'K-Secret', handles: ['k-secret', 'ksecret'] },
+        { displayName: 'Medicube', handles: ['medicube'] }
+      ];
+
+      // Filter and order collections by handle (most reliable)
+      const filteredCollections = targetCollections
+        .map(({ displayName, handles }) => {
+          // Find collection by handle (exact match)
+          const found = collectionsData.find((collection: any) => {
+            const collectionHandle = (collection.handle || '').toLowerCase().trim();
+            return handles.some(handle => collectionHandle === handle.toLowerCase().trim());
+          });
+
+          if (found) {
+            logger.log(`[fetchCollections] ✅ Found "${found.title}" (handle: ${found.handle}) → Display as "${displayName}"`);
+            return {
+              ...found,
+              displayTitle: displayName
+            };
+          } else {
+            // Try to find by title if handle doesn't match
+            const foundByTitle = collectionsData.find((collection: any) => {
+              const title = (collection.title || '').toLowerCase();
+              const displayLower = displayName.toLowerCase();
+              return title.includes(displayLower) || displayLower.includes(title.replace(/[^a-z0-9]/g, ''));
+            });
+
+            if (foundByTitle) {
+              logger.log(`[fetchCollections] ✅ Found by title "${foundByTitle.title}" (handle: ${foundByTitle.handle}) → Display as "${displayName}"`);
+              return {
+                ...foundByTitle,
+                displayTitle: displayName
+              };
+            }
+
+            logger.log(`[fetchCollections] ❌ Not found: "${displayName}" (searched handles: ${handles.join(', ')})`);
+          }
+          return null;
+        })
+        .filter(Boolean)
+        .slice(0, 6);
+
+      logger.log(`[fetchCollections] Filtered to target collections:`, filteredCollections.length);
+      logger.log(`[fetchCollections] Found collections:`, filteredCollections.map((c: any) => `${c.title} (handle: ${c.handle})`));
+
+      // Debug: Log all available collection titles to help identify the correct names
+      if (filteredCollections.length < targetCollections.length) {
+        logger.log(`[fetchCollections] Available collections in store:`, collectionsData.slice(0, 20).map((c: any) => `${c.title} (handle: ${c.handle})`));
+      }
+
+      // If we didn't find enough target collections, use all available collections (up to 6)
+      const collectionsToUse = filteredCollections.length > 0
+        ? filteredCollections
+        : collectionsData.slice(0, 6);
+
+      logger.log(`[fetchCollections] Using ${collectionsToUse.length} collections`);
+
+      // Transform collections data - use displayTitle if available, otherwise use original title
+      const transformedCollections = collectionsToUse.map((collection: any) => ({
+        id: collection.id,
+        title: collection.displayTitle || collection.title, // Use target name for display
+        handle: collection.handle,
+        description: collection.description,
+        image: collection.image?.url || null,
+        products: collection.products?.edges?.map((edge: any) => {
+          const imageUrl = edge.node.images?.edges?.[0]?.node?.url;
+          return {
+            id: edge.node.id,
+            title: edge.node.title,
+            price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
+            image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
+              ? imageUrl
+              : 'https://via.placeholder.com/300x300?text=No+Image',
+            category: collection.title,
+            isNew: false,
+            availableForSale: edge.node.availableForSale,
+            variantId: edge.node.variants?.edges?.[0]?.node?.id || null, // Will be validated when adding to cart
+            variants: edge.node.variants?.edges?.map((variantEdge: any) => ({
+              id: variantEdge.node.id,
+              title: variantEdge.node.title || 'Default Title',
+              price: {
+                amount: variantEdge.node.price?.amount || "0.00",
+                currencyCode: variantEdge.node.price?.currencyCode || "USD"
+              },
+              availableForSale: variantEdge.node.availableForSale
+            })) || []
+          };
+        }) ?? []
+      }));
+
+      // Merge with existing collections (avoid duplicates) or replace if empty
+      setCollections(current => {
+        let updatedCollections;
+        if (current.length === 0) {
+          updatedCollections = transformedCollections;
+        } else {
+          const existingIds = new Set(current.map(c => c.id));
+          const newCollections = transformedCollections.filter((c: any) => !existingIds.has(c.id));
+          updatedCollections = [...current, ...newCollections];
+        }
+
+        // Update categories based on all collections (for horizontal scroll)
+        const categoryNames = updatedCollections.map((collection: any) => collection.title);
+        setCategories(['Home', ...categoryNames]);
+
+        return updatedCollections;
+      });
+    } catch (error) {
+      logger.error('Error fetching collections:', error);
     }
   };
 
   const fetchBanners = async () => {
+    // Prevent multiple simultaneous calls
+    if (banners.length > 0) {
+      return; // Already have banners
+    }
+
     try {
       setBannersLoading(true);
 
-      // Add timeout to prevent hanging requests
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
+      const bannerFiles = await fetchBannersApi();
 
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/banners`, {
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-        }
-      });
+      const imageBanners = (Array.isArray(bannerFiles) ? bannerFiles : [])
+        .filter((file: any) =>
+          file?.content_type?.startsWith('image/') &&
+          file?.url
+        )
+        .map((file: any, index: number) => ({
+          id: file.id || `banner-${index}`,
+          image: file.url, // Store image URL for BannerRow
+          title: file.alt || 'Special Offer',
+          subtitle: 'SHOP NOW',
+          gradient: ['from-pink-100 to-purple-100', 'from-blue-100 to-green-100', 'from-purple-100 to-pink-100'][index % 3],
+          action: 'SHOP NOW'
+        }));
 
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const bannerFiles = await response.json();
-
-        // Filter for image files and transform to banner format
-        const imageBanners = bannerFiles
-          .filter((file: any) =>
-            file.content_type?.startsWith('image/') &&
-            file.url
-          )
-          .map((file: any, index: number) => ({
-            id: file.id || `banner-${index}`,
-            title: file.alt || 'Special Offer',
-            subtitle: 'SHOP NOW',
-            gradient: ['from-pink-100 to-purple-100', 'from-blue-100 to-green-100', 'from-purple-100 to-pink-100'][index % 3],
-            action: 'SHOP NOW'
-          }));
-
-        // If no banners found, use fallback banners
-        if (imageBanners.length === 0) {
-          setBanners([
-            {
-              id: '1',
-              title: 'SHOP YVES SAINT-LAURENT & RECEIVE A GIFT ✨🤍',
-              subtitle: 'SHOP NOW',
-              gradient: 'from-pink-100 to-purple-100',
-              action: 'SHOP NOW'
-            },
-            {
-              id: '2',
-              title: 'NEW SKINCARE COLLECTION',
-              subtitle: 'DISCOVER',
-              gradient: 'from-blue-100 to-green-100',
-              action: 'EXPLORE'
-            },
-            {
-              id: '3',
-              title: 'PREMIUM BEAUTY ESSENTIALS',
-              subtitle: 'LUXURY',
-              gradient: 'from-purple-100 to-pink-100',
-              action: 'SHOP LUXURY'
-            }
-          ]);
-        } else {
-          setBanners(imageBanners);
-        }
-      } else {
-        // Silently use fallback banners for expected API failures
-        console.log('Using fallback banners (API not configured)');
+      if (imageBanners.length === 0) {
         setBanners([
           {
             id: '1',
@@ -309,10 +377,12 @@ export default function HomeScreen() {
             action: 'SHOP LUXURY'
           }
         ]);
+      } else {
+        setBanners(imageBanners);
       }
     } catch (error) {
       // Silently use fallback banners for expected API failures
-      console.log('Using fallback banners (API error)');
+      // Using fallback banners (API error)
       setBanners([
         {
           id: '1',
@@ -466,60 +536,43 @@ export default function HomeScreen() {
   };
 
   const handleAddToCart = async (product: Product) => {
-    console.log('🛒 handleAddToCart called with product:', product);
-    console.log('🛒 Product ID:', product.id);
-    console.log('🛒 Product title:', product.title);
-    console.log('🛒 Product variantId:', product.variantId);
-    console.log('🛒 Product variants:', product.variants);
-    console.log('🛒 Product availableForSale:', product.availableForSale);
-
     try {
       if (!product.availableForSale) {
-        console.log('❌ Product not available for sale');
         Alert.alert('Out of Stock', 'This product is currently out of stock.');
         return;
       }
 
-      // Extract the actual variant ID from the product data
-      let variantId = product.variantId;
-      console.log('🔍 Initial variantId:', variantId);
+      const variantId = await resolveVariantId(
+        product.id,
+        product.variantId,
+        product.variants
+      );
 
-      // If variantId is not available, try to get it from the product's variants array
-      if (!variantId && product.variants && product.variants.length > 0) {
-        variantId = product.variants[0].id;
-        console.log('🔍 Got variantId from variants array:', variantId);
-      }
-
-      // If still no variant ID, we can't add to cart
       if (!variantId) {
-        console.log('❌ No variant ID found');
-        Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
+        logger.error(
+          `[Home] Unable to resolve variant ID for product ${product.title}`,
+          product
+        );
+        Alert.alert(
+          'Product Error',
+          'This product is missing required information. Please try again later or contact support.'
+        );
         return;
       }
 
-      // Convert Product to CartItem format
       const cartItem = {
         id: product.id,
         title: product.title,
         price: product.price,
         imageUrl: product.image,
         quantity: 1,
-        variantId: variantId // Use the actual variant ID
+        variantId,
       };
-
-      console.log('🛒 Adding product to cart:', {
-        productId: product.id,
-        variantId: variantId,
-        title: product.title,
-        isVariantIdValid: variantId?.startsWith('gid://shopify/ProductVariant/'),
-        productVariants: product.variants,
-        productAvailableForSale: product.availableForSale
-      });
 
       addToCart(cartItem);
       Alert.alert('Success', 'Item added to cart');
     } catch (error) {
-      console.error('Error adding to cart:', error);
+      logger.error('Error adding to cart:', error);
       Alert.alert('Error', 'Failed to add item to cart');
     }
   };
@@ -542,7 +595,7 @@ export default function HomeScreen() {
       addToWishlist(wishlistItem);
       Alert.alert('Success', 'Item added to wishlist');
     } catch (error: any) {
-      console.error('Error adding to wishlist:', error);
+      logger.error('Error adding to wishlist:', error);
       if (error?.message === 'auth_required') {
         Alert.alert('Login Required', 'Please sign in to use wishlist');
         router.push('/login');
@@ -583,16 +636,19 @@ export default function HomeScreen() {
     <View key={collection.id} className="px-4 mb-6">
       <View className="flex-row items-center justify-between mb-4">
         <Text className="text-lg font-bold text-black">{collection.title}</Text>
-        <TouchableOpacity onPress={() => router.push(`/collection/${collection.handle}` as any)}>
+        <TouchableOpacity onPress={() => router.push({
+          pathname: '/collection/[handle]' as const,
+          params: { handle: collection.handle }
+        })}>
           <Text className="text-purple-600 font-semibold">View All</Text>
         </TouchableOpacity>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {collection.products.map((product: any) => (
+        {collection.products.slice(0, productsPerCollection).map((product: any) => (
           <TouchableOpacity
             key={product.id}
             className="mr-4 w-48"
-            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: product.id } })}
+            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: product.id, from: 'home', returnTo: pathname } })}
           >
             <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
               <View className="relative mb-3">
@@ -600,12 +656,7 @@ export default function HomeScreen() {
                   source={{ uri: product.image }}
                   className="w-full h-40 rounded-xl"
                   resizeMode="cover"
-                  onError={(e) => {
-                    console.log('Image load error for product:', product.id, product.image);
-                  }}
-                  onLoad={() => {
-                    console.log('Image loaded successfully for product:', product.id);
-                  }}
+                // Removed console.logs for better performance
                 />
                 {/* Out of Stock Label */}
                 {!product.availableForSale && (
@@ -677,10 +728,15 @@ export default function HomeScreen() {
 
 
 
-  if (loading || !initialLoadComplete) {
+  // Show content progressively - don't block UI while loading
+  // Only show full loading screen on very first load
+  const isFirstLoad = loading && !initialLoadComplete && products.length === 0 && collections.length === 0;
+
+  if (isFirstLoad) {
     return (
       <View className="flex-1 justify-center items-center bg-white">
-        <Text className="text-gray-500">Loading products...</Text>
+        <ActivityIndicator size="large" color="#7C3AED" />
+        <Text className="text-gray-500 mt-4">Loading...</Text>
       </View>
     );
   }
@@ -689,13 +745,19 @@ export default function HomeScreen() {
     <View className="flex-1 bg-white">
       <ToastMessage visible={toastVisible} message={toastMessage} />
 
-      <ScrollView className="flex-1 bg-white">
+      <ScrollView
+        className="flex-1 bg-white"
+        onScroll={handleScroll}
+        scrollEventThrottle={400}
+      >
         {/* Header */}
         <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
           <View className="flex-row items-center">
-            <TouchableOpacity onPress={() => router.back()}>
-              <FontAwesome name="arrow-left" size={20} color="#000" />
-            </TouchableOpacity>
+            {router.canGoBack() && (
+              <TouchableOpacity onPress={() => router.back()}>
+                <FontAwesome name="arrow-left" size={20} color="#000" />
+              </TouchableOpacity>
+            )}
           </View>
           <View className="items-center">
             <Text className="text-3xl font-bold text-black tracking-wide">basket.</Text>
@@ -732,7 +794,10 @@ export default function HomeScreen() {
                     if (category === 'Home') {
                       setSelectedCategory(category);
                     } else if (collection) {
-                      router.push(`/collection/${collection.handle}` as any);
+                      router.push({
+                        pathname: '/collection/[handle]' as const,
+                        params: { handle: collection.handle }
+                      });
                     }
                   }}
                   className={`mr-6 pb-2 ${selectedCategory === category ? 'border-b-2 border-black' : ''}`}
@@ -759,35 +824,50 @@ export default function HomeScreen() {
           )}
         </ScrollView>
 
-        {/* Dynamic Content: Banner → 2 Collections → Banner → 2 Collections → Banner → 2 Collections */}
-        {collections.length >= 6 && (
+        {/* Dynamic Content: Lazy loaded - Banner → 2 Collections → Banner → 2 Collections → Banner → 2 Collections */}
+        {/* First Banner - Always visible if we have banners */}
+        {banners.length > 0 && visibleBannersCount >= 1 && (
+          <BannerRow count={1} startIndex={0} banners={banners} />
+        )}
+
+        {/* Show collections */}
+        {collections.length >= 2 && (
           <>
-            {/* First Banner */}
-            <BannerRow count={1} startIndex={0} />
+            {/* First 2 Collections - Always visible */}
+            {collections.slice(0, Math.min(visibleCollectionsCount, 2)).map(renderCollection)}
 
-            {/* First 2 Collections */}
-            {collections.slice(0, 2).map(renderCollection)}
+            {/* Second Banner - Load when user scrolls */}
+            {banners.length > 1 && visibleBannersCount >= 2 && visibleCollectionsCount >= 2 && (
+              <BannerRow count={1} startIndex={1} banners={banners} />
+            )}
 
-            {/* Second Banner */}
-            <BannerRow count={1} startIndex={1} />
+            {/* Next 2 Collections - Load when user scrolls */}
+            {visibleCollectionsCount >= 4 && collections.slice(2, 4).map(renderCollection)}
 
-            {/* Next 2 Collections */}
-            {collections.slice(2, 4).map(renderCollection)}
+            {/* Third Banner - Load when user scrolls */}
+            {banners.length > 2 && visibleBannersCount >= 3 && visibleCollectionsCount >= 4 && (
+              <BannerRow count={1} startIndex={2} banners={banners} />
+            )}
 
-            {/* Third Banner */}
-            <BannerRow count={1} startIndex={2} />
-
-            {/* Final 2 Collections */}
-            {collections.slice(4, 6).map(renderCollection)}
+            {/* Final 2 Collections - Load when user scrolls */}
+            {visibleCollectionsCount >= 6 && collections.slice(4, 6).map(renderCollection)}
           </>
         )}
 
-        {/* Fallback: Show available collections if less than 6 */}
-        {collections.length > 0 && collections.length < 6 && (
+        {/* Fallback: Show available collections if less than 2 - with lazy loading */}
+        {collections.length > 0 && collections.length < 2 && (
           <>
-            {/* Available Collections */}
+            {/* Available Collections - lazy loaded */}
             {collections.map(renderCollection)}
           </>
+        )}
+
+        {/* Loading indicator when loading more */}
+        {isLoadingMore && (
+          <View className="py-4 items-center">
+            <ActivityIndicator size="small" color="#7C3AED" />
+            <Text className="text-gray-500 text-sm mt-2">Loading more...</Text>
+          </View>
         )}
 
         {/* Fallback: Featured Products if no collections */}
@@ -808,12 +888,7 @@ export default function HomeScreen() {
                         source={{ uri: product.image }}
                         className="w-full h-40 rounded-xl"
                         resizeMode="cover"
-                        onError={(e) => {
-                          console.log('Image load error for featured product:', product.id, product.image);
-                        }}
-                        onLoad={() => {
-                          console.log('Image loaded successfully for featured product:', product.id);
-                        }}
+                      // Removed console.logs for better performance
                       />
                       <TouchableOpacity
                         onPress={() => handleWishlist(product)}

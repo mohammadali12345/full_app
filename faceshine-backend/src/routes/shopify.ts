@@ -173,11 +173,7 @@ r.get("/banners", async (_req, res) => {
       try { json = text ? JSON.parse(text) : {}; } catch { json = text; }
 
       if (r2.ok && Array.isArray(json?.files) && json.files.length > 0) {
-        console.log(`Found ${json.files.length} total files in store`);
-
-        // Log all image files to see what's available
-        const allImages = json.files.filter((file: any) => file.content_type?.startsWith('image/'));
-        console.log('Available image files:', allImages.map((f: any) => f.filename));
+        // Found files in store (logging removed for performance)
 
         // Filter for banner images specifically
         const bannerFiles = json.files.filter((file: any) => {
@@ -200,16 +196,15 @@ r.get("/banners", async (_req, res) => {
         });
 
         if (bannerFiles.length > 0) {
-          console.log(`Found ${bannerFiles.length} banner files from theme assets`);
           return res.json(bannerFiles);
         }
       }
     } catch (fileError) {
-      console.log("Files API failed, trying collections as banners");
+      // Files API failed, will use fallback banners
     }
 
-    // Fallback: Use known banner URLs (but log this as a fallback)
-    console.log("Using fallback banner URLs - consider uploading banner images to your store");
+    // Fallback: Use known banner URLs (log only once, not on every request)
+    // Note: Consider uploading banner images to your store for better customization
 
     const fallbackBanners = [
       {
@@ -273,16 +268,23 @@ r.get("/banners", async (_req, res) => {
         content_type: 'image/jpeg'
       }));
 
-    console.log(`Returning ${fallbackBanners.length} fallback banner images`);
+    // Return fallback banners (3 banners)
     return res.json(fallbackBanners);
   } catch (e) {
     return upstreamFail(res, e);
   }
 });
 
-r.get("/categories", async (_req, res) => {
-  const q = `query {
-      collections(first: 10) {
+r.get("/categories", async (req, res) => {
+  // Allow query param to control products per collection (default 3 for fast loading)
+  const productsPerCollection = parseInt(req.query.products as string) || 3;
+  // Fetch ALL collections to match store structure
+  const collectionsLimit = parseInt(req.query.collections as string) || 250; // Get all collections
+
+  // Query to fetch ALL published collections from the online store
+  // Note: Storefront API only returns published collections by default
+  const q = `query ($productsFirst: Int!, $collectionsFirst: Int!) {
+      collections(first: $collectionsFirst, sortKey: TITLE) {
         edges {
           node {
             id
@@ -293,7 +295,7 @@ r.get("/categories", async (_req, res) => {
               url
               altText
             }
-            products(first: 3) { 
+            products(first: $productsFirst) { 
               edges { 
                 node { 
                   id 
@@ -331,12 +333,168 @@ r.get("/categories", async (_req, res) => {
             }
           }
         }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
       }
     }`;
   try {
-    const json = await sf<any>(q);
-    const nodes = json.collections?.edges?.map((e: any) => e.node) ?? [];
-    return res.json(nodes);
+    let allCollections: any[] = [];
+    let hasNextPage = true;
+    let cursor: string | null = null;
+
+    // Base query structure
+    const baseQuery = `query ($productsFirst: Int!, $collectionsFirst: Int!, $after: String) {
+      collections(first: $collectionsFirst, after: $after, sortKey: TITLE) {
+        edges {
+          node {
+            id
+            title
+            handle
+            description
+            image {
+              url
+              altText
+            }
+            products(first: 250) { 
+              edges { 
+                node { 
+                  id 
+                  title 
+                  images(first: 1) {
+                    edges {
+                      node {
+                        url
+                        altText
+                      }
+                    }
+                  }
+                  priceRange {
+                    minVariantPrice {
+                      amount
+                      currencyCode
+                    }
+                  }
+                  availableForSale
+                  variants(first: 1) {
+                    edges {
+                      node {
+                        id
+                        title
+                        price {
+                          amount
+                          currencyCode
+                        }
+                        availableForSale
+                      }
+                    }
+                  }
+                } 
+              }
+              pageInfo {
+                hasNextPage
+                endCursor
+              }
+            }
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }`;
+
+    // Fetch all collections with pagination
+    while (hasNextPage) {
+      const variables: any = {
+        productsFirst: productsPerCollection,
+        collectionsFirst: 50, // Fetch 50 at a time
+      };
+      if (cursor) {
+        variables.after = cursor;
+      }
+
+      const json = await sf<any>(baseQuery, variables);
+
+      // Process each collection and count all products
+      const processedCollections = await Promise.all(
+        json.collections?.edges?.map(async (e: any) => {
+          const collection = e.node;
+
+          // Count all products in this collection with pagination
+          let totalProductCount = 0;
+          let productCursor: string | null = null;
+          let hasMoreProducts = true;
+
+          // First batch is already fetched
+          const firstBatch = collection.products?.edges || [];
+          totalProductCount += firstBatch.length;
+          hasMoreProducts = collection.products?.pageInfo?.hasNextPage || false;
+          productCursor = collection.products?.pageInfo?.endCursor || null;
+
+          // Fetch remaining products if there are more
+          while (hasMoreProducts && productCursor) {
+            const productsQuery = `query ($collectionId: ID!, $after: String) {
+              collection(id: $collectionId) {
+                products(first: 250, after: $after) {
+                  edges {
+                    node {
+                      id
+                    }
+                  }
+                  pageInfo {
+                    hasNextPage
+                    endCursor
+                  }
+                }
+              }
+            }`;
+
+            try {
+              const productsData = await sf<any>(productsQuery, {
+                collectionId: collection.id,
+                after: productCursor
+              });
+
+              const products = productsData.collection?.products?.edges || [];
+              totalProductCount += products.length;
+              hasMoreProducts = productsData.collection?.products?.pageInfo?.hasNextPage || false;
+              productCursor = productsData.collection?.products?.pageInfo?.endCursor || null;
+            } catch (err) {
+              console.error(`Error fetching products for collection ${collection.id}:`, err);
+              break;
+            }
+          }
+
+          // Get sample products (first few for preview)
+          const sampleProducts = firstBatch.slice(0, productsPerCollection).map((p: any) => ({
+            id: p.node.id,
+            title: p.node.title,
+            image: p.node.images?.edges?.[0]?.node?.url || null,
+            price: p.node.priceRange?.minVariantPrice?.amount
+              ? `$${parseFloat(p.node.priceRange.minVariantPrice.amount).toFixed(2)}`
+              : "$0.00"
+          }));
+
+          return {
+            ...collection,
+            products: sampleProducts,
+            _totalProducts: totalProductCount
+          };
+        }) || []
+      );
+
+      allCollections = [...allCollections, ...processedCollections];
+
+      hasNextPage = json.collections?.pageInfo?.hasNextPage ?? false;
+      cursor = json.collections?.pageInfo?.endCursor ?? null;
+    }
+
+    console.log(`[shopify/categories] Fetched ${allCollections.length} collections`);
+    console.log(`[shopify/categories] Collection titles:`, allCollections.slice(0, 20).map((c: any) => c.title));
+    return res.json(allCollections);
   } catch (e) {
     console.error("Collections error:", e);
     return upstreamFail(res, e);
@@ -593,6 +751,8 @@ r.post("/checkout", async (req, res) => {
     variantId: string;
     quantity: number;
   }[];
+  const userEmail = (req.body?.userEmail ?? null) as string | null; // Optional: logged-in user's email
+
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ message: "items[] required" });
   }
@@ -616,8 +776,13 @@ r.post("/checkout", async (req, res) => {
         .json({ message: "Valid Shopify variant IDs are required." });
     }
 
-    const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!) {
-      cartCreate(input: { lines: $lines }) {
+    // Add user email as cart attribute so webhook can match it later
+    const attributes = userEmail ? [
+      { key: "_app_user_email", value: userEmail }
+    ] : [];
+
+    const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!, $attributes: [AttributeInput!]) {
+      cartCreate(input: { lines: $lines, attributes: $attributes }) {
         cart {
           id
           checkoutUrl
@@ -629,38 +794,71 @@ r.post("/checkout", async (req, res) => {
       }
     }`;
 
+    console.log("[shopify.checkout] Creating cart with lines:", JSON.stringify(lines, null, 2));
+    if (userEmail) {
+      console.log("[shopify.checkout] User email for matching:", userEmail);
+    }
+
     const result = await sf<{
       cartCreate: {
         cart?: { id?: string | null; checkoutUrl?: string | null } | null;
         userErrors?: Array<{ field?: string[] | null; message: string }>;
       } | null;
-    }>(createCartMutation, { lines });
+    }>(createCartMutation, { lines, attributes: attributes.length > 0 ? attributes : undefined });
 
     console.log("[shopify.checkout] cartCreate result:", JSON.stringify(result, null, 2));
 
     const cartCreate = result?.cartCreate;
     if (!cartCreate) {
-      console.error("cartCreate mutation returned no data:", result);
+      console.error("[shopify.checkout] cartCreate mutation returned no data:", result);
       return res
         .status(502)
-        .json({ message: "Invalid response from Shopify", detail: result });
+        .json({
+          message: "Invalid response from Shopify",
+          detail: result,
+          hint: "Check if SHOPIFY_STOREFRONT_TOKEN has 'unauthenticated_write_checkouts' scope"
+        });
     }
 
     const errors = cartCreate.userErrors ?? [];
 
     if (errors.length) {
-      console.error("Cart creation errors:", errors);
-      return res.status(400).json({ message: "cart creation error", errors });
+      console.error("[shopify.checkout] Cart creation errors:", errors);
+      const errorMessages = errors.map(e => e.message).join("; ");
+      return res.status(400).json({
+        message: "Cart creation failed",
+        errors: errorMessages,
+        detail: errors
+      });
     }
 
     const checkoutUrl = cartCreate.cart?.checkoutUrl;
     if (!checkoutUrl) {
-      return res.status(502).json({ message: "No checkout URL from Shopify" });
+      console.error("[shopify.checkout] No checkout URL in response:", JSON.stringify(cartCreate, null, 2));
+      return res.status(502).json({
+        message: "No checkout URL from Shopify",
+        hint: "Check if SHOPIFY_STOREFRONT_TOKEN has 'unauthenticated_write_checkouts' scope",
+        cartData: cartCreate.cart
+      });
     }
 
+    console.log("[shopify.checkout] Success! Checkout URL:", checkoutUrl);
     return res.json({ webUrl: checkoutUrl });
-  } catch (e) {
-    console.error("Checkout error:", e);
+  } catch (e: any) {
+    console.error("[shopify.checkout] Checkout error:", e);
+    const errorMessage = e?.message || String(e);
+    const isPermissionError = errorMessage.includes("Access denied") ||
+      errorMessage.includes("unauthenticated_write_checkouts") ||
+      errorMessage.includes("permission");
+
+    if (isPermissionError) {
+      return res.status(403).json({
+        message: "Checkout permission denied",
+        error: "The Storefront API token is missing 'unauthenticated_write_checkouts' scope. Please regenerate the token with this scope enabled.",
+        hint: "Go to Shopify Admin → Apps → Private apps → Your app → API credentials → Regenerate Storefront API token with 'unauthenticated_write_checkouts' scope"
+      });
+    }
+
     return upstreamFail(res, e);
   }
 });

@@ -30,16 +30,19 @@ export const endpoints = {
     add: "/wishlist/add",
     remove: (productGid: string) => `/wishlist/remove/${encodeURIComponent(productGid)}`,
     check: (productGid: string) => `/wishlist/check/${encodeURIComponent(productGid)}`,
+    sync: "/wishlist/sync",
   },
   shopify: {
     products: "/shopify/products",
     productById: (id: string) => `/shopify/products/${id}`,
     banners: "/shopify/banners",
     categories: "/shopify/categories",
+    allCollectionProducts: "/shopify/collections/all/products",
     productsByCategory: (id: string) => `/shopify/categories/${id}/products`,
     productsByHandle: (handle: string) => `/shopify/collections/${handle}/products`,
     productsWithFilters: (handle: string) => `/shopify/collections/${handle}/filters`,
     checkout: "/shopify/checkout",
+    search: (query: string) => `/shopify/search?q=${encodeURIComponent(query)}`,
   },
 };
 

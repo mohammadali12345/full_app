@@ -140,7 +140,12 @@ r.get("/my-orders", auth_1.auth, async (req, res) => {
       }
     `;
         const first = parseInt(req.query.first) || 20;
+        console.log("[orders/my-orders] Fetching orders for customer:", user.shopifyCustomer);
         const data = await (0, shopify_1.sf)(query, { customerId: user.shopifyCustomer, first });
+        console.log("[orders/my-orders] Shopify response:", {
+            hasCustomer: !!data.customer,
+            ordersCount: data.customer?.orders?.edges?.length || 0,
+        });
         const orders = data.customer?.orders?.edges?.map((edge) => ({
             id: edge.node.id,
             name: edge.node.name,

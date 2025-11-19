@@ -66,7 +66,12 @@ export default function Wishlist() {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-semibold text-gray-900">Wishlist Management</h1>
+                <div>
+                    <h1 className="text-2xl font-semibold text-gray-900">Wishlist Management</h1>
+                    <p className="text-sm text-gray-600 mt-1">
+                        Products saved to wishlist by app users. This is an app-specific feature.
+                    </p>
+                </div>
             </div>
 
             {/* Search Bar */}

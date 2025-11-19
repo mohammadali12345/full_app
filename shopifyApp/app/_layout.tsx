@@ -1,4 +1,3 @@
-
 // import 'nativewind/tailwind.css';
 
 // import 'react-native-gesture-handler';
@@ -14,13 +13,18 @@ import { CartProvider } from './../context/CartContext';
 import { WishlistProvider } from './../context/WishlistContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { useColorScheme } from '@/components/useColorScheme';
-
+import { initSentry } from '@/utils/sentry';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import OfflineBanner from '@/components/OfflineBanner';
+import { enablePushRegistration } from '@/hooks/usePushNotifications';
+import { logger } from '@/utils/logger';
 
 SplashScreen.preventAutoHideAsync();
 
-export {
-  ErrorBoundary,
-} from 'expo-router';
+// Initialize Sentry for crash reporting
+if (!__DEV__) {
+  initSentry();
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -38,6 +42,17 @@ export default function RootLayout() {
     if (loaded) {
       SplashScreen.hideAsync();
       setTimeout(() => setShowWelcome(false), 3000); // Wait 3 sec then move to tabs
+
+      // Register for push notifications on app start (works for guests too)
+      (async () => {
+        try {
+          await enablePushRegistration();
+          logger.log('[App] Push notifications registered');
+        } catch (error) {
+          // Silently fail - user might deny permissions or be on web
+          logger.error('[App] Push notification registration failed:', error);
+        }
+      })();
     }
   }, [loaded]);
 
@@ -60,28 +75,28 @@ function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
   };
 
   return (
-    <AuthProvider>
-      <CartProvider>
-        <WishlistProvider>
-          <ThemeProvider value={lightTheme}>
-            <Stack
-              initialRouteName={showWelcome ? 'welcome' : '(tabs)'}
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: '#ffffff' },
-              }}
-            >
-              <Stack.Screen name="welcome" />
-              <Stack.Screen name="login" />
-              <Stack.Screen name="signup" />
-              <Stack.Screen name="(tabs)" />
-            </Stack>
-          </ThemeProvider>
-        </WishlistProvider>
-      </CartProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <CartProvider>
+          <WishlistProvider>
+            <ThemeProvider value={lightTheme}>
+              <OfflineBanner />
+              <Stack
+                initialRouteName={showWelcome ? 'welcome' : '(tabs)'}
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: '#ffffff' },
+                }}
+              >
+                <Stack.Screen name="welcome" />
+                <Stack.Screen name="login" />
+                <Stack.Screen name="signup" />
+                <Stack.Screen name="(tabs)" />
+              </Stack>
+            </ThemeProvider>
+          </WishlistProvider>
+        </CartProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
-
-
-

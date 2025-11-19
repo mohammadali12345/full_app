@@ -30,7 +30,12 @@ export default function OrderDetails() {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-semibold text-gray-900">Order {orderId}</h1>
+                <div>
+                    <h1 className="text-2xl font-semibold text-gray-900">Order {orderId}</h1>
+                    <p className="text-sm text-gray-600 mt-1">
+                        Order placed through the mobile app and processed by Shopify store
+                    </p>
+                </div>
                 <div className="flex items-center gap-3">
                     <button
                         className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
@@ -61,9 +66,9 @@ export default function OrderDetails() {
                                 <div className="text-sm font-medium text-gray-500">Status</div>
                                 <div className="mt-1">
                                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${data.status === 'fulfilled' ? 'bg-green-100 text-green-800' :
-                                            data.status === 'paid' ? 'bg-blue-100 text-blue-800' :
-                                                data.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                                                    'bg-gray-100 text-gray-800'
+                                        data.status === 'paid' ? 'bg-blue-100 text-blue-800' :
+                                            data.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
+                                                'bg-gray-100 text-gray-800'
                                         }`}>
                                         {data.status}
                                     </span>

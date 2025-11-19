@@ -12,7 +12,11 @@ export default function SettingsScreen() {
         <View className="flex-1 bg-white">
             <View className="px-4 pt-12 pb-4 border-b border-gray-200">
                 <TouchableOpacity
-                    onPress={() => router.back()}
+                    onPress={() => {
+                        if (router.canGoBack()) {
+                            router.back();
+                        }
+                    }}
                     className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center mb-4"
                 >
                     <FontAwesome name="arrow-left" size={16} color="#374151" />

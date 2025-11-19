@@ -153,7 +153,15 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
     `;
 
     const first = parseInt(req.query.first as string) || 20;
+
+    console.log("[orders/my-orders] Fetching orders for customer:", user.shopifyCustomer);
+
     const data = await sf(query, { customerId: user.shopifyCustomer, first });
+
+    console.log("[orders/my-orders] Shopify response:", {
+      hasCustomer: !!data.customer,
+      ordersCount: data.customer?.orders?.edges?.length || 0,
+    });
 
     const orders = data.customer?.orders?.edges?.map((edge: any) => ({
       id: edge.node.id,

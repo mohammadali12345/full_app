@@ -41,3 +41,10 @@ export async function removeFromWishlist(productGid: string): Promise<{ message:
 export async function checkWishlistStatus(productGid: string): Promise<{ inWishlist: boolean }> {
     return apiFetch<{ inWishlist: boolean }>(endpoints.wishlist.check(productGid));
 }
+
+export async function syncWishlist(items: Array<{ productGid: string; title?: string; imageUrl?: string; price?: string }>): Promise<{ message: string; synced: WishlistItem[]; errors?: Array<{ productGid: string; error: string }> }> {
+    return apiFetch<{ message: string; synced: WishlistItem[]; errors?: Array<{ productGid: string; error: string }> }>(endpoints.wishlist.sync, {
+        method: "POST",
+        body: JSON.stringify({ items }),
+    });
+}

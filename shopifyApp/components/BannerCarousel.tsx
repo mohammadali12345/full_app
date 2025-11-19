@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Image, Dimensions, ActivityIndicator, ScrollView, TouchableOpacity, Text } from 'react-native';
+import { fetchBanners as fetchBannersApi } from '@/api/shopify';
+import { logger } from '@/utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -11,8 +13,6 @@ interface Banner {
 }
 
 export default function BannerCarousel() {
-    console.log('🧩 Rendering: BannerCarousel');
-
     const [banners, setBanners] = useState<Banner[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -24,54 +24,21 @@ export default function BannerCarousel() {
         try {
             setLoading(true);
 
-            // Call our backend directly for banners
-            const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000'}/shopify/banners`, {
-                headers: {
-                    'Content-Type': 'application/json',
-                }
-            });
+            const bannerFiles = await fetchBannersApi();
 
-            if (response.ok) {
-                const bannerFiles = await response.json();
-                console.log('🎯 BannerCarousel received banner files:', bannerFiles);
+            const imageBanners = (Array.isArray(bannerFiles) ? bannerFiles : [])
+                .filter((file: any) =>
+                    file?.content_type?.startsWith('image/') &&
+                    file?.url
+                )
+                .map((file: any, index: number) => ({
+                    id: file.id || `banner-${index}`,
+                    image: file.url,
+                    title: file.alt || 'Special Offer',
+                    subtitle: 'Shop Now'
+                }));
 
-                // Filter for image files and transform to banner format
-                const imageBanners = bannerFiles
-                    .filter((file: any) =>
-                        file.content_type?.startsWith('image/') &&
-                        file.url
-                    )
-                    .map((file: any, index: number) => ({
-                        id: file.id || `banner-${index}`,
-                        image: file.url,
-                        title: file.alt || 'Special Offer',
-                        subtitle: 'Shop Now'
-                    }));
-
-                console.log('🎯 BannerCarousel transformed banners:', imageBanners);
-
-                // If no banners found, use fallback banners
-                if (imageBanners.length === 0) {
-                    setBanners([
-                        {
-                            id: '1',
-                            image: 'https://cdn.shopify.com/s/files/1/0086/5271/8161/files/banner1.jpg',
-                            title: 'Special Offer',
-                            subtitle: 'Shop Now'
-                        },
-                        {
-                            id: '2',
-                            image: 'https://cdn.shopify.com/s/files/1/0086/5271/8161/files/banner2.jpg',
-                            title: 'New Collection',
-                            subtitle: 'Discover'
-                        }
-                    ]);
-                } else {
-                    setBanners(imageBanners);
-                }
-            } else {
-                console.log('Banner API response not ok:', response.status);
-                // Use fallback banners
+            if (imageBanners.length === 0) {
                 setBanners([
                     {
                         id: '1',
@@ -86,9 +53,11 @@ export default function BannerCarousel() {
                         subtitle: 'Discover'
                     }
                 ]);
+            } else {
+                setBanners(imageBanners);
             }
         } catch (error) {
-            console.log('Using fallback banners (API error)');
+            logger.error('Banner API error, using fallback:', error);
             // Fallback to default banners on error
             setBanners([
                 {
@@ -168,4 +137,3 @@ export default function BannerCarousel() {
         </View>
     );
 }
-console.log('🧩 Rendering: BannerCarousel');

@@ -1,8 +1,7 @@
 // src/App.tsx
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Outlet, useLocation, Link, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import Sidebar from "./components/Sidebar";
 import Guard from "./components/Guard";
@@ -21,6 +20,7 @@ import Loyalty from "./pages/Loyalty";
 import Push from "./pages/Push";
 import Analytics from "./pages/Analytics";
 import SettingsPage from "./pages/Settings";
+import Collections from "./pages/Collections";
 
 // -------------------
 // Layout with sidebar - Clean Design
@@ -110,6 +110,9 @@ export default function App() {
           {/* Products */}
           <Route path="products" element={<Products />} />
           <Route path="products/:productId" element={<ProductEdit />} />
+
+          {/* Collections */}
+          <Route path="collections" element={<Collections />} />
 
           {/* Wishlist */}
           <Route path="wishlist" element={<Wishlist />} />

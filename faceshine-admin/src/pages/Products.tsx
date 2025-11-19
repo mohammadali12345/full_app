@@ -59,15 +59,16 @@ export default function Products() {
                 <div>
                     <h1 className="text-2xl font-semibold text-gray-900">Products</h1>
                     <p className="text-sm text-gray-600 mt-1">
-                        Sync and view products from your Shopify store
+                        View products from your Shopify store (read-only). Products are managed in Shopify Admin.
+                        This view helps you see what products are available in the mobile app.
                     </p>
                 </div>
                 <div className="flex items-center gap-3">
                     <button
                         type="button"
                         className={`px-4 py-2 rounded-lg font-medium transition-colors ${syncing
-                                ? 'bg-gray-400 text-white cursor-not-allowed'
-                                : 'bg-blue-600 text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2'
+                            ? 'bg-gray-400 text-white cursor-not-allowed'
+                            : 'bg-blue-600 text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2'
                             }`}
                         onClick={onSync}
                         disabled={syncing}
@@ -193,9 +194,9 @@ export default function Products() {
             {/* Products List */}
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-200">
-                    <h3 className="text-lg font-semibold text-gray-900">Products from Shopify</h3>
+                    <h3 className="text-lg font-semibold text-gray-900">Products from Shopify Store</h3>
                     <p className="text-sm text-gray-600 mt-1">
-                        Manage products in your Shopify store. This is a read-only view for reference.
+                        Read-only view of products synced from your Shopify store. To manage products, use Shopify Admin.
                     </p>
                 </div>
 
@@ -233,13 +234,25 @@ export default function Products() {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div className="text-sm text-gray-900">
-                                                {p.inventory !== undefined ? p.inventory : "-"}
+                                                {p.inventory !== undefined ? (
+                                                    p.inventory === 0 ? (
+                                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                                            Out of Stock
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                            In Stock
+                                                        </span>
+                                                    )
+                                                ) : (
+                                                    <span className="text-gray-400">-</span>
+                                                )}
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${p.status === 'active' ? 'bg-green-100 text-green-800' :
-                                                    p.status === 'draft' ? 'bg-yellow-100 text-yellow-800' :
-                                                        'bg-gray-100 text-gray-800'
+                                                p.status === 'draft' ? 'bg-yellow-100 text-yellow-800' :
+                                                    'bg-gray-100 text-gray-800'
                                                 }`}>
                                                 {p.status ?? "Unknown"}
                                             </span>
@@ -285,10 +298,11 @@ export default function Products() {
                 <div className="flex items-start gap-3">
                     <div className="w-5 h-5 text-blue-600 mt-0.5">ℹ️</div>
                     <div>
-                        <h4 className="text-sm font-medium text-blue-900">Product Management</h4>
+                        <h4 className="text-sm font-medium text-blue-900">Store-Connected Products</h4>
                         <p className="text-sm text-blue-800 mt-1">
-                            Products are managed in your Shopify store. Use this page to sync product data
-                            and view inventory status for your loyalty program.
+                            Products are managed in your Shopify store. This admin panel shows what products are available
+                            in the mobile app. To add, edit, or remove products, use Shopify Admin. The app automatically
+                            syncs with your store.
                         </p>
                     </div>
                 </div>

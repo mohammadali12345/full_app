@@ -1,6 +1,6 @@
 // src/pages/Users.tsx
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { listUsers, type AdminUserRow } from "../api/admin";
+import { listUsers, deleteUser, type AdminUserRow } from "../api/admin";
 
 const nf = new Intl.NumberFormat();
 
@@ -11,6 +11,7 @@ export default function Users() {
     const [q, setQ] = useState<string>("");
     const [sortBy, setSortBy] = useState<"name" | "email" | "createdAt">("createdAt");
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+    const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
 
     useEffect(() => {
         let alive = true;
@@ -107,11 +108,33 @@ export default function Users() {
         }
     };
 
+    const handleDelete = async (userId: string, userEmail: string) => {
+        if (!window.confirm(`Are you sure you want to delete user ${userEmail}? This action cannot be undone.`)) {
+            return;
+        }
+
+        try {
+            setDeletingUserId(userId);
+            await deleteUser(userId);
+            setRows(rows.filter(u => u.id !== userId));
+        } catch (err) {
+            console.error("Failed to delete user:", err);
+            setError("Failed to delete user");
+        } finally {
+            setDeletingUserId(null);
+        }
+    };
+
     return (
         <div className="space-y-6">
             {/* Header */}
             <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-semibold text-gray-900">Users</h1>
+                <div>
+                    <h1 className="text-2xl font-semibold text-gray-900">App Users</h1>
+                    <p className="text-sm text-gray-600 mt-1">
+                        Users who signed up in the mobile app. Accounts are synced with Shopify store customers.
+                    </p>
+                </div>
             </div>
 
             {/* KPI Cards */}
@@ -266,12 +289,15 @@ export default function Users() {
                                         )}
                                     </button>
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="bg-white divide-y divide-gray-200">
                             {!loading && filtered.map((u) => (
-                                <tr key={u.id} className="hover:bg-gray-50 transition-colors">
+                                <tr
+                                    key={u.id}
+                                    className="hover:bg-gray-50 transition-colors"
+                                >
                                     <td className="px-6 py-4 whitespace-nowrap">
                                         <div className="flex items-center">
                                             <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
@@ -297,9 +323,13 @@ export default function Users() {
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
-                                            Active
-                                        </span>
+                                        <button
+                                            onClick={() => handleDelete(u.id, u.email)}
+                                            disabled={deletingUserId === u.id}
+                                            className="px-4 py-2 text-xs font-semibold rounded-full bg-red-100 text-red-700 hover:bg-red-200 disabled:opacity-50"
+                                        >
+                                            {deletingUserId === u.id ? "Deleting..." : "Delete"}
+                                        </button>
                                     </td>
                                 </tr>
                             ))}

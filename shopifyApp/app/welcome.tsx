@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { View, Text, Image, Animated, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function WelcomeScreen() {
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const scaleAnim = useRef(new Animated.Value(0.8)).current;
     const router = useRouter();
+    const { user, loading } = useAuth();
 
     useEffect(() => {
         // Fade + Scale animation
@@ -23,13 +25,14 @@ export default function WelcomeScreen() {
             }),
         ]).start();
 
-        // Auto-navigate after 3 seconds
+        if (loading) return;
+
         const timer = setTimeout(() => {
-            router.replace('/');
+            router.replace('/(tabs)');
         }, 3000);
 
         return () => clearTimeout(timer);
-    }, []);
+    }, [loading, user, fadeAnim, scaleAnim, router]);
 
     return (
         <Animated.View

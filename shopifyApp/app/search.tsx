@@ -10,12 +10,21 @@ import {
     Alert,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, usePathname } from 'expo-router';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { getRecentlyViewed, clearRecentlyViewed } from '@/hooks/useRecentlyViewed';
+import { fetchProductById, searchProducts, fetchCategories as fetchCategoriesApi } from '@/api/shopify';
+import { useAuth } from '@/hooks/useAuth';
+import { logger } from '@/utils/logger';
 
 // Product interface
+type VariantSummary = {
+    id: string;
+    price?: { amount?: string; currencyCode?: string } | string;
+    availableForSale?: boolean;
+};
+
 interface Product {
     id: string;
     title: string;
@@ -23,6 +32,8 @@ interface Product {
     image: string;
     description?: string;
     availableForSale?: boolean;
+    variantId?: string;
+    variants?: VariantSummary[];
 }
 
 // Collection interface
@@ -34,10 +45,72 @@ interface Collection {
     image?: string;
 }
 
+const formatPrice = (
+    amount?: string | number,
+    currencyCode: string = 'USD'
+): string => {
+    if (amount === undefined || amount === null) {
+        return '$0.00';
+    }
+    const numeric =
+        typeof amount === 'number' ? amount : parseFloat(String(amount));
+    if (Number.isNaN(numeric)) {
+        return typeof amount === 'string' ? amount : '$0.00';
+    }
+    return currencyCode === 'USD'
+        ? `$${numeric.toFixed(2)}`
+        : `${numeric.toFixed(2)} ${currencyCode}`;
+};
+
+const mapVariants = (variants: any): VariantSummary[] => {
+    if (!variants) return [];
+    if (Array.isArray(variants)) {
+        return variants
+            .map((variant) =>
+                variant
+                    ? {
+                        id: variant.id,
+                        price: variant.price,
+                        availableForSale: variant.availableForSale,
+                    }
+                    : null
+            )
+            .filter(Boolean) as VariantSummary[];
+    }
+    if (Array.isArray(variants.edges)) {
+        return variants.edges
+            .map((edge: any) =>
+                edge?.node
+                    ? {
+                        id: edge.node.id,
+                        price: edge.node.price,
+                        availableForSale: edge.node.availableForSale,
+                    }
+                    : null
+            )
+            .filter(Boolean) as VariantSummary[];
+    }
+    return [];
+};
+
+const resolveImageUrl = (item: any) => {
+    if (item.images?.edges?.length) {
+        return item.images.edges[0]?.node?.url;
+    }
+    if (Array.isArray(item.images) && item.images.length) {
+        return item.images[0]?.url;
+    }
+    if (item.imageUrl) return item.imageUrl;
+    if (item.image) return item.image;
+    return 'https://via.placeholder.com/300';
+};
+
 export default function SearchScreen() {
     const router = useRouter();
+    const pathname = usePathname();
     const { addToCart } = useCart();
     const { addToWishlist, isInWishlist } = useWishlist();
+    const { user, loading: authLoading } = useAuth();
     const [searchQuery, setSearchQuery] = useState('');
     const [recentSearches, setRecentSearches] = useState([
         'Lipstick', 'Foundation', 'Perfume', 'Skincare'
@@ -50,29 +123,68 @@ export default function SearchScreen() {
 
     // Load initial data
     useEffect(() => {
+        if (authLoading) return;
         loadCategories();
         loadRecentlyViewed();
-    }, []);
+    }, [authLoading, user]);
 
     // Refresh recently viewed when component comes into focus
-    useEffect(() => {
-        const unsubscribe = router.addListener?.('focus', () => {
+    useFocusEffect(
+        React.useCallback(() => {
             loadRecentlyViewed();
-        });
-
-        return unsubscribe;
-    }, [router]);
+        }, [])
+    );
 
 
     const loadCategories = async () => {
         try {
-            const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/categories`);
-            if (response.ok) {
-                const data = await response.json();
-                setCategories(data.slice(0, 4)); // Limit to 4 categories for display
-            }
+            if (authLoading) return;
+            const data = await fetchCategoriesApi(3, 250); // Fetch all collections to find our specific ones
+
+            const collectionsData = Array.isArray(data)
+                ? data
+                : data?.collections?.edges?.map((edge: any) => edge.node) ?? [];
+
+            // Define the 4 categories we want to show
+            const targetCategories = [
+                { displayName: 'Featured Products', handles: ['featured', 'featured-products', 'featured-products'] },
+                { displayName: 'Serums', handles: ['serums'] },
+                { displayName: 'Sun Care', handles: ['sun-care', 'sun-care', 'suncare'] },
+                { displayName: 'Skincare Sets', handles: ['skincare-sets', 'skincare-kits', 'skincare-sets'] }
+            ];
+
+            // Filter and find the target categories
+            const filteredCategories = targetCategories
+                .map(({ displayName, handles }) => {
+                    // Find by handle first
+                    let found = collectionsData.find((collection: any) => {
+                        const handle = (collection.handle || '').toLowerCase().trim();
+                        return handles.some(h => handle === h.toLowerCase().trim());
+                    });
+
+                    // If not found by handle, try by title
+                    if (!found) {
+                        found = collectionsData.find((collection: any) => {
+                            const title = (collection.title || '').toLowerCase();
+                            const displayLower = displayName.toLowerCase();
+                            return title.includes(displayLower) || displayLower.includes(title.replace(/[^a-z0-9]/g, ''));
+                        });
+                    }
+
+                    if (found) {
+                        return {
+                            ...found,
+                            displayTitle: displayName
+                        };
+                    }
+                    return null;
+                })
+                .filter(Boolean)
+                .slice(0, 4);
+
+            setCategories(filteredCategories);
         } catch (error) {
-            console.error('Error loading categories:', error);
+            logger.error('Error loading categories:', error);
         }
     };
 
@@ -80,36 +192,40 @@ export default function SearchScreen() {
         try {
             // Load real recently viewed data from AsyncStorage
             const recentlyViewedData = await getRecentlyViewed();
-            console.log('Recently viewed raw data:', recentlyViewedData);
 
             // Transform the data to match the Product interface
             const products = recentlyViewedData.map((item: any) => {
                 // Handle different image formats from the API
-                let imageUrl = 'https://via.placeholder.com/300';
-
-                if (item.images?.edges?.[0]?.node?.url) {
-                    imageUrl = item.images.edges[0].node.url;
-                } else if (item.imageUrl) {
-                    imageUrl = item.imageUrl;
-                } else if (item.image) {
-                    imageUrl = item.image;
-                } else if (item.featuredImage?.url) {
-                    imageUrl = item.featuredImage.url;
-                }
+                const imageUrl = resolveImageUrl(item);
+                const variants = mapVariants(item.variants);
+                const primaryVariant = variants[0];
+                const amount =
+                    (primaryVariant?.price as any)?.amount ??
+                    primaryVariant?.price ??
+                    item.price ??
+                    item.priceRange?.minVariantPrice?.amount;
+                const currency =
+                    (primaryVariant?.price as any)?.currencyCode ??
+                    item.priceRange?.minVariantPrice?.currencyCode ??
+                    'USD';
 
                 return {
                     id: item.id,
                     title: item.title,
-                    price: item.price || item.variants?.edges?.[0]?.node?.price?.amount || '0.00',
+                    price: formatPrice(amount, currency),
                     image: imageUrl,
-                    availableForSale: true
+                    availableForSale:
+                        primaryVariant?.availableForSale ??
+                        item.availableForSale ??
+                        true,
+                    variantId: primaryVariant?.id,
+                    variants,
                 };
             });
 
-            console.log('Transformed recently viewed products:', products);
             setRecentlyViewed(products);
         } catch (error) {
-            console.error('Error loading recently viewed:', error);
+            logger.error('Error loading recently viewed:', error);
             // Fallback to empty array if there's an error
             setRecentlyViewed([]);
         }
@@ -117,19 +233,44 @@ export default function SearchScreen() {
 
     const handleSearch = async (query: string) => {
         setSearchQuery(query);
+        if (authLoading) return;
         if (query.length > 0) {
             setIsSearching(true);
             setLoading(true);
             try {
-                const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/search?q=${encodeURIComponent(query)}`);
-                if (response.ok) {
-                    const results = await response.json();
-                    setSearchResults(results);
-                } else {
-                    setSearchResults([]);
-                }
+                const results = await searchProducts(query);
+                const rawProducts = Array.isArray(results)
+                    ? results
+                    : results?.products ?? [];
+                const products: Product[] = rawProducts.map((item: any) => {
+                    const variants = mapVariants(item.variants);
+                    const primaryVariant = variants[0];
+                    const amount =
+                        (primaryVariant?.price as any)?.amount ??
+                        primaryVariant?.price ??
+                        item.price ??
+                        item.priceRange?.minVariantPrice?.amount;
+                    const currency =
+                        (primaryVariant?.price as any)?.currencyCode ??
+                        item.priceRange?.minVariantPrice?.currencyCode ??
+                        'USD';
+
+                    return {
+                        id: item.id,
+                        title: item.title,
+                        price: formatPrice(amount, currency),
+                        image: resolveImageUrl(item),
+                        description: item.description,
+                        availableForSale:
+                            primaryVariant?.availableForSale ??
+                            item.availableForSale,
+                        variantId: primaryVariant?.id,
+                        variants,
+                    };
+                });
+                setSearchResults(products);
             } catch (error) {
-                console.error('Error searching products:', error);
+                logger.error('Error searching products:', error);
                 setSearchResults([]);
             } finally {
                 setLoading(false);
@@ -140,24 +281,56 @@ export default function SearchScreen() {
         }
     };
 
-    const handleAddToCart = (product: Product) => {
+    const handleAddToCart = async (product: Product) => {
         try {
             if (!product.availableForSale) {
                 Alert.alert('Out of Stock', 'This product is currently out of stock.');
                 return;
             }
 
+            let variantId =
+                product.variantId || product.variants?.[0]?.id;
+            let price = product.price;
+            let imageUrl = product.image;
+
+            if (!variantId) {
+                // Fallback: fetch full product details to obtain variant
+                try {
+                    const res = await fetchProductById(product.id);
+                    const fetched =
+                        res?.data?.product ?? res?.product ?? null;
+                    const fetchedVariant =
+                        fetched?.variants?.edges?.[0]?.node ?? null;
+                    if (fetchedVariant?.id) {
+                        variantId = fetchedVariant.id;
+                        price = formatPrice(
+                            fetchedVariant.price?.amount,
+                            fetchedVariant.price?.currencyCode
+                        );
+                        imageUrl =
+                            fetched?.images?.edges?.[0]?.node?.url || imageUrl;
+                    }
+                } catch (fetchErr) {
+                    logger.error('Failed to fetch product for variant', fetchErr);
+                }
+            }
+
+            if (!variantId) {
+                Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
+                return;
+            }
+
             addToCart({
                 id: product.id,
                 title: product.title,
-                price: product.price,
-                imageUrl: product.image,
+                price,
+                imageUrl,
                 quantity: 1,
-                variantId: product.id
+                variantId
             });
             Alert.alert('Success', 'Item added to cart');
         } catch (error) {
-            console.error('Error adding to cart:', error);
+            logger.error('Error adding to cart:', error);
             Alert.alert('Error', 'Failed to add item to cart');
         }
     };
@@ -173,12 +346,11 @@ export default function SearchScreen() {
                 productGid: product.id,
                 title: product.title,
                 price: product.price,
-                imageUrl: product.image,
-                availableForSale: product.availableForSale
+                imageUrl: product.image
             });
             Alert.alert('Success', 'Item added to wishlist');
         } catch (error: any) {
-            console.error('Error adding to wishlist:', error);
+            logger.error('Error adding to wishlist:', error);
             if (error?.message === 'auth_required') {
                 Alert.alert('Login Required', 'Please sign in to use wishlist');
                 router.push('/login');
@@ -195,7 +367,7 @@ export default function SearchScreen() {
             setRecentlyViewed([]);
             Alert.alert('Success', 'Recently viewed cleared');
         } catch (error) {
-            console.error('Error clearing recently viewed:', error);
+            logger.error('Error clearing recently viewed:', error);
             Alert.alert('Error', 'Failed to clear recently viewed');
         }
     };
@@ -205,7 +377,14 @@ export default function SearchScreen() {
         <View className="flex-1 bg-white">
             {/* Header */}
             <View className="flex-row items-center px-4 pt-12 pb-4">
-                <TouchableOpacity onPress={() => router.back()} className="mr-4">
+                <TouchableOpacity
+                    onPress={() => {
+                        if (router.canGoBack()) {
+                            router.back();
+                        }
+                    }}
+                    className="mr-4"
+                >
                     <FontAwesome name="arrow-left" size={20} color="#000" />
                 </TouchableOpacity>
                 <View className="flex-1">
@@ -240,7 +419,7 @@ export default function SearchScreen() {
                                 renderItem={({ item: product }) => (
                                     <TouchableOpacity
                                         className="mr-4 w-48"
-                                        onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: product.id } })}
+                                        onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: product.id, from: 'search', returnTo: pathname } })}
                                     >
                                         <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
                                             <View className="relative mb-3">
@@ -249,10 +428,10 @@ export default function SearchScreen() {
                                                     className="w-full h-32 rounded-xl"
                                                     resizeMode="cover"
                                                     onError={(error) => {
-                                                        console.log('Image load error for product:', product.id, 'image URL:', product.image, 'error:', error);
+                                                        logger.debug('Image load error for product:', product.id);
                                                     }}
                                                     onLoad={() => {
-                                                        console.log('Image loaded successfully for product:', product.id, 'image URL:', product.image);
+                                                        // Image loaded successfully
                                                     }}
                                                 />
                                                 <TouchableOpacity
@@ -350,7 +529,10 @@ export default function SearchScreen() {
                                 renderItem={({ item: category }) => (
                                     <TouchableOpacity
                                         className="mr-4"
-                                        onPress={() => router.push(`/collection/${category.handle}` as any)}
+                                        onPress={() => router.push({
+                                            pathname: '/collection/[handle]' as const,
+                                            params: { handle: category.handle }
+                                        })}
                                     >
                                         <View className="w-32 h-32 rounded-2xl overflow-hidden">
                                             <Image
@@ -359,7 +541,7 @@ export default function SearchScreen() {
                                                 resizeMode="cover"
                                             />
                                             <View className="absolute inset-0 bg-black bg-opacity-30 items-center justify-center">
-                                                <Text className="text-white font-semibold text-center">{category.title}</Text>
+                                                <Text className="text-white font-semibold text-center">{(category as any).displayTitle || category.title}</Text>
                                             </View>
                                         </View>
                                     </TouchableOpacity>
@@ -385,7 +567,7 @@ export default function SearchScreen() {
                                 renderItem={({ item }) => (
                                     <TouchableOpacity
                                         className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-4"
-                                        onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id } })}
+                                        onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id, from: 'search', returnTo: pathname } })}
                                     >
                                         <View className="flex-row">
                                             <Image

@@ -73,7 +73,12 @@ export default function Loyalty() {
         <div className="space-y-6">
             {/* Header */}
             <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-semibold text-gray-900">Loyalty Program</h1>
+                <div>
+                    <h1 className="text-2xl font-semibold text-gray-900">Loyalty Program</h1>
+                    <p className="text-sm text-gray-600 mt-1">
+                        App-specific loyalty system. Points are automatically awarded when orders are placed through the app and paid in Shopify store.
+                    </p>
+                </div>
                 <div className="flex items-center gap-3">
                     <input
                         value={q}

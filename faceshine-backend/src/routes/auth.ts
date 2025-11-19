@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { prisma } from "../lib/prisma";
-import { hash } from "../lib/hash";
+import { hash, compare } from "../lib/hash";
 import { sign } from "../lib/jwt";
 import { sf } from "../lib/shopify";
 
@@ -220,6 +220,68 @@ r.post("/login", async (req: Request, res: Response) => {
             return res.status(400).json({ error: "Email and password required" });
         }
 
+        // Check if user exists in database first (for admin users who might not be in Shopify)
+        let existingUser;
+        try {
+            existingUser = await prisma.user.findUnique({
+                where: { email },
+            });
+        } catch (dbError) {
+            console.error("[/auth/login] Database error finding user:", dbError);
+            return res.status(500).json({ error: "Database error" });
+        }
+
+        // If user exists and is ADMIN, validate against database password instead of Shopify
+        if (existingUser && existingUser.role === "ADMIN") {
+            console.log("[/auth/login] Admin login attempt for:", email);
+
+            if (!existingUser.passwordHash) {
+                console.error("[/auth/login] Admin account has no password hash");
+                return res.status(401).json({ error: "Admin account has no password set" });
+            }
+
+            let isValidPassword = false;
+            try {
+                isValidPassword = await compare(password, existingUser.passwordHash);
+            } catch (hashError) {
+                console.error("[/auth/login] Password comparison error:", hashError);
+                return res.status(500).json({ error: "Authentication error" });
+            }
+
+            if (!isValidPassword) {
+                console.log("[/auth/login] Invalid password for admin:", email);
+                return res.status(401).json({ error: "Invalid credentials" });
+            }
+
+            console.log("[/auth/login] Admin password validated, creating session");
+
+            // Create session for admin
+            let session;
+            try {
+                session = await prisma.session.create({
+                    data: { userId: existingUser.id, jwtId: randomUUID(), expiresAt: exp30d() },
+                });
+            } catch (sessionError) {
+                console.error("[/auth/login] Session creation error:", sessionError);
+                return res.status(500).json({ error: "Failed to create session" });
+            }
+
+            const userSafe = await prisma.user.findUnique({
+                where: { id: existingUser.id },
+                select: selectUserSafe,
+            });
+
+            if (!userSafe) {
+                console.error("[/auth/login] User not found after session creation");
+                return res.status(500).json({ error: "User data error" });
+            }
+
+            const token = sign(existingUser.id, session.jwtId);
+            console.log("[/auth/login] Admin login successful for:", email);
+            return res.json({ token, user: userSafe });
+        }
+
+        // For regular users, validate with Shopify
         const tokenMutation = `mutation customerAccessTokenCreate($input: CustomerAccessTokenCreateInput!) {
             customerAccessTokenCreate(input: $input) {
                 customerAccessToken { accessToken expiresAt }
@@ -259,6 +321,9 @@ r.post("/login", async (req: Request, res: Response) => {
         const fullName =
             [customer?.firstName, customer?.lastName].filter(Boolean).join(" ") || null;
 
+        console.log("[/auth/login] Shopify customer ID:", shopifyId);
+        console.log("[/auth/login] Normalized email:", normalizedEmail);
+
         let user =
             (await prisma.user.findFirst({
                 where: {
@@ -270,6 +335,7 @@ r.post("/login", async (req: Request, res: Response) => {
             })) ?? null;
 
         if (!user) {
+            console.log("[/auth/login] Creating new user with shopifyCustomer:", shopifyId);
             user = await prisma.user.create({
                 data: {
                     email: normalizedEmail,
@@ -279,6 +345,7 @@ r.post("/login", async (req: Request, res: Response) => {
                 },
             });
         } else {
+            console.log("[/auth/login] Updating existing user. Current shopifyCustomer:", user.shopifyCustomer, "New:", shopifyId);
             user = await prisma.user.update({
                 where: { id: user.id },
                 data: {
@@ -288,6 +355,8 @@ r.post("/login", async (req: Request, res: Response) => {
                 },
             });
         }
+
+        console.log("[/auth/login] Final user shopifyCustomer:", user.shopifyCustomer);
 
         const session = await prisma.session.create({
             data: { userId: user.id, jwtId: randomUUID(), expiresAt: exp30d() },

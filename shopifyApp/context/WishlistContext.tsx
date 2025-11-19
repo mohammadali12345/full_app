@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
-import { addToWishlist as addToWishlistAPI, removeFromWishlist as removeFromWishlistAPI, getWishlist, checkWishlistStatus } from '@/api/wishlist';
+import { addToWishlist as addToWishlistAPI, removeFromWishlist as removeFromWishlistAPI, getWishlist, checkWishlistStatus, syncWishlist } from '@/api/wishlist';
 import { useAuth } from '@/hooks/useAuth';
 import { storage, KEYS } from '@/utils/storage';
+import { logger } from '@/utils/logger';
 
 type WishlistItem = {
     id: string;
@@ -42,7 +43,7 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
                 setWishlist(parsed);
             }
         } catch (error) {
-            console.error('Failed to load local wishlist:', error);
+            logger.error('Failed to load local wishlist:', error);
         }
     };
 
@@ -50,51 +51,82 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
         try {
             await storage.set(KEYS.LOCAL_WISHLIST, JSON.stringify(items));
         } catch (error) {
-            console.error('Failed to save local wishlist:', error);
+            logger.error('Failed to save local wishlist:', error);
         }
     };
 
     const refreshWishlist = async () => {
-        console.log('Refresh wishlist called, user:', user);
         if (!user) {
-            console.log('No user found, loading local wishlist');
             await loadLocalWishlist();
             return;
         }
 
         try {
             setLoading(true);
-            console.log('Fetching wishlist from API...');
-            const response = await getWishlist();
-            console.log('Wishlist fetched successfully:', response);
 
-            // Merge server wishlist with local wishlist
+            // First, sync local wishlist items to server if any exist
             const localWishlist = await storage.get(KEYS.LOCAL_WISHLIST);
             let localItems: WishlistItem[] = [];
             if (localWishlist) {
-                localItems = JSON.parse(localWishlist);
+                try {
+                    localItems = JSON.parse(localWishlist);
+                } catch (parseError) {
+                    logger.warn('Failed to parse local wishlist, clearing it:', parseError);
+                    await storage.del(KEYS.LOCAL_WISHLIST);
+                    localItems = [];
+                }
+
+                // Sync local items to server
+                if (localItems.length > 0) {
+                    try {
+                        await syncWishlist(
+                            localItems.map(item => ({
+                                productGid: item.productGid,
+                                title: item.title,
+                                imageUrl: item.imageUrl,
+                                price: item.price
+                            }))
+                        );
+
+                        // Clear local wishlist after successful sync
+                        await storage.del(KEYS.LOCAL_WISHLIST);
+                        logger.log('Successfully synced local wishlist to server');
+                    } catch (syncError: any) {
+                        // Only log if it's not an auth error (user might have logged out)
+                        if (syncError?.status !== 401) {
+                            logger.warn('Failed to sync local wishlist (will retry later):', syncError?.message || syncError);
+                        }
+                        // Continue to fetch server wishlist even if sync fails
+                    }
+                }
             }
 
-            // Combine server and local items, avoiding duplicates
-            const serverItems = response.wishlist;
-            const combinedItems = [...serverItems];
-
-            localItems.forEach(localItem => {
-                const exists = serverItems.some(serverItem => serverItem.productGid === localItem.productGid);
-                if (!exists) {
-                    combinedItems.push(localItem);
+            // Fetch server wishlist
+            try {
+                const response = await getWishlist();
+                setWishlist(response.wishlist);
+            } catch (fetchError: any) {
+                // If fetch fails, keep local wishlist items
+                if (fetchError?.status === 401) {
+                    logger.warn('Authentication required for wishlist, using local items');
+                    // Keep local items if auth fails
+                } else {
+                    logger.error('Failed to fetch wishlist:', fetchError);
                 }
-            });
+                // Don't clear wishlist on error, keep what we have
+            }
 
-            setWishlist(combinedItems);
-
-            // Clear local wishlist after merging
-            await storage.del(KEYS.LOCAL_WISHLIST);
-
-        } catch (error) {
-            console.error('Failed to fetch wishlist:', error);
+        } catch (error: any) {
+            logger.error('Failed to refresh wishlist:', error);
             // Fallback to local wishlist if API fails
             await loadLocalWishlist();
+
+            // Provide user-friendly error message
+            if (error?.status === 401) {
+                logger.warn('Authentication required for wishlist');
+            } else if (error?.message?.includes('network') || error?.message?.includes('timeout')) {
+                logger.warn('Network error while fetching wishlist');
+            }
         } finally {
             setLoading(false);
         }
@@ -105,11 +137,9 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     }, [user]);
 
     const addToWishlist = async (item: { productGid: string; title?: string; price?: string; imageUrl?: string }) => {
-        console.log('Adding to wishlist:', item);
-
         // Validate productGid
         if (!item.productGid || item.productGid.trim() === '') {
-            console.error('ProductGid is empty or invalid:', item.productGid);
+            logger.error('ProductGid is empty or invalid:', item.productGid);
             throw new Error('Product ID is required');
         }
 
@@ -124,7 +154,6 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
         };
 
         if (!user) {
-            console.log('No user found, adding to local wishlist');
             // Add to local wishlist for guest users
             const updatedWishlist = [...wishlist, wishlistItem];
             setWishlist(updatedWishlist);
@@ -134,36 +163,35 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
 
         try {
             // User is logged in, add to server
-            console.log('User is logged in, adding to server wishlist...');
             const response = await addToWishlistAPI(item);
-            console.log('Wishlist API response:', response);
             setWishlist(prev => [...prev, response.item]);
-            console.log('Successfully added to server wishlist');
         } catch (error: any) {
-            console.error('Failed to add to server wishlist, adding locally:', error);
+            logger.error('Failed to add to server wishlist:', error);
 
             // Check if it's an authentication error
             if (error?.message?.includes('auth') || error?.status === 401) {
-                throw new Error('auth_required');
+                throw new Error('Please sign in to save items to your wishlist');
+            }
+
+            // Check for network errors
+            if (error?.message?.includes('network') || error?.message?.includes('timeout') || error?.message?.includes('fetch')) {
+                throw new Error('Network error. Please check your connection and try again');
             }
 
             // Fallback to local storage if server fails
             const updatedWishlist = [...wishlist, wishlistItem];
             setWishlist(updatedWishlist);
             await saveLocalWishlist(updatedWishlist);
-            console.log('Added to local wishlist as fallback');
+            throw new Error('Failed to sync with server. Item saved locally.');
         }
     };
 
     const removeFromWishlist = async (productGid: string) => {
-        console.log('Removing from wishlist:', productGid);
-
         // Remove from local state immediately
         const updatedWishlist = wishlist.filter(item => item.productGid !== productGid);
         setWishlist(updatedWishlist);
 
         if (!user) {
-            console.log('No user found, removing from local wishlist');
             // Remove from local storage for guest users
             await saveLocalWishlist(updatedWishlist);
             return;
@@ -173,14 +201,20 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
             // User is logged in, remove from server
             await removeFromWishlistAPI(productGid);
         } catch (error: any) {
-            console.error('Failed to remove from server wishlist:', error);
+            logger.error('Failed to remove from server wishlist:', error);
 
             // Check if it's an authentication error
             if (error?.message?.includes('auth') || error?.status === 401) {
-                throw new Error('auth_required');
+                throw new Error('Please sign in to manage your wishlist');
+            }
+
+            // Check for network errors
+            if (error?.message?.includes('network') || error?.message?.includes('timeout') || error?.message?.includes('fetch')) {
+                throw new Error('Network error. Please check your connection and try again');
             }
 
             // Item already removed from local state, so no need to revert
+            throw new Error('Failed to remove item from server');
         }
     };
 

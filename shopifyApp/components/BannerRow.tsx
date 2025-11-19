@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Image, Dimensions, ActivityIndicator, ScrollView, TouchableOpacity, Animated } from 'react-native';
+import { fetchBanners as fetchBannersApi } from '@/api/shopify';
+import { logger } from '@/utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -13,19 +15,27 @@ interface Banner {
 interface BannerRowProps {
     count: number;
     startIndex?: number;
+    banners?: Banner[]; // Accept banners as props to avoid duplicate API calls
 }
 
-export default function BannerRow({ count, startIndex = 0 }: BannerRowProps) {
-    console.log(`🧩 Rendering: BannerRow with ${count} banners starting at index ${startIndex}`);
+export default function BannerRow({ count, startIndex = 0, banners: propBanners }: BannerRowProps) {
 
     const [banners, setBanners] = useState<Banner[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!propBanners);
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const scaleAnim = useRef(new Animated.Value(0.8)).current;
 
     useEffect(() => {
-        loadBanners();
-    }, []);
+        if (propBanners && propBanners.length > 0) {
+            // Use banners from props (already fetched by parent)
+            const selectedBanners = propBanners.slice(startIndex, startIndex + count);
+            setBanners(selectedBanners);
+            setLoading(false);
+        } else if (!propBanners) {
+            // Fallback: fetch banners if not provided (for backward compatibility)
+            loadBanners();
+        }
+    }, [propBanners, startIndex, count]);
 
     useEffect(() => {
         if (banners.length > 0) {
@@ -50,38 +60,25 @@ export default function BannerRow({ count, startIndex = 0 }: BannerRowProps) {
         try {
             setLoading(true);
 
-            // Call our backend directly for banners
-            const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000'}/shopify/banners`, {
-                headers: {
-                    'Content-Type': 'application/json',
-                }
-            });
+            const bannerFiles = await fetchBannersApi();
 
-            if (response.ok) {
-                const bannerFiles = await response.json();
-                console.log('🎯 BannerRow received banner files:', bannerFiles);
+            const imageBanners = (Array.isArray(bannerFiles) ? bannerFiles : [])
+                .filter((file: any) =>
+                    file?.content_type?.startsWith('image/') &&
+                    file?.url
+                )
+                .map((file: any, index: number) => ({
+                    id: file.id || `banner-${index}`,
+                    image: file.url,
+                    title: file.alt || 'Special Offer',
+                    subtitle: 'Shop Now'
+                }));
 
-                // Filter for image files and transform to banner format
-                const imageBanners = bannerFiles
-                    .filter((file: any) =>
-                        file.content_type?.startsWith('image/') &&
-                        file.url
-                    )
-                    .map((file: any, index: number) => ({
-                        id: file.id || `banner-${index}`,
-                        image: file.url,
-                        title: file.alt || 'Special Offer',
-                        subtitle: 'Shop Now'
-                    }));
+            const selectedBanners = imageBanners.slice(startIndex, startIndex + count);
 
-                console.log('🎯 BannerRow transformed banners:', imageBanners);
-
-                // Take banners starting from startIndex
-                const selectedBanners = imageBanners.slice(startIndex, startIndex + count);
+            if (selectedBanners.length > 0) {
                 setBanners(selectedBanners);
             } else {
-                console.log('Banner API response not ok:', response.status);
-                // Use fallback banners
                 setBanners([
                     {
                         id: '1',
@@ -98,7 +95,7 @@ export default function BannerRow({ count, startIndex = 0 }: BannerRowProps) {
                 ].slice(0, count));
             }
         } catch (error) {
-            console.log('Using fallback banners (API error)');
+            logger.error('Banner API error, using fallback:', error);
             // Fallback to default banners on error
             setBanners([
                 {

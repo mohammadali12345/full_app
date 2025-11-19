@@ -1,11 +1,10 @@
 // src/pages/Orders.tsx
 import { useEffect, useMemo, useState } from "react";
-import { listOrders, cancelOrder, type OrderRow } from "../api/orders";
+import { listOrders, type OrderRow } from "../api/orders";
 import { motion } from "framer-motion";
 
 export default function Orders() {
     const [rows, setRows] = useState<OrderRow[]>([]);
-    const [status, setStatus] = useState<string>("");
     const [q, setQ] = useState<string>("");
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>("");
@@ -19,7 +18,7 @@ export default function Orders() {
         (async () => {
             try {
                 setLoading(true);
-                const data = await listOrders(status ? { status } : undefined);
+                const data = await listOrders();
                 if (!alive) return;
                 setRows(data);
                 setError("");
@@ -32,7 +31,7 @@ export default function Orders() {
         return () => {
             alive = false;
         };
-    }, [status]);
+    }, []);
 
     // Enhanced filtering and sorting
     const filtered = useMemo(() => {
@@ -94,18 +93,9 @@ export default function Orders() {
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-2xl font-semibold text-gray-900">Orders Dashboard</h1>
-                    <p className="text-sm text-gray-600 mt-1">Manage and track all customer orders</p>
-                </div>
-                <div className="flex items-center gap-3">
-                    <button className="bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 transition-colors">
-                        Export
-                    </button>
-                    <button className="bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 transition-colors flex items-center gap-2">
-                        More actions
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                            <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
-                        </svg>
-                    </button>
+                    <p className="text-sm text-gray-600 mt-1">
+                        Orders placed through the mobile app. Orders are processed by Shopify store and synced here via webhooks. View-only - manage orders in Shopify admin.
+                    </p>
                 </div>
             </div>
 
@@ -185,65 +175,8 @@ export default function Orders() {
             </div>
             {/* Enhanced Filter and Controls */}
             <div className="bg-white rounded-lg border border-gray-200 p-6">
-                <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-semibold text-gray-900">Filter & Search</h3>
-                    <div className="flex items-center gap-2 text-sm text-gray-600">
-                        <span>Sort by:</span>
-                        <select
-                            value={sortBy}
-                            onChange={(e) => setSortBy(e.target.value as "date" | "total" | "status")}
-                            className="border border-gray-300 rounded px-2 py-1 text-sm"
-                        >
-                            <option value="date">Date</option>
-                            <option value="total">Total</option>
-                            <option value="status">Status</option>
-                        </select>
-                        <button
-                            onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
-                            className="p-1 hover:bg-gray-100 rounded transition-colors"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-
                 <div className="flex items-center justify-between">
-                    {/* Status Filter Tabs */}
-                    <div className="flex items-center gap-1 bg-gray-50 rounded-lg p-1">
-                        <button
-                            onClick={() => setStatus("")}
-                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${status === "" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
-                                }`}>
-                            All ({orderStats.total})
-                        </button>
-                        <button
-                            onClick={() => setStatus("pending")}
-                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${status === "pending" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
-                                }`}>
-                            Pending ({orderStats.pending})
-                        </button>
-                        <button
-                            onClick={() => setStatus("paid")}
-                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${status === "paid" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
-                                }`}>
-                            Paid ({orderStats.paid})
-                        </button>
-                        <button
-                            onClick={() => setStatus("fulfilled")}
-                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${status === "fulfilled" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
-                                }`}>
-                            Fulfilled ({orderStats.fulfilled})
-                        </button>
-                        <button
-                            onClick={() => setStatus("cancelled")}
-                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${status === "cancelled" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
-                                }`}>
-                            Cancelled ({orderStats.cancelled})
-                        </button>
-                    </div>
-
+                    <h3 className="text-lg font-semibold text-gray-900">Search Orders</h3>
                     {/* Search */}
                     <div className="relative">
                         <input
@@ -278,13 +211,63 @@ export default function Orders() {
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                    <button
+                                        onClick={() => {
+                                            if (sortBy === "date") {
+                                                setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+                                            } else {
+                                                setSortBy("date");
+                                                setSortOrder("desc");
+                                            }
+                                        }}
+                                        className="flex items-center gap-1 hover:text-gray-700"
+                                    >
+                                        Date
+                                        {sortBy === "date" && (
+                                            <span className="text-blue-600">{sortOrder === "asc" ? "↑" : "↓"}</span>
+                                        )}
+                                    </button>
+                                </th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                    <button
+                                        onClick={() => {
+                                            if (sortBy === "total") {
+                                                setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+                                            } else {
+                                                setSortBy("total");
+                                                setSortOrder("desc");
+                                            }
+                                        }}
+                                        className="flex items-center gap-1 hover:text-gray-700"
+                                    >
+                                        Total
+                                        {sortBy === "total" && (
+                                            <span className="text-blue-600">{sortOrder === "asc" ? "↑" : "↓"}</span>
+                                        )}
+                                    </button>
+                                </th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Items</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                    <button
+                                        onClick={() => {
+                                            if (sortBy === "status") {
+                                                setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+                                            } else {
+                                                setSortBy("status");
+                                                setSortOrder("asc");
+                                            }
+                                        }}
+                                        className="flex items-center gap-1 hover:text-gray-700"
+                                    >
+                                        Status
+                                        {sortBy === "status" && (
+                                            <span className="text-blue-600">{sortOrder === "asc" ? "↑" : "↓"}</span>
+                                        )}
+                                    </button>
+                                </th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Loyalty Points</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="bg-white divide-y divide-gray-200">
@@ -347,27 +330,11 @@ export default function Orders() {
                                             +{Math.floor(o.total * 0.1)} pts
                                         </span>
                                     </td>
-                                    <td className="px-6 py-4">
-                                        <button
-                                            onClick={async () => {
-                                                try {
-                                                    await cancelOrder(o.id);
-                                                    const data = await listOrders(status ? { status } : undefined);
-                                                    setRows(data);
-                                                } catch (error) {
-                                                    setError('Failed to cancel order');
-                                                }
-                                            }}
-                                            className="bg-red-600 hover:bg-red-700 px-3 py-1 rounded text-sm font-medium text-white transition-colors"
-                                        >
-                                            Cancel Order
-                                        </button>
-                                    </td>
                                 </motion.tr>
                             ))}
                             {loading && (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-12 text-center text-gray-500">
+                                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
                                         <div className="flex items-center justify-center gap-2">
                                             <svg className="animate-spin h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24">
                                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -380,7 +347,7 @@ export default function Orders() {
                             )}
                             {!loading && paginatedOrders.length === 0 && (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-12 text-center">
+                                    <td colSpan={7} className="px-6 py-12 text-center">
                                         <div className="flex flex-col items-center gap-3">
                                             <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />

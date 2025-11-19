@@ -45,12 +45,24 @@ function verifyShopifyHmac(req) {
 r.post("/", async (req, res) => {
     try {
         console.log("🔥 Incoming webhook");
+        console.log("📋 Webhook headers:", {
+            hmac: req.get("X-Shopify-Hmac-Sha256") ? "present" : "missing",
+            topic: req.get("X-Shopify-Topic"),
+            shop: req.get("X-Shopify-Shop-Domain"),
+        });
         if (!verifyShopifyHmac(req)) {
-            console.log("❌ Invalid HMAC");
+            console.log("❌ Invalid HMAC - Check SHOPIFY_WEBHOOK_SECRET is set correctly");
             return res.status(401).send("Invalid HMAC");
         }
         const order = JSON.parse(req.body.toString("utf8"));
-        console.log("🧾 Order received:", order.id, "status:", order.financial_status);
+        console.log("🧾 Order received:", {
+            orderId: order.id,
+            orderNumber: order.order_number,
+            email: order.email || order.contact_email || order.customer?.email,
+            customerId: order.customer?.id,
+            financialStatus: order.financial_status,
+            totalPrice: order.total_price,
+        });
         // Require "paid" unless explicitly allowed for tests
         const status = String(order.financial_status || "").toLowerCase();
         console.log("💡 Env ALLOW_NONPAID =", process.env.ALLOW_NONPAID);
@@ -69,16 +81,65 @@ r.post("/", async (req, res) => {
                 : undefined;
         const fullName = [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(" ") ||
             null;
-        // Find or create user by shopifyCustomer/email
-        let user = await prisma_1.prisma.user.findFirst({
-            where: {
-                OR: [
-                    shopifyCustomer ? { shopifyCustomer } : undefined,
-                    email ? { email } : undefined,
-                ].filter(Boolean),
-            },
+        // Check for app user email in cart attributes (if user was logged in during checkout)
+        const cartAttributes = order.cart_attributes || order.note_attributes || [];
+        const appUserEmail = cartAttributes.find((attr) => attr?.name === "_app_user_email" || attr?.key === "_app_user_email")?.value;
+        console.log("🔍 Matching user:", {
+            checkoutEmail: email,
+            appUserEmail: appUserEmail || "none",
+            shopifyCustomer: shopifyCustomer || "none",
         });
-        console.log("🔍 Found user:", !!user);
+        // Find user by priority:
+        // 1. shopifyCustomer ID (most reliable)
+        // 2. App user email from cart attributes (if user was logged in)
+        // 3. Checkout email
+        let user = null;
+        if (shopifyCustomer) {
+            user = await prisma_1.prisma.user.findFirst({
+                where: { shopifyCustomer },
+            });
+            if (user) {
+                console.log("✅ Matched by shopifyCustomer ID");
+            }
+        }
+        if (!user && appUserEmail) {
+            user = await prisma_1.prisma.user.findUnique({
+                where: { email: appUserEmail.toLowerCase() },
+            });
+            if (user) {
+                console.log("✅ Matched by app user email from cart");
+                // Link shopifyCustomer if not already linked
+                if (shopifyCustomer && !user.shopifyCustomer) {
+                    user = await prisma_1.prisma.user.update({
+                        where: { id: user.id },
+                        data: { shopifyCustomer },
+                    });
+                    console.log("🔗 Linked shopifyCustomer to user");
+                }
+            }
+        }
+        if (!user && email) {
+            user = await prisma_1.prisma.user.findFirst({
+                where: {
+                    OR: [
+                        { email: email.toLowerCase() },
+                        shopifyCustomer ? { shopifyCustomer } : undefined,
+                    ].filter(Boolean),
+                },
+            });
+            if (user) {
+                console.log("✅ Matched by checkout email");
+                // Link shopifyCustomer if not already linked
+                if (shopifyCustomer && !user.shopifyCustomer) {
+                    user = await prisma_1.prisma.user.update({
+                        where: { id: user.id },
+                        data: { shopifyCustomer },
+                    });
+                    console.log("🔗 Linked shopifyCustomer to user");
+                }
+            }
+        }
+        console.log("🔍 Found user:", !!user, user ? `(${user.email})` : "");
         if (!user && email) {
             console.log("🆕 Creating user…");
             user = await prisma_1.prisma.user.create({
