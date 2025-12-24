@@ -276,76 +276,24 @@ r.get("/banners", async (_req, res) => {
 });
 
 r.get("/categories", async (req, res) => {
-  // Allow query param to control products per collection (default 3 for fast loading)
-  const productsPerCollection = parseInt(req.query.products as string) || 3;
-  // Fetch ALL collections to match store structure
-  const collectionsLimit = parseInt(req.query.collections as string) || 250; // Get all collections
+  // Set timeout for this route (30 seconds max)
+  const timeout = setTimeout(() => {
+    if (!res.headersSent) {
+      res.status(504).json({ message: "Request timeout - too many collections to fetch" });
+    }
+  }, 30000);
 
-  // Query to fetch ALL published collections from the online store
-  // Note: Storefront API only returns published collections by default
-  const q = `query ($productsFirst: Int!, $collectionsFirst: Int!) {
-      collections(first: $collectionsFirst, sortKey: TITLE) {
-        edges {
-          node {
-            id
-            title
-            handle
-            description
-            image {
-              url
-              altText
-            }
-            products(first: $productsFirst) { 
-              edges { 
-                node { 
-                  id 
-                  title 
-                  images(first: 1) {
-                    edges {
-                      node {
-                        url
-                        altText
-                      }
-                    }
-                  }
-                  priceRange {
-                    minVariantPrice {
-                      amount
-                      currencyCode
-                    }
-                  }
-                  availableForSale
-                  variants(first: 1) {
-                    edges {
-                      node {
-                        id
-                        title
-                        price {
-                          amount
-                          currencyCode
-                        }
-                        availableForSale
-                      }
-                    }
-                  }
-                } 
-              } 
-            }
-          }
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-      }
-    }`;
   try {
+    // Allow query param to control products per collection (default 3 for fast loading)
+    const productsPerCollection = parseInt(req.query.products as string) || 3;
+    // Fetch collections (limit to 100 to handle 67 collections safely)
+    const collectionsLimit = Math.min(parseInt(req.query.collections as string) || 100, 100); // Limit to 100 for 67 collections
     let allCollections: any[] = [];
     let hasNextPage = true;
     let cursor: string | null = null;
 
-    // Base query structure
-    const baseQuery = `query ($productsFirst: Int!, $collectionsFirst: Int!, $after: String) {
+    // Base query structure - use named query to avoid GraphQL validation issues
+    const baseQuery = `query GetCollections($productsFirst: Int!, $collectionsFirst: Int!, $after: String) {
       collections(first: $collectionsFirst, after: $after, sortKey: TITLE) {
         edges {
           node {
@@ -357,11 +305,11 @@ r.get("/categories", async (req, res) => {
               url
               altText
             }
-            products(first: 250) { 
-              edges { 
-                node { 
-                  id 
-                  title 
+            products(first: $productsFirst) {
+              edges {
+                node {
+                  id
+                  title
                   images(first: 1) {
                     edges {
                       node {
@@ -390,7 +338,7 @@ r.get("/categories", async (req, res) => {
                       }
                     }
                   }
-                } 
+                }
               }
               pageInfo {
                 hasNextPage
@@ -407,13 +355,16 @@ r.get("/categories", async (req, res) => {
     }`;
 
     // Fetch all collections with pagination
-    while (hasNextPage) {
+    while (hasNextPage && allCollections.length < collectionsLimit) {
       const variables: any = {
         productsFirst: productsPerCollection,
-        collectionsFirst: 50, // Fetch 50 at a time
+        collectionsFirst: Math.min(50, collectionsLimit - allCollections.length), // Fetch 50 at a time, but respect limit
       };
       if (cursor) {
         variables.after = cursor;
+      } else {
+        // Explicitly set to null for first page to avoid GraphQL validation issues
+        variables.after = null;
       }
 
       const json = await sf<any>(baseQuery, variables);
@@ -492,10 +443,12 @@ r.get("/categories", async (req, res) => {
       cursor = json.collections?.pageInfo?.endCursor ?? null;
     }
 
+    clearTimeout(timeout);
     console.log(`[shopify/categories] Fetched ${allCollections.length} collections`);
     console.log(`[shopify/categories] Collection titles:`, allCollections.slice(0, 20).map((c: any) => c.title));
     return res.json(allCollections);
   } catch (e) {
+    clearTimeout(timeout);
     console.error("Collections error:", e);
     return upstreamFail(res, e);
   }
