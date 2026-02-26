@@ -2,7 +2,7 @@ import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity } from 'rea
 import { useEffect, useState } from 'react';
 import ProductCard from './ProductCard';
 import { fetchProductsByHandle } from '../api/shopify';
-import { useRouter } from 'expo-router';
+import { useRouter, usePathname } from 'expo-router';
 
 type ProductCarouselProps = {
     title: string;
@@ -22,6 +22,7 @@ export default function ProductCarousel({ title, sectionHandle, onAdd }: Product
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
     const router = useRouter();
+    const pathname = usePathname();
 
     useEffect(() => {
         fetchProductsByHandle(sectionHandle).then((data) => {
@@ -38,7 +39,7 @@ export default function ProductCarousel({ title, sectionHandle, onAdd }: Product
                     onPress={() =>
                         router.push({
                             pathname: '/(tabs)/product-list',
-                            params: { section: sectionHandle, title },
+                            params: { section: sectionHandle, title, returnTo: pathname },
                         })
                     }
                 >

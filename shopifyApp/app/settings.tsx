@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,13 +13,18 @@ export default function SettingsScreen() {
             <View className="px-4 pt-12 pb-4 border-b border-gray-200">
                 <TouchableOpacity
                     onPress={() => {
-                        if (router.canGoBack()) {
-                            router.back();
-                        }
+                        requestAnimationFrame(() => {
+                            if (router.canGoBack()) {
+                                router.back();
+                            } else {
+                                router.push('/(tabs)/');
+                            }
+                        });
                     }}
                     className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center mb-4"
+                    activeOpacity={0.3}
                 >
-                    <FontAwesome name="arrow-left" size={16} color="#374151" />
+                    <FontAwesome name="arrow-left" size={28} color="#374151" />
                 </TouchableOpacity>
                 <Text className="text-2xl font-bold text-gray-900">Settings</Text>
             </View>
@@ -41,7 +46,28 @@ export default function SettingsScreen() {
                         </View>
 
                         {/* Settings Options */}
-                        <TouchableOpacity className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200">
+                        <TouchableOpacity
+                            onPress={async () => {
+                                try {
+                                    const Notifications = await import('expo-notifications');
+                                    const { status } = await Notifications.getPermissionsAsync();
+                                    if (status !== 'granted') {
+                                        const { status: newStatus } = await Notifications.requestPermissionsAsync();
+                                        if (newStatus === 'granted') {
+                                            Alert.alert('Success', 'Push notifications enabled!');
+                                        } else {
+                                            Alert.alert('Permission Denied', 'Please enable notifications in your device settings.');
+                                        }
+                                    } else {
+                                        Alert.alert('Already Enabled', 'Push notifications are already enabled.');
+                                    }
+                                } catch (error) {
+                                    Alert.alert('Error', 'Unable to check notification permissions. Push notifications may not be available in Expo Go.');
+                                }
+                            }}
+                            className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200"
+                            activeOpacity={0.7}
+                        >
                             <View className="flex-row items-center">
                                 <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
                                     <FontAwesome name="bell" size={18} color="#111" />
@@ -51,25 +77,6 @@ export default function SettingsScreen() {
                             <FontAwesome name="chevron-right" size={14} color="#888" />
                         </TouchableOpacity>
 
-                        <TouchableOpacity className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200">
-                            <View className="flex-row items-center">
-                                <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                                    <FontAwesome name="shield" size={18} color="#111" />
-                                </View>
-                                <Text className="ml-3 text-base font-semibold">Privacy</Text>
-                            </View>
-                            <FontAwesome name="chevron-right" size={14} color="#888" />
-                        </TouchableOpacity>
-
-                        <TouchableOpacity className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200">
-                            <View className="flex-row items-center">
-                                <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                                    <FontAwesome name="question-circle" size={18} color="#111" />
-                                </View>
-                                <Text className="ml-3 text-base font-semibold">Help & Support</Text>
-                            </View>
-                            <FontAwesome name="chevron-right" size={14} color="#888" />
-                        </TouchableOpacity>
 
                         <TouchableOpacity
                             onPress={logout}

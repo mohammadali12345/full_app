@@ -168,21 +168,36 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
         } catch (error: any) {
             logger.error('Failed to add to server wishlist:', error);
 
-            // Check if it's an authentication error
-            if (error?.message?.includes('auth') || error?.status === 401) {
-                throw new Error('Please sign in to save items to your wishlist');
+            // Check if it's an authentication error (including "Invalid credentials")
+            const isAuthError = error?.message?.includes('auth') || 
+                               error?.message?.includes('credentials') || 
+                               error?.message?.includes('Invalid credentials') ||
+                               error?.status === 401 ||
+                               error?.status === 403;
+
+            if (isAuthError) {
+                // For auth errors, save locally and don't throw - allow guest wishlist
+                logger.warn('User not authenticated, saving wishlist item locally');
+                const updatedWishlist = [...wishlist, wishlistItem];
+                setWishlist(updatedWishlist);
+                await saveLocalWishlist(updatedWishlist);
+                return; // Silently succeed for guest users
             }
 
             // Check for network errors
             if (error?.message?.includes('network') || error?.message?.includes('timeout') || error?.message?.includes('fetch')) {
-                throw new Error('Network error. Please check your connection and try again');
+                // Fallback to local storage on network errors
+                const updatedWishlist = [...wishlist, wishlistItem];
+                setWishlist(updatedWishlist);
+                await saveLocalWishlist(updatedWishlist);
+                return; // Silently succeed, item saved locally
             }
 
-            // Fallback to local storage if server fails
+            // Fallback to local storage if server fails for any other reason
             const updatedWishlist = [...wishlist, wishlistItem];
             setWishlist(updatedWishlist);
             await saveLocalWishlist(updatedWishlist);
-            throw new Error('Failed to sync with server. Item saved locally.');
+            // Don't throw - item is saved locally, user can continue
         }
     };
 

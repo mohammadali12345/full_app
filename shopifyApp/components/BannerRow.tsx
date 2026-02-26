@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Image, Dimensions, ActivityIndicator, ScrollView, TouchableOpacity, Animated } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Image, Dimensions, ActivityIndicator, ScrollView } from 'react-native';
 import { fetchBanners as fetchBannersApi } from '@/api/shopify';
 import { logger } from '@/utils/logger';
 
@@ -22,8 +22,6 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
 
     const [banners, setBanners] = useState<Banner[]>([]);
     const [loading, setLoading] = useState(!propBanners);
-    const fadeAnim = useRef(new Animated.Value(0)).current;
-    const scaleAnim = useRef(new Animated.Value(0.8)).current;
 
     useEffect(() => {
         if (propBanners && propBanners.length > 0) {
@@ -36,25 +34,6 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
             loadBanners();
         }
     }, [propBanners, startIndex, count]);
-
-    useEffect(() => {
-        if (banners.length > 0) {
-            // Animate banner appearance
-            Animated.parallel([
-                Animated.timing(fadeAnim, {
-                    toValue: 1,
-                    duration: 800,
-                    useNativeDriver: true,
-                }),
-                Animated.spring(scaleAnim, {
-                    toValue: 1,
-                    tension: 50,
-                    friction: 8,
-                    useNativeDriver: true,
-                }),
-            ]).start();
-        }
-    }, [banners]);
 
     const loadBanners = async () => {
         try {
@@ -116,68 +95,27 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
         }
     };
 
-    const AnimatedBanner = ({ item, index }: { item: Banner; index: number }) => {
-        const pressAnim = useRef(new Animated.Value(1)).current;
-        const slideAnim = useRef(new Animated.Value(50)).current;
-
-        useEffect(() => {
-            // Staggered slide-in animation
-            Animated.timing(slideAnim, {
-                toValue: 0,
-                duration: 600,
-                delay: index * 100,
-                useNativeDriver: true,
-            }).start();
-        }, []);
-
-        const handlePressIn = () => {
-            Animated.spring(pressAnim, {
-                toValue: 0.95,
-                useNativeDriver: true,
-            }).start();
-        };
-
-        const handlePressOut = () => {
-            Animated.spring(pressAnim, {
-                toValue: 1,
-                useNativeDriver: true,
-            }).start();
-        };
-
-        return (
-            <Animated.View
-                style={{
-                    transform: [
-                        { translateX: slideAnim },
-                        { scale: pressAnim }
-                    ],
-                }}
-            >
-                <TouchableOpacity
-                    onPressIn={handlePressIn}
-                    onPressOut={handlePressOut}
-                    activeOpacity={0.9}
-                    style={{
-                        borderRadius: 20,
-                        overflow: 'hidden',
-                        backgroundColor: '#fff',
-                        marginHorizontal: 8,
-                        elevation: 5,
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 4 },
-                        shadowOpacity: 0.15,
-                        shadowRadius: 8,
-                    }}
-                >
-                    <Image
-                        source={{ uri: item.image }}
-                        style={{ width: width - 32, height: 180 }}
-                        resizeMode="cover"
-                    />
-                </TouchableOpacity>
-            </Animated.View>
-        );
-    };
+    const renderBanner = (item: Banner) => (
+        <View
+            style={{
+                borderRadius: 20,
+                overflow: 'hidden',
+                backgroundColor: '#fff',
+                marginHorizontal: 8,
+                elevation: 5,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.15,
+                shadowRadius: 8,
+            }}
+        >
+            <Image
+                source={{ uri: item.image }}
+                style={{ width: width - 32, height: 180 }}
+                resizeMode="cover"
+            />
+        </View>
+    );
 
     if (loading) {
         return (
@@ -198,12 +136,10 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
     }
 
     return (
-        <Animated.View
+        <View
             style={{
                 paddingHorizontal: 16,
                 marginTop: 16,
-                opacity: fadeAnim,
-                transform: [{ scale: scaleAnim }]
             }}
         >
             <ScrollView
@@ -214,12 +150,12 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
                 snapToInterval={width - 16}
                 snapToAlignment="start"
             >
-                {banners.map((banner, index) => (
+                {banners.map((banner) => (
                     <View key={banner.id} style={{ width: width - 32 }}>
-                        <AnimatedBanner item={banner} index={index} />
+                        {renderBanner(banner)}
                     </View>
                 ))}
             </ScrollView>
-        </Animated.View>
+        </View>
     );
 }

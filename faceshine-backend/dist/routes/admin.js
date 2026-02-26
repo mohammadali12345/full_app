@@ -6,7 +6,37 @@ const auth_1 = require("../middleware/auth");
 const adminOnly_1 = require("../middleware/adminOnly");
 const push_1 = require("../lib/push");
 const shopify_1 = require("../lib/shopify");
+const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
+const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
+const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
+const ADMIN_API_URL = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}`;
 const r = (0, express_1.Router)();
+// Helper function to query Admin API GraphQL (for inventory data)
+async function adminGraphQL(query, variables = {}) {
+    const url = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}/graphql.json`;
+    const res = await fetch(url, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": ADMIN_TOKEN,
+        },
+        body: JSON.stringify({ query, variables }),
+    });
+    if (!res.ok) {
+        const errorText = await res.text();
+        console.error("Shopify Admin API error response:", errorText);
+        throw new Error(`Shopify Admin API error ${res.status}: ${errorText}`);
+    }
+    const json = await res.json();
+    if (json.errors?.length) {
+        const firstError = json.errors[0] ?? { message: "Unknown error" };
+        throw new Error(`Shopify Admin GraphQL: ${firstError.message}`);
+    }
+    if (!json.data) {
+        throw new Error("Shopify Admin GraphQL: no data returned");
+    }
+    return json.data;
+}
 /** Sync products from Shopify */
 r.post("/products/sync", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
     try {
@@ -64,6 +94,7 @@ r.post("/products/sync", auth_1.auth, adminOnly_1.adminOnly, async (req, res) =>
 /** Products list from Shopify */
 r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
     try {
+        // Use Admin API to get inventory quantities
         const query = `
             query GetProducts($first: Int!, $after: String) {
                 products(first: $first, after: $after) {
@@ -74,15 +105,14 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
                             handle
                             publishedAt
                             createdAt
-                            variants(first: 1) {
+                            variants(first: 250) {
                                 edges {
                                     node {
-                                        price {
-                                            amount
-                                            currencyCode
-                                        }
-                                        availableForSale
+                                        id
+                                        price
                                         sku
+                                        inventoryQuantity
+                                        inventoryPolicy
                                     }
                                 }
                             }
@@ -100,19 +130,31 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
         let after;
         // Fetch all products with pagination (max 250 per request)
         while (hasNextPage) {
-            const data = await (0, shopify_1.sf)(query, { first: 250, after });
+            const data = await adminGraphQL(query, { first: 250, after });
             allProducts.push(...data.products.edges);
             hasNextPage = data.products.pageInfo.hasNextPage;
             after = data.products.pageInfo.endCursor;
         }
         const products = allProducts.map((edge) => {
-            const variant = edge.node.variants.edges[0]?.node;
+            const variants = edge.node.variants.edges.map((e) => e.node);
+            const firstVariant = variants[0];
+            // Calculate total inventory across all variants
+            // Admin API returns inventoryQuantity as number or null
+            const totalInventory = variants.reduce((sum, variant) => {
+                if (variant.inventoryQuantity !== null && variant.inventoryQuantity !== undefined) {
+                    return sum + variant.inventoryQuantity;
+                }
+                // If inventory tracking is disabled (inventoryPolicy === "CONTINUE"), return 0
+                return sum;
+            }, 0);
+            // Parse price (Admin API returns as string like "10.00")
+            const price = firstVariant ? parseFloat(firstVariant.price || "0") : 0;
             return {
                 id: edge.node.id,
                 title: edge.node.title,
-                price: variant ? parseFloat(variant.price.amount) : 0,
-                sku: variant?.sku || null,
-                inventory: variant?.availableForSale ? 1 : 0,
+                price: price,
+                sku: firstVariant?.sku || null,
+                inventory: totalInventory,
                 status: edge.node.publishedAt ? 'active' : 'draft',
                 createdAt: edge.node.createdAt,
             };
@@ -126,18 +168,23 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
 });
 /** Users list */
 r.get("/users", auth_1.auth, adminOnly_1.adminOnly, async (_req, res) => {
-    const users = await prisma_1.prisma.user.findMany({
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            createdAt: true,
-            role: true,
-            shopifyCustomer: true,
-        },
-        orderBy: { createdAt: "desc" },
-    });
-    res.json(users);
+    try {
+        const users = await prisma_1.prisma.user.findMany({
+            select: {
+                id: true,
+                email: true,
+                name: true,
+                createdAt: true,
+                role: true,
+            },
+            orderBy: { createdAt: "desc" },
+        });
+        res.json(users);
+    }
+    catch (err) {
+        console.error("[/admin/users] error:", err);
+        res.status(500).json({ error: "Failed to fetch users" });
+    }
 });
 /** User loyalty details */
 r.get("/loyalty/:userId", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
@@ -168,6 +215,27 @@ r.get("/loyalty/:userId", auth_1.auth, adminOnly_1.adminOnly, async (req, res) =
             createdAt: p.createdAt.toISOString(),
         })),
     });
+});
+/** Delete user */
+r.delete("/users/:userId", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
+    const userId = req.params.userId;
+    if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+    }
+    // Prevent deleting yourself
+    if (userId === req.userId) {
+        return res.status(400).json({ error: "Cannot delete your own account" });
+    }
+    try {
+        await prisma_1.prisma.user.delete({
+            where: { id: userId },
+        });
+        res.json({ ok: true });
+    }
+    catch (err) {
+        console.error("[/admin/users/:userId] delete error:", err);
+        res.status(500).json({ error: "Failed to delete user" });
+    }
 });
 /** NEW: dashboard summary */
 r.get("/analytics/summary", auth_1.auth, adminOnly_1.adminOnly, async (_req, res) => {

@@ -379,13 +379,19 @@ export default function SearchScreen() {
             <View className="flex-row items-center px-4 pt-12 pb-4">
                 <TouchableOpacity
                     onPress={() => {
-                        if (router.canGoBack()) {
-                            router.back();
-                        }
+                        // Use requestAnimationFrame for instant response
+                        requestAnimationFrame(() => {
+                            if (router.canGoBack()) {
+                                router.back();
+                            } else {
+                                router.push('/(tabs)/');
+                            }
+                        });
                     }}
                     className="mr-4"
+                    activeOpacity={0.3}
                 >
-                    <FontAwesome name="arrow-left" size={20} color="#000" />
+                    <FontAwesome name="arrow-left" size={28} color="#000" />
                 </TouchableOpacity>
                 <View className="flex-1">
                     <TextInput

@@ -5,6 +5,7 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  Alert,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -66,16 +67,6 @@ export default function ProfileScreen() {
             activeOpacity={0.85}
           >
             <Text className="text-purple-600 font-semibold text-lg">Create Account</Text>
-          </TouchableOpacity>
-
-          {/* Optional: Settings for guests */}
-          <TouchableOpacity
-            onPress={() => router.push('/settings')}
-            className="flex-row items-center justify-center mt-4"
-            activeOpacity={0.85}
-          >
-            <FontAwesome name="cog" size={16} color="#6B7280" />
-            <Text className="ml-2 text-gray-600 text-sm">Settings</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -145,11 +136,32 @@ export default function ProfileScreen() {
             <FontAwesome name="chevron-right" size={14} color="#9CA3AF" />
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => router.push('/settings')} className="bg-white border border-gray-200 rounded-lg p-4 flex-row items-center shadow-sm mb-3">
+          <TouchableOpacity
+            onPress={async () => {
+              try {
+                const Notifications = await import('expo-notifications');
+                const { status } = await Notifications.getPermissionsAsync();
+                if (status !== 'granted') {
+                  const { status: newStatus } = await Notifications.requestPermissionsAsync();
+                  if (newStatus === 'granted') {
+                    Alert.alert('Success', 'Push notifications enabled!');
+                  } else {
+                    Alert.alert('Permission Denied', 'Please enable notifications in your device settings.');
+                  }
+                } else {
+                  Alert.alert('Already Enabled', 'Push notifications are already enabled.');
+                }
+              } catch (error) {
+                Alert.alert('Error', 'Unable to check notification permissions. Push notifications may not be available in Expo Go.');
+              }
+            }}
+            className="bg-white border border-gray-200 rounded-lg p-4 flex-row items-center shadow-sm mb-3"
+            activeOpacity={0.7}
+          >
             <View className="w-10 h-10 rounded-lg bg-gray-100 items-center justify-center">
-              <FontAwesome name="cog" size={18} color="#6B7280" />
+              <FontAwesome name="bell" size={18} color="#6B7280" />
             </View>
-            <Text className="ml-3 text-gray-900 font-medium flex-1">Settings</Text>
+            <Text className="ml-3 text-gray-900 font-medium flex-1">Notifications</Text>
             <FontAwesome name="chevron-right" size={14} color="#9CA3AF" />
           </TouchableOpacity>
         </View>

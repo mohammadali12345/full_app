@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, usePathname } from 'expo-router';
 import { FontAwesome } from '@expo/vector-icons';
 import { fetchCategories as fetchCategoriesApi } from '@/api/shopify';
 import { useAuth } from '@/hooks/useAuth';
@@ -28,6 +28,7 @@ export default function CategoriesScreen() {
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [loadingState, setLoadingState] = useState(true);
     const router = useRouter();
+    const pathname = usePathname();
     const { user, loading: authLoading } = useAuth();
 
     // Organize collections by main category (matching store structure)
@@ -186,9 +187,12 @@ export default function CategoriesScreen() {
                                         <TouchableOpacity
                                             key={subcategory.id}
                                             className="bg-white border border-gray-200 rounded-xl px-4 py-4 mb-3 flex-row justify-between items-center shadow-sm"
-                                            onPress={() =>
-                                                router.push(`/collection/${subcategory.handle}`)
-                                            }
+                                            onPress={() => {
+                                                router.push({ 
+                                                    pathname: '/collection/[handle]' as const,
+                                                    params: { handle: subcategory.handle, returnTo: pathname }
+                                                });
+                                            }}
                                         >
                                             <View className="flex-1">
                                                 <Text className="font-semibold text-gray-800 text-base">

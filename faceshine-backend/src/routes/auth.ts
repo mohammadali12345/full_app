@@ -231,54 +231,73 @@ r.post("/login", async (req: Request, res: Response) => {
             return res.status(500).json({ error: "Database error" });
         }
 
-        // If user exists and is ADMIN, validate against database password instead of Shopify
-        if (existingUser && existingUser.role === "ADMIN") {
-            console.log("[/auth/login] Admin login attempt for:", email);
-
-            if (!existingUser.passwordHash) {
-                console.error("[/auth/login] Admin account has no password hash");
-                return res.status(401).json({ error: "Admin account has no password set" });
-            }
+        // If user exists in database with passwordHash, validate against database password first
+        // This handles cases where user exists in app but not in Shopify
+        if (existingUser && existingUser.passwordHash) {
+            console.log("[/auth/login] User found in database with passwordHash, validating password:", email);
 
             let isValidPassword = false;
             try {
                 isValidPassword = await compare(password, existingUser.passwordHash);
-            } catch (hashError) {
+            } catch (hashError: any) {
                 console.error("[/auth/login] Password comparison error:", hashError);
-                return res.status(500).json({ error: "Authentication error" });
-            }
-
-            if (!isValidPassword) {
-                console.log("[/auth/login] Invalid password for admin:", email);
-                return res.status(401).json({ error: "Invalid credentials" });
-            }
-
-            console.log("[/auth/login] Admin password validated, creating session");
-
-            // Create session for admin
-            let session;
-            try {
-                session = await prisma.session.create({
-                    data: { userId: existingUser.id, jwtId: randomUUID(), expiresAt: exp30d() },
+                console.error("[/auth/login] Hash error details:", {
+                    message: hashError?.message,
+                    stack: hashError?.stack
                 });
-            } catch (sessionError) {
-                console.error("[/auth/login] Session creation error:", sessionError);
-                return res.status(500).json({ error: "Failed to create session" });
+                // If password comparison fails due to error, try Shopify validation
+                console.log("[/auth/login] Password comparison error, trying Shopify validation");
             }
 
-            const userSafe = await prisma.user.findUnique({
-                where: { id: existingUser.id },
-                select: selectUserSafe,
-            });
+            if (isValidPassword) {
+                console.log("[/auth/login] Database password validated, creating session");
 
-            if (!userSafe) {
-                console.error("[/auth/login] User not found after session creation");
-                return res.status(500).json({ error: "User data error" });
+                // Create session
+                let session;
+                try {
+                    session = await prisma.session.create({
+                        data: { userId: existingUser.id, jwtId: randomUUID(), expiresAt: exp30d() },
+                    });
+                } catch (sessionError: any) {
+                    console.error("[/auth/login] Session creation error:", sessionError);
+                    console.error("[/auth/login] Session error details:", {
+                        message: sessionError?.message,
+                        code: sessionError?.code
+                    });
+                    return res.status(500).json({ error: "Failed to create session", detail: sessionError?.message });
+                }
+
+                let userSafe;
+                try {
+                    userSafe = await prisma.user.findUnique({
+                        where: { id: existingUser.id },
+                        select: selectUserSafe,
+                    });
+                } catch (userError: any) {
+                    console.error("[/auth/login] Error fetching user safe:", userError);
+                    return res.status(500).json({ error: "Failed to fetch user data", detail: userError?.message });
+                }
+
+                if (!userSafe) {
+                    console.error("[/auth/login] User not found after session creation");
+                    return res.status(500).json({ error: "User data error" });
+                }
+
+                try {
+                    const token = sign(existingUser.id, session.jwtId);
+                    console.log("[/auth/login] Database login successful for:", email);
+                    return res.json({ token, user: userSafe });
+                } catch (signError: any) {
+                    console.error("[/auth/login] JWT signing error:", signError);
+                    return res.status(500).json({ error: "Failed to generate token", detail: signError?.message });
+                }
+            } else {
+                console.log("[/auth/login] Database password invalid, trying Shopify validation");
+                // Password doesn't match in database, continue to Shopify validation
             }
-
-            const token = sign(existingUser.id, session.jwtId);
-            console.log("[/auth/login] Admin login successful for:", email);
-            return res.json({ token, user: userSafe });
+        } else if (existingUser && !existingUser.passwordHash) {
+            console.log("[/auth/login] User exists in database but has no passwordHash, trying Shopify validation");
+            // User exists but no password hash, must validate with Shopify
         }
 
         // For regular users, validate with Shopify
@@ -289,14 +308,42 @@ r.post("/login", async (req: Request, res: Response) => {
             }
         }`;
 
-        const tokenResponse = await sf<{
-            customerAccessTokenCreate?: {
-                customerAccessToken?: { accessToken: string; expiresAt: string | null } | null;
-                customerUserErrors?: Array<{ message: string }>;
-            };
-        }>(tokenMutation, {
-            input: { email, password },
-        });
+        let tokenResponse;
+        try {
+            tokenResponse = await sf<{
+                customerAccessTokenCreate?: {
+                    customerAccessToken?: { accessToken: string; expiresAt: string | null } | null;
+                    customerUserErrors?: Array<{ message: string }>;
+                };
+            }>(tokenMutation, {
+                input: { email, password },
+            });
+        } catch (sfError: any) {
+            console.error("[/auth/login] Shopify GraphQL error:", sfError);
+            const errorMessage = sfError?.message || String(sfError);
+            
+            // If it's a permission/scope error, return helpful message
+            if (errorMessage.includes("unauthenticated_write_customers") || errorMessage.includes("Access denied")) {
+                console.error("[/auth/login] Shopify Storefront API missing required permissions");
+                // If user exists in DB with passwordHash, they should have been able to login above
+                // This means either password was wrong OR user doesn't have passwordHash
+                if (existingUser && existingUser.passwordHash) {
+                    // User exists with passwordHash but password didn't match - return invalid credentials
+                    return res.status(401).json({ error: "Invalid credentials" });
+                }
+                // User doesn't exist or no passwordHash - can't login without Shopify
+                return res.status(500).json({ 
+                    error: "Authentication service configuration error. Please contact support.",
+                    detail: "Shopify API permissions missing"
+                });
+            }
+            
+            // If user exists in DB but Shopify validation fails, return proper error
+            if (existingUser) {
+                return res.status(401).json({ error: "Invalid credentials" });
+            }
+            return res.status(401).json({ error: "Invalid credentials" });
+        }
 
         const tokenData = tokenResponse?.customerAccessTokenCreate;
         const tokenErrors = tokenData?.customerUserErrors ?? [];
@@ -324,8 +371,9 @@ r.post("/login", async (req: Request, res: Response) => {
         console.log("[/auth/login] Shopify customer ID:", shopifyId);
         console.log("[/auth/login] Normalized email:", normalizedEmail);
 
-        let user =
-            (await prisma.user.findFirst({
+        let user;
+        try {
+            user = (await prisma.user.findFirst({
                 where: {
                     OR: [
                         { email: normalizedEmail },
@@ -333,43 +381,80 @@ r.post("/login", async (req: Request, res: Response) => {
                     ].filter(Boolean) as any,
                 },
             })) ?? null;
+        } catch (dbError: any) {
+            console.error("[/auth/login] Database error finding user after Shopify validation:", dbError);
+            return res.status(500).json({ error: "Database error", detail: dbError?.message });
+        }
 
         if (!user) {
             console.log("[/auth/login] Creating new user with shopifyCustomer:", shopifyId);
-            user = await prisma.user.create({
-                data: {
-                    email: normalizedEmail,
-                    name: fullName,
-                    shopifyCustomer: shopifyId,
-                    passwordHash: await hash(password),
-                },
-            });
+            try {
+                user = await prisma.user.create({
+                    data: {
+                        email: normalizedEmail,
+                        name: fullName,
+                        shopifyCustomer: shopifyId,
+                        passwordHash: await hash(password),
+                    },
+                });
+            } catch (createError: any) {
+                console.error("[/auth/login] Error creating user:", createError);
+                return res.status(500).json({ error: "Failed to create user", detail: createError?.message });
+            }
         } else {
             console.log("[/auth/login] Updating existing user. Current shopifyCustomer:", user.shopifyCustomer, "New:", shopifyId);
-            user = await prisma.user.update({
-                where: { id: user.id },
-                data: {
-                    name: fullName ?? user.name,
-                    shopifyCustomer: shopifyId ?? user.shopifyCustomer,
-                    passwordHash: await hash(password),
-                },
-            });
+            try {
+                user = await prisma.user.update({
+                    where: { id: user.id },
+                    data: {
+                        name: fullName ?? user.name,
+                        shopifyCustomer: shopifyId ?? user.shopifyCustomer,
+                        passwordHash: await hash(password),
+                    },
+                });
+            } catch (updateError: any) {
+                console.error("[/auth/login] Error updating user:", updateError);
+                return res.status(500).json({ error: "Failed to update user", detail: updateError?.message });
+            }
         }
 
         console.log("[/auth/login] Final user shopifyCustomer:", user.shopifyCustomer);
 
-        const session = await prisma.session.create({
-            data: { userId: user.id, jwtId: randomUUID(), expiresAt: exp30d() },
-        });
+        let session;
+        try {
+            session = await prisma.session.create({
+                data: { userId: user.id, jwtId: randomUUID(), expiresAt: exp30d() },
+            });
+        } catch (sessionError: any) {
+            console.error("[/auth/login] Session creation error:", sessionError);
+            return res.status(500).json({ error: "Failed to create session", detail: sessionError?.message });
+        }
 
-        const userSafe = await prisma.user.findUnique({
-            where: { id: user.id },
-            select: selectUserSafe,
-        });
+        let userSafe;
+        try {
+            userSafe = await prisma.user.findUnique({
+                where: { id: user.id },
+                select: selectUserSafe,
+            });
+        } catch (userError: any) {
+            console.error("[/auth/login] Error fetching user safe:", userError);
+            return res.status(500).json({ error: "Failed to fetch user data", detail: userError?.message });
+        }
+
+        if (!userSafe) {
+            console.error("[/auth/login] User safe data is null");
+            return res.status(500).json({ error: "User data not found" });
+        }
 
         // No daily login bonus; loyalty is purchase-only
 
-        return res.json({ token: sign(user.id, session.jwtId), user: userSafe });
+        try {
+            const token = sign(user.id, session.jwtId);
+            return res.json({ token, user: userSafe });
+        } catch (signError: any) {
+            console.error("[/auth/login] JWT signing error:", signError);
+            return res.status(500).json({ error: "Failed to generate token", detail: signError?.message });
+        }
     } catch (err) {
         console.error("[/auth/login] error:", err);
         return res.status(500).json({ error: "Login failed" });

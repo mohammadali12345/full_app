@@ -224,7 +224,7 @@ export default function CartScreen() {
                         }}
                         style={{ padding: 8 }}
                     >
-                        <FontAwesome name="arrow-left" size={20} color="#000" />
+                        <FontAwesome name="arrow-left" size={28} color="#000" />
                     </TouchableOpacity>
                     <Text style={{ flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '600', color: '#000' }}>
                         Secure Checkout
@@ -304,26 +304,42 @@ export default function CartScreen() {
             <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
                 <TouchableOpacity
                     onPress={() => {
-                        if (router.canGoBack()) {
-                            router.back();
-                        }
+                        // Use requestAnimationFrame for instant response
+                        requestAnimationFrame(() => {
+                            if (router.canGoBack()) {
+                                router.back();
+                            } else {
+                                router.push('/(tabs)/');
+                            }
+                        });
                     }}
+                    activeOpacity={0.3}
                 >
-                    <FontAwesome name="arrow-left" size={20} color="#000" />
+                    <FontAwesome name="arrow-left" size={28} color="#000" />
                 </TouchableOpacity>
                 <Text className="text-xl font-bold text-black">Cart Items</Text>
                 <TouchableOpacity
                     onPress={() => {
-                        if (router.canGoBack()) {
-                            router.back();
-                        }
+                        // Use requestAnimationFrame for instant response
+                        requestAnimationFrame(() => {
+                            if (router.canGoBack()) {
+                                router.back();
+                            } else {
+                                router.push('/(tabs)/');
+                            }
+                        });
                     }}
+                    activeOpacity={0.3}
                 >
-                    <FontAwesome name="times" size={20} color="#000" />
+                    <FontAwesome name="times" size={28} color="#000" />
                 </TouchableOpacity>
             </View>
 
-            <ScrollView className="flex-1 px-4 mb-24">
+            <ScrollView
+                className="flex-1 px-4"
+                contentContainerStyle={{ paddingBottom: 200 }}
+                showsVerticalScrollIndicator={true}
+            >
                 {/* Cart Items */}
                 {cart.length === 0 ? (
                     <EmptyCart onShop={() => router.push('/(tabs)/categories')} />

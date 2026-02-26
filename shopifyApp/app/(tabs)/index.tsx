@@ -53,16 +53,16 @@ export default function HomeScreen() {
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const { user, loading: authLoading } = useAuth();
   const { cart, addToCart } = useCart();
-  const { addToWishlist, isInWishlist } = useWishlist();
+  const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
 
   const [categories, setCategories] = useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('Home');
   const [banners, setBanners] = useState<any[]>([]);
   const [bannersLoading, setBannersLoading] = useState(true);
 
-  // Lazy loading state
-  const [visibleCollectionsCount, setVisibleCollectionsCount] = useState(2); // Start with 2 collections
-  const [visibleBannersCount, setVisibleBannersCount] = useState(1); // Start with 1 banner
+  // Lazy loading state (not used anymore - showing all 6 collections)
+  const [visibleCollectionsCount, setVisibleCollectionsCount] = useState(6); // Show all 6 collections
+  const [visibleBannersCount, setVisibleBannersCount] = useState(3); // Show all 3 banners
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [productsPerCollection, setProductsPerCollection] = useState(3); // Keep at 3 - standard for mobile apps
 
@@ -143,52 +143,69 @@ export default function HomeScreen() {
 
   const fetchProducts = async () => {
     try {
+      logger.log('[Home] Fetching products...');
       // Request only 12 products initially for faster loading
       const data = await fetchAllCollectionProducts(12, undefined);
+      logger.log('[Home] Products API response:', { 
+        hasData: !!data, 
+        isArray: Array.isArray(data),
+        hasProducts: !!data?.products,
+        productsLength: data?.products?.length 
+      });
 
       let productsArray;
       if (Array.isArray(data)) {
         productsArray = data;
+        logger.log('[Home] Products from array:', productsArray.length);
       } else if (data?.products && Array.isArray(data.products)) {
         productsArray = data.products;
+        logger.log('[Home] Products from data.products:', productsArray.length);
       } else if (data?.value && Array.isArray(data.value)) {
         productsArray = data.value;
+        logger.log('[Home] Products from data.value:', productsArray.length);
       } else {
-        logger.error('Invalid API response structure:', data);
-        if (initialLoadComplete) {
-          setProducts(mockProducts);
-        }
+        logger.error('[Home] Invalid API response structure:', { 
+          dataType: typeof data,
+          dataKeys: data ? Object.keys(data) : 'null',
+          data: data 
+        });
+        // Use mock products as fallback
+        setProducts(mockProducts);
         return;
       }
 
-      // Use all products returned (already limited to 20 from backend)
-      const limitedProducts = productsArray;
+      if (!productsArray || productsArray.length === 0) {
+        logger.warn('[Home] No products returned from API, using mock products');
+        setProducts(mockProducts);
+        return;
+      }
 
-      const transformedProducts = limitedProducts.map((product: any) => {
+      // Transform products to match expected format
+      const transformedProducts = productsArray.map((product: any) => {
         let imageUrl = product.image;
-        if (!imageUrl || imageUrl === 'undefined' || imageUrl === 'null') {
+        if (!imageUrl || imageUrl === 'undefined' || imageUrl === 'null' || imageUrl === '') {
           imageUrl = 'https://via.placeholder.com/300x300?text=No+Image';
         }
 
         return {
           id: product.id,
-          title: product.title,
-          price: product.price,
+          title: product.title || 'Untitled Product',
+          price: product.price || '$0.00',
           image: imageUrl,
-          category: product.category || 'Featured',
+          category: product.category || product.productType || 'Featured',
           isNew: false,
           variantId: product.variantId,
-          availableForSale: product.availableForSale,
-          variants: product.variants
+          availableForSale: product.availableForSale !== false, // Default to true if not specified
+          variants: product.variants || []
         };
       });
 
+      logger.log('[Home] Successfully transformed products:', transformedProducts.length);
       setProducts(transformedProducts);
     } catch (error) {
-      logger.error('Error fetching products:', error);
-      if (initialLoadComplete) {
-        setProducts(mockProducts);
-      }
+      logger.error('[Home] Error fetching products:', error);
+      // Always set mock products on error so user sees something
+      setProducts(mockProducts);
     }
   };
 
@@ -198,9 +215,17 @@ export default function HomeScreen() {
       const data = await fetchCategoriesApi(productsCount, 250); // Fetch up to 250 to get all collections
       logger.log(`[fetchCollections] Received data:`, { productsCount, collectionsLimit, dataLength: Array.isArray(data) ? data.length : 'not array' });
 
-      const collectionsData = Array.isArray(data)
-        ? data
-        : data?.collections?.edges?.map((edge: any) => edge.node) ?? [];
+      let collectionsData;
+      if (Array.isArray(data)) {
+        collectionsData = data;
+      } else if (data?.collections?.edges) {
+        collectionsData = data.collections.edges.map((edge: any) => edge.node);
+      } else if (data?.collections) {
+        collectionsData = Array.isArray(data.collections) ? data.collections : [data.collections];
+      } else {
+        logger.error('[fetchCollections] Invalid response structure:', data);
+        collectionsData = [];
+      }
 
       logger.log(`[fetchCollections] Processed collections:`, collectionsData.length);
       // Log ALL collections with their handles to find the exact ones
@@ -212,11 +237,11 @@ export default function HomeScreen() {
       // Define the 6 collections you want to show on homepage (in order)
       // Use collection handles (URL slugs) for reliable matching
       const targetCollections = [
-        { displayName: 'New Arrivals', handles: ['new-arrivals'] },
-        { displayName: 'Celimax', handles: ['celimax'] },
-        { displayName: 'Eqqualberry', handles: ['eqqualberry', 'eqqual-berry'] },
-        { displayName: 'Skin1004', handles: ['skin1004'] }, // From image: collections/skin1004
-        { displayName: 'K-Secret', handles: ['k-secret', 'ksecret'] },
+        { displayName: 'New Arrivals', handles: ['new-arrivals', 'new-arrival'] },
+        { displayName: 'Celimax', handles: ['clemax', 'celimax'] },
+        { displayName: 'Eqqualberry', handles: ['eqqualberry', 'eqqual-berry', 'equalberry'] },
+        { displayName: 'Skin1004', handles: ['skin1004', 'skin-1004'] },
+        { displayName: 'K-Secret', handles: ['k-secret', 'ksecret', 'k-secret'] },
         { displayName: 'Medicube', handles: ['medicube'] }
       ];
 
@@ -274,37 +299,79 @@ export default function HomeScreen() {
       logger.log(`[fetchCollections] Using ${collectionsToUse.length} collections`);
 
       // Transform collections data - use displayTitle if available, otherwise use original title
-      const transformedCollections = collectionsToUse.map((collection: any) => ({
-        id: collection.id,
-        title: collection.displayTitle || collection.title, // Use target name for display
-        handle: collection.handle,
-        description: collection.description,
-        image: collection.image?.url || null,
-        products: collection.products?.edges?.map((edge: any) => {
-          const imageUrl = edge.node.images?.edges?.[0]?.node?.url;
-          return {
-            id: edge.node.id,
-            title: edge.node.title,
-            price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
-            image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
-              ? imageUrl
-              : 'https://via.placeholder.com/300x300?text=No+Image',
-            category: collection.title,
-            isNew: false,
-            availableForSale: edge.node.availableForSale,
-            variantId: edge.node.variants?.edges?.[0]?.node?.id || null, // Will be validated when adding to cart
-            variants: edge.node.variants?.edges?.map((variantEdge: any) => ({
-              id: variantEdge.node.id,
-              title: variantEdge.node.title || 'Default Title',
-              price: {
-                amount: variantEdge.node.price?.amount || "0.00",
-                currencyCode: variantEdge.node.price?.currencyCode || "USD"
-              },
-              availableForSale: variantEdge.node.availableForSale
-            })) || []
-          };
-        }) ?? []
-      }));
+      const transformedCollections = collectionsToUse.map((collection: any) => {
+        logger.log(`[fetchCollections] Processing collection:`, {
+          title: collection.title,
+          handle: collection.handle,
+          hasProducts: !!collection.products,
+          productsType: Array.isArray(collection.products) ? 'array' : typeof collection.products,
+          productsLength: Array.isArray(collection.products) ? collection.products.length : collection.products?.edges?.length || 0
+        });
+        
+        // Handle products - backend returns products array directly, not edges
+        let products = [];
+        if (Array.isArray(collection.products)) {
+          // Products are already an array (from backend)
+          products = collection.products.map((product: any) => {
+            const imageUrl = product.image || product.images?.[0]?.url;
+            return {
+              id: product.id,
+              title: product.title,
+              price: product.price || `$${product.priceRange?.minVariantPrice?.amount || '0.00'}`,
+              image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
+                ? imageUrl
+                : 'https://via.placeholder.com/300x300?text=No+Image',
+              category: collection.title,
+              isNew: false,
+              availableForSale: product.availableForSale !== false,
+              variantId: product.variantId || product.variants?.[0]?.id || null,
+              variants: product.variants || []
+            };
+          });
+        } else if (collection.products?.edges) {
+          // Products are in GraphQL edges format
+          products = collection.products.edges.map((edge: any) => {
+            const imageUrl = edge.node.images?.edges?.[0]?.node?.url;
+            return {
+              id: edge.node.id,
+              title: edge.node.title,
+              price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
+              image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
+                ? imageUrl
+                : 'https://via.placeholder.com/300x300?text=No+Image',
+              category: collection.title,
+              isNew: false,
+              availableForSale: edge.node.availableForSale,
+              variantId: edge.node.variants?.edges?.[0]?.node?.id || null,
+              variants: edge.node.variants?.edges?.map((variantEdge: any) => ({
+                id: variantEdge.node.id,
+                title: variantEdge.node.title || 'Default Title',
+                price: {
+                  amount: variantEdge.node.price?.amount || "0.00",
+                  currencyCode: variantEdge.node.price?.currencyCode || "USD"
+                },
+                availableForSale: variantEdge.node.availableForSale
+              })) || []
+            };
+          });
+        }
+
+        const transformed = {
+          id: collection.id,
+          title: collection.displayTitle || collection.title,
+          handle: collection.handle,
+          description: collection.description,
+          image: collection.image?.url || collection.image || null,
+          products: products || []
+        };
+        
+        logger.log(`[fetchCollections] Transformed collection "${transformed.title}":`, {
+          id: transformed.id,
+          productsCount: transformed.products.length
+        });
+        
+        return transformed;
+      });
 
       // Merge with existing collections (avoid duplicates) or replace if empty
       setCollections(current => {
@@ -580,28 +647,38 @@ export default function HomeScreen() {
   const handleWishlist = async (product: Product) => {
     try {
       if (isInWishlist(product.id)) {
-        Alert.alert('Already in Wishlist', 'This product is already in your wishlist!');
-        return;
+        // Remove from wishlist
+        await removeFromWishlist(product.id);
+        // Only show success alert for logged-in users
+        if (user) {
+          Alert.alert('Removed', 'Item removed from wishlist');
+        }
+      } else {
+        // Add to wishlist
+        const wishlistItem = {
+          productGid: product.id,
+          title: product.title,
+          price: product.price,
+          imageUrl: product.image,
+          availableForSale: product.availableForSale
+        };
+
+        await addToWishlist(wishlistItem);
+        // Success - item added (either to server or locally for guest users)
+        // Only show success alert for logged-in users
+        if (user) {
+          Alert.alert('Success', 'Item added to wishlist');
+        }
+        // For guest users, item is saved locally silently
       }
-
-      const wishlistItem = {
-        productGid: product.id,
-        title: product.title,
-        price: product.price,
-        imageUrl: product.image,
-        availableForSale: product.availableForSale
-      };
-
-      addToWishlist(wishlistItem);
-      Alert.alert('Success', 'Item added to wishlist');
     } catch (error: any) {
-      logger.error('Error adding to wishlist:', error);
-      if (error?.message === 'auth_required') {
-        Alert.alert('Login Required', 'Please sign in to use wishlist');
-        router.push('/login');
-        return;
+      logger.error('Error toggling wishlist:', error);
+      // Only show error if it's not an auth/credentials error (those are handled silently)
+      if (!error?.message?.includes('auth') && 
+          !error?.message?.includes('credentials') && 
+          !error?.message?.includes('Invalid credentials')) {
+        Alert.alert('Error', 'Failed to update wishlist');
       }
-      Alert.alert('Error', 'Failed to add item to wishlist');
     }
   };
 
@@ -632,19 +709,32 @@ export default function HomeScreen() {
 
 
   // Render collection section
-  const renderCollection = (collection: any) => (
-    <View key={collection.id} className="px-4 mb-6">
-      <View className="flex-row items-center justify-between mb-4">
-        <Text className="text-lg font-bold text-black">{collection.title}</Text>
-        <TouchableOpacity onPress={() => router.push({
-          pathname: '/collection/[handle]' as const,
-          params: { handle: collection.handle }
-        })}>
-          <Text className="text-purple-600 font-semibold">View All</Text>
-        </TouchableOpacity>
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {collection.products.slice(0, productsPerCollection).map((product: any) => (
+  const renderCollection = (collection: any) => {
+    if (!collection) {
+      return null;
+    }
+    
+    const collectionProducts = collection.products || [];
+    logger.log(`[Home] Rendering collection "${collection.title}" with ${collectionProducts.length} products`);
+    
+    if (collectionProducts.length === 0) {
+      logger.warn(`[Home] Collection "${collection.title}" has no products`);
+      return null;
+    }
+    
+    return (
+      <View key={collection.id} className="px-4 mb-6">
+        <View className="flex-row items-center justify-between mb-4">
+          <Text className="text-lg font-bold text-black">{collection.title}</Text>
+          <TouchableOpacity onPress={() => router.push({
+            pathname: '/collection/[handle]' as const,
+            params: { handle: collection.handle, returnTo: pathname }
+          })}>
+            <Text className="text-purple-600 font-semibold">View All</Text>
+          </TouchableOpacity>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {collectionProducts.slice(0, productsPerCollection).map((product: any) => (
           <TouchableOpacity
             key={product.id}
             className="mr-4 w-48"
@@ -695,10 +785,11 @@ export default function HomeScreen() {
               <Text className="text-lg font-bold text-black">{product.price}</Text>
             </View>
           </TouchableOpacity>
-        ))}
-      </ScrollView>
-    </View>
-  );
+          ))}
+        </ScrollView>
+      </View>
+    );
+  };
 
   // Render banner
   const renderBanner = (banner: any) => (
@@ -754,8 +845,13 @@ export default function HomeScreen() {
         <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
           <View className="flex-row items-center">
             {router.canGoBack() && (
-              <TouchableOpacity onPress={() => router.back()}>
-                <FontAwesome name="arrow-left" size={20} color="#000" />
+              <TouchableOpacity 
+                onPress={() => {
+                  requestAnimationFrame(() => router.back());
+                }}
+                activeOpacity={0.3}
+              >
+                <FontAwesome name="arrow-left" size={28} color="#000" />
               </TouchableOpacity>
             )}
           </View>
@@ -825,114 +921,46 @@ export default function HomeScreen() {
         </ScrollView>
 
         {/* Dynamic Content: Lazy loaded - Banner → 2 Collections → Banner → 2 Collections → Banner → 2 Collections */}
-        {/* First Banner - Always visible if we have banners */}
-        {banners.length > 0 && visibleBannersCount >= 1 && (
+        {/* Pattern: Banner → 2 Collections → Banner → 2 Collections → Banner → 2 Collections */}
+        {/* First Banner */}
+        {banners.length > 0 && (
           <BannerRow count={1} startIndex={0} banners={banners} />
         )}
 
-        {/* Show collections */}
-        {collections.length >= 2 && (
-          <>
-            {/* First 2 Collections - Always visible */}
-            {collections.slice(0, Math.min(visibleCollectionsCount, 2)).map(renderCollection)}
+        {/* First 2 Collections: New Arrivals, Celimax */}
+        {collections.length >= 2 && collections.slice(0, 2).map(renderCollection)}
 
-            {/* Second Banner - Load when user scrolls */}
-            {banners.length > 1 && visibleBannersCount >= 2 && visibleCollectionsCount >= 2 && (
-              <BannerRow count={1} startIndex={1} banners={banners} />
-            )}
-
-            {/* Next 2 Collections - Load when user scrolls */}
-            {visibleCollectionsCount >= 4 && collections.slice(2, 4).map(renderCollection)}
-
-            {/* Third Banner - Load when user scrolls */}
-            {banners.length > 2 && visibleBannersCount >= 3 && visibleCollectionsCount >= 4 && (
-              <BannerRow count={1} startIndex={2} banners={banners} />
-            )}
-
-            {/* Final 2 Collections - Load when user scrolls */}
-            {visibleCollectionsCount >= 6 && collections.slice(4, 6).map(renderCollection)}
-          </>
+        {/* Second Banner */}
+        {banners.length > 1 && (
+          <BannerRow count={1} startIndex={1} banners={banners} />
         )}
 
-        {/* Fallback: Show available collections if less than 2 - with lazy loading */}
-        {collections.length > 0 && collections.length < 2 && (
-          <>
-            {/* Available Collections - lazy loaded */}
-            {collections.map(renderCollection)}
-          </>
+        {/* Next 2 Collections: Eqqualberry, Skin1004 */}
+        {collections.length >= 4 && collections.slice(2, 4).map(renderCollection)}
+
+        {/* Third Banner */}
+        {banners.length > 2 && (
+          <BannerRow count={1} startIndex={2} banners={banners} />
         )}
 
-        {/* Loading indicator when loading more */}
-        {isLoadingMore && (
-          <View className="py-4 items-center">
-            <ActivityIndicator size="small" color="#7C3AED" />
-            <Text className="text-gray-500 text-sm mt-2">Loading more...</Text>
+        {/* Final 2 Collections: K-Secret, Medicube */}
+        {collections.length >= 6 && collections.slice(4, 6).map(renderCollection)}
+
+        {/* Fallback: Show message if no products and no collections */}
+        {products.length === 0 && collections.length === 0 && !loading && (
+          <View className="px-4 mb-6 items-center py-8">
+            <Text className="text-gray-500 text-center">No products available at the moment.</Text>
+            <TouchableOpacity 
+              onPress={() => {
+                fetchProducts();
+                fetchCollections(3, 6);
+              }}
+              className="mt-4 bg-purple-600 px-6 py-3 rounded-full"
+            >
+              <Text className="text-white font-semibold">Retry</Text>
+            </TouchableOpacity>
           </View>
         )}
-
-        {/* Fallback: Featured Products if no collections */}
-        {collections.length === 0 && (
-          <View className="px-4 mb-6">
-            <View className="flex-row items-center justify-between mb-4">
-              <Text className="text-lg font-bold text-black">Featured Products</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/categories')}>
-                <Text className="text-purple-600 font-semibold">View All Categories</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {getProductsForCategory(selectedCategory).map((product) => (
-                <View key={product.id} className="mr-4 w-48">
-                  <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-                    <View className="relative mb-3">
-                      <Image
-                        source={{ uri: product.image }}
-                        className="w-full h-40 rounded-xl"
-                        resizeMode="cover"
-                      // Removed console.logs for better performance
-                      />
-                      <TouchableOpacity
-                        onPress={() => handleWishlist(product)}
-                        className="absolute top-2 right-2 w-8 h-8 bg-white rounded-full items-center justify-center shadow-sm"
-                      >
-                        <FontAwesome name="heart-o" size={16} color="#EF4444" />
-                      </TouchableOpacity>
-                    </View>
-                    <Text className="text-sm font-medium text-black mb-1" numberOfLines={2}>
-                      {product.title}
-                    </Text>
-                    <Text className="text-lg font-bold text-black">{product.price}</Text>
-                    <TouchableOpacity
-                      onPress={() => handleAddToCart(product)}
-                      className="mt-3 bg-black rounded-lg py-2 px-3"
-                    >
-                      <Text className="text-white text-center font-semibold text-sm">
-                        {isInCart(product.id) ? 'VIEW CART' : 'ADD TO CART'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
-        {/* Support Banner */}
-        <View className="mx-4 mb-8">
-          <View className="bg-pink-50 rounded-2xl p-6">
-            <Text className="text-gray-800 text-sm font-medium mb-2">
-              SHOP & SUPPORT: 5% OF YOUR TOTAL FROM SELECT BRANDS GOES TO Barbara Nassar Association
-            </Text>
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center">
-                <Text className="text-gray-800 text-xs font-bold mr-2">basket.</Text>
-                <Text className="text-gray-800 text-xs">Barbara Nassar</Text>
-              </View>
-              <View className="w-12 h-12 bg-white rounded-full items-center justify-center">
-                <FontAwesome name="heart" size={20} color="#EF4444" />
-              </View>
-            </View>
-          </View>
-        </View>
 
         {/* Bottom Spacing for Better Clickability */}
         <View className="h-20" />

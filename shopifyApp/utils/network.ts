@@ -49,6 +49,29 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
         return 'Unable to connect to the server. Please check your internet connection and try again.';
     }
 
+    // Check for error object with status property
+    if (typeof error === 'object' && error !== null && 'status' in error) {
+        const err = error as { status?: number; message?: string };
+        if (err.status === 409) {
+            return 'This email is already registered. Please try logging in instead.';
+        }
+        if (err.status === 401) {
+            return 'Invalid credentials. Please check your email and password.';
+        }
+        if (err.status === 400) {
+            return 'Invalid information provided. Please check your details.';
+        }
+        if (err.status === 404) {
+            return 'The requested item was not found.';
+        }
+        if (err.status === 500) {
+            return 'Server error. Please try again later.';
+        }
+        if (err.message) {
+            return err.message;
+        }
+    }
+
     if (error instanceof Error) {
         const message = error.message.toLowerCase();
         if (message.includes('timeout')) {
@@ -56,6 +79,9 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
         }
         if (message.includes('401') || message.includes('unauthorized')) {
             return 'Please sign in to continue.';
+        }
+        if (message.includes('409') || message.includes('already exists') || message.includes('duplicate')) {
+            return 'This email is already registered. Please try logging in instead.';
         }
         if (message.includes('404')) {
             return 'The requested item was not found.';
@@ -68,6 +94,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
 
     return 'An unexpected error occurred. Please try again.';
 }
+
 
 
 

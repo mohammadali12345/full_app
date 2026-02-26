@@ -1,25 +1,82 @@
-import { View, Text, Image, TouchableOpacity, ScrollView, StatusBar, StyleSheet, Platform } from 'react-native';
+import { View, Text, Image, TouchableOpacity, ScrollView, StatusBar, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import { getBalance } from '@/api/loyalty';
+import { getMyOrders } from '@/api/orders';
+import { PointsBalance } from '@/types/loyalty';
+import { logger } from '@/utils/logger';
 import '../global.css';
 
-// Simple user type; replace with real user data when auth is wired
-type User = { name?: string; email?: string; points?: number; level?: string } | null;
+// User profile data type
+type UserProfile = { 
+    name?: string; 
+    email?: string; 
+    points?: number; 
+    tier?: string;
+    ordersCount?: number;
+} | null;
 
 export default function Profile() {
     const router = useRouter();
-    const [user, setUser] = useState<User>(null);
+    const [user, setUser] = useState<UserProfile>(null);
+    const [loading, setLoading] = useState(true);
     const insets = useSafeAreaInsets();
     const { user: authUser, logout } = useAuth();
 
     useEffect(() => {
-        // TODO: Replace with real endpoint
-        setUser(null); // not signed-in state to match screenshot
-    }, []);
+        const loadProfileData = async () => {
+            if (!authUser) {
+                setUser(null);
+                setLoading(false);
+                return;
+            }
+
+            try {
+                setLoading(true);
+                // Fetch loyalty balance and orders in parallel
+                const [balanceData, ordersData] = await Promise.all([
+                    getBalance().catch(err => {
+                        logger.error('[Profile] Error fetching balance:', err);
+                        return null;
+                    }),
+                    getMyOrders({ first: 1 }).catch(err => {
+                        logger.error('[Profile] Error fetching orders:', err);
+                        return { orders: [] };
+                    })
+                ]);
+
+                const points = balanceData?.balance ?? 0;
+                const tier = balanceData?.tier?.name ?? 'Glow Ready';
+                const ordersCount = ordersData?.orders?.length ?? 0;
+
+                setUser({
+                    name: authUser.name || undefined,
+                    email: authUser.email || undefined,
+                    points,
+                    tier,
+                    ordersCount,
+                });
+            } catch (error) {
+                logger.error('[Profile] Error loading profile data:', error);
+                // Set basic user data from auth even if API calls fail
+                setUser({
+                    name: authUser.name || undefined,
+                    email: authUser.email || undefined,
+                    points: 0,
+                    tier: 'Glow Ready',
+                    ordersCount: 0,
+                });
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        loadProfileData();
+    }, [authUser]);
 
     // Small reusable tile
     const StatTile = ({ label, value }: { label: string; value: string | number }) => (
@@ -54,10 +111,20 @@ export default function Profile() {
                         <View style={styles.loyaltyContent}>
                             <View style={styles.loyaltyLeft}>
                                 <Text style={styles.loyaltySubtitle}>Glow Points</Text>
-                                <Text style={styles.loyaltyPoints}>{user?.points ?? 0}</Text>
-                                <Text style={styles.loyaltyWelcome}>
-                                    {authUser ? `Welcome, ${authUser.name || authUser.email}` : 'Level'}
-                                </Text>
+                        <Text style={styles.loyaltyPoints}>
+                            {loading ? '...' : (user?.points ?? 0)}
+                        </Text>
+                        <Text style={styles.loyaltyWelcome}>
+                            {authUser 
+                                ? `Welcome, ${authUser.name || authUser.email?.split('@')[0] || 'User'}`
+                                : 'Sign in to earn points'
+                            }
+                        </Text>
+                        {user?.tier && (
+                            <Text style={[styles.loyaltyWelcome, { marginTop: 4, fontSize: 14 }]}>
+                                {user.tier}
+                            </Text>
+                        )}
                             </View>
                             <View style={styles.loyaltyIcon}>
                                 <FontAwesome name="star" size={20} color="#FFFFFF" />
@@ -78,11 +145,23 @@ export default function Profile() {
                 </View>
 
                 {/* Stats Row */}
-                <View style={styles.statsRow}>
-                    <StatTile label="Orders" value={0} />
-                    <View style={{ width: 12 }} />
-                    <StatTile label="Points" value={user?.points ?? 0} />
-                </View>
+                {loading ? (
+                    <View style={styles.statsRow}>
+                        <View className="flex-1 bg-gray-100 rounded-2xl px-6 py-8 items-center justify-center">
+                            <ActivityIndicator size="small" color="#7C3AED" />
+                        </View>
+                        <View style={{ width: 12 }} />
+                        <View className="flex-1 bg-gray-100 rounded-2xl px-6 py-8 items-center justify-center">
+                            <ActivityIndicator size="small" color="#7C3AED" />
+                        </View>
+                    </View>
+                ) : (
+                    <View style={styles.statsRow}>
+                        <StatTile label="Orders" value={user?.ordersCount ?? 0} />
+                        <View style={{ width: 12 }} />
+                        <StatTile label="Points" value={user?.points ?? 0} />
+                    </View>
+                )}
 
                 {/* Badges */}
                 <View style={styles.badgesContainer}>

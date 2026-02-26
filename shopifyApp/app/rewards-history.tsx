@@ -14,13 +14,18 @@ export default function RewardsHistory() {
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingTop: 48, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' }}>
         <TouchableOpacity
           onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            }
+            requestAnimationFrame(() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.push('/(tabs)/');
+              }
+            });
           }}
           style={{ marginRight: 12 }}
+          activeOpacity={0.3}
         >
-          <FontAwesome name="arrow-left" size={20} color="#000" />
+          <FontAwesome name="arrow-left" size={28} color="#000" />
         </TouchableOpacity>
         <Text style={{ fontSize: 20, fontWeight: "700" }}>Rewards History</Text>
       </View>

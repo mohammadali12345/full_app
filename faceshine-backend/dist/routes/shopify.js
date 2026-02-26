@@ -261,67 +261,17 @@ r.get("/banners", async (_req, res) => {
     }
 });
 r.get("/categories", async (req, res) => {
-    // Allow query param to control products per collection (default 3 for fast loading)
-    const productsPerCollection = parseInt(req.query.products) || 3;
-    // Fetch ALL collections to match store structure
-    const collectionsLimit = parseInt(req.query.collections) || 250; // Get all collections
-    const q = `query ($productsFirst: Int!, $collectionsFirst: Int!) {
-      collections(first: $collectionsFirst, sortKey: TITLE) {
-        edges {
-          node {
-            id
-            title
-            handle
-            description
-            image {
-              url
-              altText
-            }
-            products(first: $productsFirst) { 
-              edges { 
-                node { 
-                  id 
-                  title 
-                  images(first: 1) {
-                    edges {
-                      node {
-                        url
-                        altText
-                      }
-                    }
-                  }
-                  priceRange {
-                    minVariantPrice {
-                      amount
-                      currencyCode
-                    }
-                  }
-                  availableForSale
-                  variants(first: 1) {
-                    edges {
-                      node {
-                        id
-                        title
-                        price {
-                          amount
-                          currencyCode
-                        }
-                        availableForSale
-                      }
-                    }
-                  }
-                } 
-              } 
-            }
-          }
+    // Set timeout for this route (30 seconds max)
+    const timeout = setTimeout(() => {
+        if (!res.headersSent) {
+            res.status(504).json({ message: "Request timeout - too many collections to fetch" });
         }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-      }
-    }`;
+    }, 30000);
     try {
+        // Allow query param to control products per collection (default 3 for fast loading)
+        const productsPerCollection = parseInt(req.query.products) || 3;
+        // Fetch collections (limit to 100 to handle 67 collections safely)
+        const collectionsLimit = Math.min(parseInt(req.query.collections) || 100, 100); // Limit to 100 for 67 collections
         let allCollections = [];
         let hasNextPage = true;
         let cursor = null;
@@ -372,7 +322,11 @@ r.get("/categories", async (req, res) => {
                     }
                   }
                 } 
-              } 
+              }
+              pageInfo {
+                hasNextPage
+                endCursor
+              }
             }
           }
         }
@@ -383,24 +337,85 @@ r.get("/categories", async (req, res) => {
       }
     }`;
         // Fetch all collections with pagination
-        while (hasNextPage) {
+        while (hasNextPage && allCollections.length < collectionsLimit) {
             const variables = {
                 productsFirst: productsPerCollection,
-                collectionsFirst: 50, // Fetch 50 at a time
+                collectionsFirst: Math.min(50, collectionsLimit - allCollections.length), // Fetch 50 at a time, but respect limit
             };
             if (cursor) {
                 variables.after = cursor;
             }
             const json = await (0, shopify_1.sf)(baseQuery, variables);
-            const collections = json.collections?.edges?.map((e) => e.node) ?? [];
-            allCollections = [...allCollections, ...collections];
+            // Process each collection and count all products
+            const processedCollections = await Promise.all(json.collections?.edges?.map(async (e) => {
+                const collection = e.node;
+                // Count all products in this collection with pagination
+                let totalProductCount = 0;
+                let productCursor = null;
+                let hasMoreProducts = true;
+                // First batch is already fetched
+                const firstBatch = collection.products?.edges || [];
+                totalProductCount += firstBatch.length;
+                hasMoreProducts = collection.products?.pageInfo?.hasNextPage || false;
+                productCursor = collection.products?.pageInfo?.endCursor || null;
+                // Fetch remaining products if there are more
+                while (hasMoreProducts && productCursor) {
+                    const productsQuery = `query ($collectionId: ID!, $after: String) {
+              collection(id: $collectionId) {
+                products(first: 250, after: $after) {
+                  edges {
+                    node {
+                      id
+                    }
+                  }
+                  pageInfo {
+                    hasNextPage
+                    endCursor
+                  }
+                }
+              }
+            }`;
+                    try {
+                        const productsData = await (0, shopify_1.sf)(productsQuery, {
+                            collectionId: collection.id,
+                            after: productCursor
+                        });
+                        const products = productsData.collection?.products?.edges || [];
+                        totalProductCount += products.length;
+                        hasMoreProducts = productsData.collection?.products?.pageInfo?.hasNextPage || false;
+                        productCursor = productsData.collection?.products?.pageInfo?.endCursor || null;
+                    }
+                    catch (err) {
+                        console.error(`Error fetching products for collection ${collection.id}:`, err);
+                        break;
+                    }
+                }
+                // Get sample products (first few for preview)
+                const sampleProducts = firstBatch.slice(0, productsPerCollection).map((p) => ({
+                    id: p.node.id,
+                    title: p.node.title,
+                    image: p.node.images?.edges?.[0]?.node?.url || null,
+                    price: p.node.priceRange?.minVariantPrice?.amount
+                        ? `$${parseFloat(p.node.priceRange.minVariantPrice.amount).toFixed(2)}`
+                        : "$0.00"
+                }));
+                return {
+                    ...collection,
+                    products: sampleProducts,
+                    _totalProducts: totalProductCount
+                };
+            }) || []);
+            allCollections = [...allCollections, ...processedCollections];
             hasNextPage = json.collections?.pageInfo?.hasNextPage ?? false;
             cursor = json.collections?.pageInfo?.endCursor ?? null;
         }
+        clearTimeout(timeout);
         console.log(`[shopify/categories] Fetched ${allCollections.length} collections`);
+        console.log(`[shopify/categories] Collection titles:`, allCollections.slice(0, 20).map((c) => c.title));
         return res.json(allCollections);
     }
     catch (e) {
+        clearTimeout(timeout);
         console.error("Collections error:", e);
         return upstreamFail(res, e);
     }

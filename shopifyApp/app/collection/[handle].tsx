@@ -34,7 +34,7 @@ interface Product {
 export default function CollectionScreen() {
     const router = useRouter();
     const pathname = usePathname();
-    const { handle } = useLocalSearchParams<{ handle: string }>();
+    const { handle, returnTo } = useLocalSearchParams<{ handle: string; returnTo?: string }>();
     const [products, setProducts] = useState<Product[]>([]);
     const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
@@ -380,12 +380,23 @@ export default function CollectionScreen() {
             <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
                 <TouchableOpacity
                     onPress={() => {
-                        if (router.canGoBack()) {
-                            router.back();
-                        }
+                        // Use requestAnimationFrame for instant response
+                        requestAnimationFrame(() => {
+                            if (router.canGoBack()) {
+                                router.back();
+                            } else {
+                                const returnToParam = Array.isArray(returnTo) ? returnTo[0] : returnTo;
+                                if (returnToParam && returnToParam !== pathname && returnToParam.startsWith('/')) {
+                                    router.push(returnToParam as any);
+                                } else {
+                                    router.push('/(tabs)/');
+                                }
+                            }
+                        });
                     }}
+                    activeOpacity={0.3}
                 >
-                    <FontAwesome name="arrow-left" size={20} color="#000" />
+                    <FontAwesome name="arrow-left" size={28} color="#000" />
                 </TouchableOpacity>
                 <Text className="text-lg font-bold text-black">{collectionTitle}</Text>
                 <TouchableOpacity onPress={() => setShowFilters(true)}>

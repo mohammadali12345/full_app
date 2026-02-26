@@ -18,6 +18,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import OfflineBanner from '@/components/OfflineBanner';
 import { enablePushRegistration } from '@/hooks/usePushNotifications';
 import { logger } from '@/utils/logger';
+import * as Notifications from 'expo-notifications';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -43,16 +44,41 @@ export default function RootLayout() {
       SplashScreen.hideAsync();
       setTimeout(() => setShowWelcome(false), 3000); // Wait 3 sec then move to tabs
 
+      // Configure notification handler
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowAlert: true,
+          shouldPlaySound: true,
+          shouldSetBadge: true,
+        }),
+      });
+
+      // Set up notification listeners
+      const notificationReceivedListener = Notifications.addNotificationReceivedListener(notification => {
+        logger.log('[App] Notification received:', notification);
+      });
+
+      const notificationResponseListener = Notifications.addNotificationResponseReceivedListener(response => {
+        logger.log('[App] Notification tapped:', response);
+        // Handle notification tap - navigate to relevant screen if needed
+      });
+
       // Register for push notifications on app start (works for guests too)
       (async () => {
         try {
           await enablePushRegistration();
           logger.log('[App] Push notifications registered');
         } catch (error) {
-          // Silently fail - user might deny permissions or be on web
+          // Silently fail - user might deny permissions or be on web/Expo Go
           logger.error('[App] Push notification registration failed:', error);
         }
       })();
+
+      // Cleanup listeners
+      return () => {
+        Notifications.removeNotificationSubscription(notificationReceivedListener);
+        Notifications.removeNotificationSubscription(notificationResponseListener);
+      };
     }
   }, [loaded]);
 

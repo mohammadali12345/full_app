@@ -30,7 +30,7 @@ type Filters = {
 export default function ProductListScreen() {
   const router = useRouter();
   const pathname = usePathname();
-  const { section, title } = useLocalSearchParams();
+  const { section, title, returnTo } = useLocalSearchParams();
   const safeTitle = Array.isArray(title) ? title[0] : title;
   const { addToCart } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
@@ -110,7 +110,30 @@ export default function ProductListScreen() {
       <ScrollView className="flex-1 bg-white p-4">
 
         <View className="flex-row justify-between items-center mb-4">
-          <BackButton title={safeTitle || 'Products'} />
+          <View className="flex-row items-center">
+            <TouchableOpacity
+              onPress={() => {
+                // Use requestAnimationFrame for instant response
+                requestAnimationFrame(() => {
+                  if (router.canGoBack()) {
+                    router.back();
+                  } else {
+                    const returnToParam = Array.isArray(returnTo) ? returnTo[0] : returnTo;
+                    if (returnToParam && returnToParam !== pathname && returnToParam.startsWith('/')) {
+                      router.push(returnToParam as any);
+                    } else {
+                      router.push('/(tabs)/');
+                    }
+                  }
+                });
+              }}
+              className="mr-3"
+              activeOpacity={0.3}
+            >
+              <FontAwesome name="arrow-left" size={28} color="#000" />
+            </TouchableOpacity>
+            {safeTitle && <Text className="text-lg font-semibold text-gray-800">{safeTitle}</Text>}
+          </View>
           <TouchableOpacity onPress={() => setShowFilters(true)}>
             <FontAwesome name="sliders" size={20} color="#333" />
           </TouchableOpacity>

@@ -389,6 +389,8 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
         const { title, body, data } = req.body as { title?: string; body?: string; data?: any };
         if (!title || !body) return res.status(400).json({ error: "title and body required" });
 
+        const userId = (req as any).userId as string;
+
         // Get ALL device tokens (both authenticated users and guests)
         const tokens = await prisma.deviceToken.findMany({ select: { expoToken: true } });
         const expoTokens = tokens.map(t => t.expoToken);
@@ -418,6 +420,24 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
 
         console.log(`[admin.push/broadcast] Sent to ${successCount} devices, ${errorCount} failed`);
 
+        // Store notification history in database
+        try {
+            await prisma.pushNotification.create({
+                data: {
+                    title,
+                    body,
+                    data: data ? (data as any) : null,
+                    sentCount: successCount,
+                    failedCount: errorCount,
+                    totalCount: expoTokens.length,
+                    sentBy: userId,
+                },
+            });
+        } catch (dbError) {
+            console.error("[admin.push/broadcast] Failed to save notification history:", dbError);
+            // Don't fail the request if history save fails
+        }
+
         res.json({
             sent: successCount,
             failed: errorCount,
@@ -427,10 +447,41 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
     });
 
     /** NEW: get push notification history */
-    r.get("/push/history", auth, adminOnly, async (_req, res) => {
-        // TODO: Store notification history in database
-        // For now, return empty array since we don't have a PushNotification model
-        res.json([]);
+    r.get("/push/history", auth, adminOnly, async (req, res) => {
+        try {
+            const limit = parseInt(req.query.limit as string) || 50;
+            const cursor = req.query.cursor as string | undefined;
+
+            const notifications = await prisma.pushNotification.findMany({
+                take: limit + 1, // Fetch one extra to check if there's more
+                ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+                orderBy: { createdAt: "desc" },
+                select: {
+                    id: true,
+                    title: true,
+                    body: true,
+                    data: true,
+                    sentCount: true,
+                    failedCount: true,
+                    totalCount: true,
+                    sentBy: true,
+                    createdAt: true,
+                },
+            });
+
+            const hasMore = notifications.length > limit;
+            const items = hasMore ? notifications.slice(0, limit) : notifications;
+            const nextCursor = hasMore ? items[items.length - 1]?.id : null;
+
+            res.json({
+                items,
+                nextCursor,
+                hasMore,
+            });
+        } catch (error) {
+            console.error("[/admin/push/history] error:", error);
+            res.status(500).json({ error: "Failed to fetch notification history" });
+        }
     });
 
 

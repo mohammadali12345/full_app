@@ -110,9 +110,17 @@ function ProductCard({ id, title, price, variantId, imageUrl, onAdd, showWishlis
         }
     };
 
+    const handlePress = () => {
+        // Use requestAnimationFrame to make navigation feel instant
+        requestAnimationFrame(() => {
+            router.push({ pathname: '/(tabs)/product-details', params: { id, from: from || 'home', returnTo: pathname } });
+        });
+    };
+
     return (
         <TouchableOpacity
-            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id, from: from || 'home', returnTo: pathname } })}
+            onPress={handlePress}
+            activeOpacity={0.7}
             style={{
                 width: 160,
                 height: 250,

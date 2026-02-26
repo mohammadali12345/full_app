@@ -160,6 +160,7 @@ export default function TabLayout() {
         name="product-details"
         options={{
           href: null, // This hides the tab
+          headerShown: false, // Hide default header/title on product details page
         }}
       />
       <Tabs.Screen
