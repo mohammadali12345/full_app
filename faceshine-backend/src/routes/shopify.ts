@@ -357,7 +357,7 @@ r.get("/categories", async (req, res) => {
               url
               altText
             }
-            products(first: 250) { 
+            products(first: $productsFirst) { 
               edges { 
                 node { 
                   id 
