@@ -280,72 +280,19 @@ r.get("/categories", async (req, res) => {
   const productsPerCollection = parseInt(req.query.products as string) || 3;
   // Fetch ALL collections to match store structure
   const collectionsLimit = parseInt(req.query.collections as string) || 250; // Get all collections
+  // Inline bound (1–250): avoids unused GraphQL variables if document/variables drift on deploy
+  const productsFirstInQuery = Math.min(
+    250,
+    Math.max(1, Number.isFinite(productsPerCollection) ? productsPerCollection : 3)
+  );
 
-  // Query to fetch ALL published collections from the online store
-  // Note: Storefront API only returns published collections by default
-  const q = `query ($productsFirst: Int!, $collectionsFirst: Int!) {
-      collections(first: $collectionsFirst, sortKey: TITLE) {
-        edges {
-          node {
-            id
-            title
-            handle
-            description
-            image {
-              url
-              altText
-            }
-            products(first: $productsFirst) { 
-              edges { 
-                node { 
-                  id 
-                  title 
-                  images(first: 1) {
-                    edges {
-                      node {
-                        url
-                        altText
-                      }
-                    }
-                  }
-                  priceRange {
-                    minVariantPrice {
-                      amount
-                      currencyCode
-                    }
-                  }
-                  availableForSale
-                  variants(first: 1) {
-                    edges {
-                      node {
-                        id
-                        title
-                        price {
-                          amount
-                          currencyCode
-                        }
-                        availableForSale
-                      }
-                    }
-                  }
-                } 
-              } 
-            }
-          }
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-      }
-    }`;
   try {
     let allCollections: any[] = [];
     let hasNextPage = true;
     let cursor: string | null = null;
 
-    // Base query structure
-    const baseQuery = `query ($productsFirst: Int!, $collectionsFirst: Int!, $after: String) {
+    // Base query structure ($productsFirst removed — literal is validated above)
+    const baseQuery = `query ($collectionsFirst: Int!, $after: String) {
       collections(first: $collectionsFirst, after: $after, sortKey: TITLE) {
         edges {
           node {
@@ -357,7 +304,7 @@ r.get("/categories", async (req, res) => {
               url
               altText
             }
-            products(first: $productsFirst) { 
+            products(first: ${productsFirstInQuery}) { 
               edges { 
                 node { 
                   id 
@@ -408,13 +355,10 @@ r.get("/categories", async (req, res) => {
 
     // Fetch all collections with pagination
     while (hasNextPage) {
-      const variables: any = {
-        productsFirst: productsPerCollection,
-        collectionsFirst: 50, // Fetch 50 at a time
+      const variables: Record<string, unknown> = {
+        collectionsFirst: 50,
+        after: cursor,
       };
-      if (cursor) {
-        variables.after = cursor;
-      }
 
       const json = await sf<any>(baseQuery, variables);
 

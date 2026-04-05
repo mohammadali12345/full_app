@@ -261,22 +261,18 @@ r.get("/banners", async (_req, res) => {
     }
 });
 r.get("/categories", async (req, res) => {
-    // Set timeout for this route (30 seconds max)
-    const timeout = setTimeout(() => {
-        if (!res.headersSent) {
-            res.status(504).json({ message: "Request timeout - too many collections to fetch" });
-        }
-    }, 30000);
+    // Allow query param to control products per collection (default 3 for fast loading)
+    const productsPerCollection = parseInt(req.query.products) || 3;
+    // Fetch ALL collections to match store structure
+    const collectionsLimit = parseInt(req.query.collections) || 250; // Get all collections
+    // Inline bound (1–250): avoids unused GraphQL variables if document/variables drift on deploy
+    const productsFirstInQuery = Math.min(250, Math.max(1, Number.isFinite(productsPerCollection) ? productsPerCollection : 3));
     try {
-        // Allow query param to control products per collection (default 3 for fast loading)
-        const productsPerCollection = parseInt(req.query.products) || 3;
-        // Fetch collections (limit to 100 to handle 67 collections safely)
-        const collectionsLimit = Math.min(parseInt(req.query.collections) || 100, 100); // Limit to 100 for 67 collections
         let allCollections = [];
         let hasNextPage = true;
         let cursor = null;
-        // Base query structure
-        const baseQuery = `query ($productsFirst: Int!, $collectionsFirst: Int!, $after: String) {
+        // Base query structure ($productsFirst removed — literal is validated above)
+        const baseQuery = `query ($collectionsFirst: Int!, $after: String) {
       collections(first: $collectionsFirst, after: $after, sortKey: TITLE) {
         edges {
           node {
@@ -288,7 +284,7 @@ r.get("/categories", async (req, res) => {
               url
               altText
             }
-            products(first: $productsFirst) { 
+            products(first: ${productsFirstInQuery}) { 
               edges { 
                 node { 
                   id 
@@ -337,14 +333,11 @@ r.get("/categories", async (req, res) => {
       }
     }`;
         // Fetch all collections with pagination
-        while (hasNextPage && allCollections.length < collectionsLimit) {
+        while (hasNextPage) {
             const variables = {
-                productsFirst: productsPerCollection,
-                collectionsFirst: Math.min(50, collectionsLimit - allCollections.length), // Fetch 50 at a time, but respect limit
+                collectionsFirst: 50,
+                after: cursor,
             };
-            if (cursor) {
-                variables.after = cursor;
-            }
             const json = await (0, shopify_1.sf)(baseQuery, variables);
             // Process each collection and count all products
             const processedCollections = await Promise.all(json.collections?.edges?.map(async (e) => {
@@ -409,13 +402,11 @@ r.get("/categories", async (req, res) => {
             hasNextPage = json.collections?.pageInfo?.hasNextPage ?? false;
             cursor = json.collections?.pageInfo?.endCursor ?? null;
         }
-        clearTimeout(timeout);
         console.log(`[shopify/categories] Fetched ${allCollections.length} collections`);
         console.log(`[shopify/categories] Collection titles:`, allCollections.slice(0, 20).map((c) => c.title));
         return res.json(allCollections);
     }
     catch (e) {
-        clearTimeout(timeout);
         console.error("Collections error:", e);
         return upstreamFail(res, e);
     }
