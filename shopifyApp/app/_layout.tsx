@@ -1,7 +1,7 @@
 // import 'nativewind/tailwind.css';
 
+import 'react-native-reanimated';
 import 'react-native-gesture-handler';
-// import 'react-native-reanimated'; // must be first
 
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
