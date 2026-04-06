@@ -14,20 +14,33 @@ export default function BackButton({ title, fallbackRoute }: BackButtonProps) {
         if (router.canGoBack()) {
             router.back();
         } else if (fallbackRoute) {
-            router.push(fallbackRoute);
+            router.push(fallbackRoute as any);
         }
-        // If no fallback and can't go back, do nothing (stay on current page)
     };
 
     return (
-        <View className="flex-row items-center mb-4">
+        <View className="flex-row items-center mb-4" style={{ minWidth: 0 }}>
             <TouchableOpacity
                 onPress={handleBack}
-                className="bg-gray-100 p-2 rounded-full mr-3"
+                className="bg-gray-100 rounded-full mr-3 items-center justify-center"
+                style={{ minWidth: 44, minHeight: 44 }}
+                hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                activeOpacity={0.65}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
             >
-                <Ionicons name="chevron-back" size={22} color="#333" />
+                <Ionicons name="chevron-back" size={26} color="#333" />
             </TouchableOpacity>
-            {title && <Text className="text-lg font-semibold text-gray-800">{title}</Text>}
+            {title ? (
+                <Text
+                    className="text-lg font-semibold text-gray-800 flex-1"
+                    style={{ minWidth: 0 }}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                >
+                    {title}
+                </Text>
+            ) : null}
         </View>
     );
 }

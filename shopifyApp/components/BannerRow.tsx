@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Image, Dimensions, ActivityIndicator, ScrollView } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Image, Dimensions, ActivityIndicator, TouchableOpacity, Animated, type ImageSourcePropType } from 'react-native';
 import { fetchBanners as fetchBannersApi } from '@/api/shopify';
 import { logger } from '@/utils/logger';
 
@@ -7,7 +7,7 @@ const { width } = Dimensions.get('window');
 
 interface Banner {
     id: string;
-    image: string;
+    image: string | ImageSourcePropType;
     title?: string;
     subtitle?: string;
 }
@@ -22,6 +22,8 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
 
     const [banners, setBanners] = useState<Banner[]>([]);
     const [loading, setLoading] = useState(!propBanners);
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+    const scaleAnim = useRef(new Animated.Value(0.8)).current;
 
     useEffect(() => {
         if (propBanners && propBanners.length > 0) {
@@ -34,6 +36,25 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
             loadBanners();
         }
     }, [propBanners, startIndex, count]);
+
+    useEffect(() => {
+        if (banners.length > 0) {
+            // Animate banner appearance
+            Animated.parallel([
+                Animated.timing(fadeAnim, {
+                    toValue: 1,
+                    duration: 800,
+                    useNativeDriver: true,
+                }),
+                Animated.spring(scaleAnim, {
+                    toValue: 1,
+                    tension: 50,
+                    friction: 8,
+                    useNativeDriver: true,
+                }),
+            ]).start();
+        }
+    }, [banners]);
 
     const loadBanners = async () => {
         try {
@@ -95,33 +116,63 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
         }
     };
 
-    const renderBanner = (item: Banner) => (
-        <View
-            style={{
-                borderRadius: 20,
-                overflow: 'hidden',
-                backgroundColor: '#fff',
-                marginHorizontal: 8,
-                elevation: 5,
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.15,
-                shadowRadius: 8,
-            }}
-        >
-            <Image
-                source={{ uri: item.image }}
-                style={{ width: width - 32, height: 180 }}
-                resizeMode="cover"
-            />
-        </View>
-    );
+    const resolveImageSource = (image: Banner['image']) =>
+        typeof image === 'string' ? { uri: image } : image;
+
+    const AnimatedBanner = ({ item }: { item: Banner }) => {
+        const pressAnim = useRef(new Animated.Value(1)).current;
+
+        const handlePressIn = () => {
+            Animated.spring(pressAnim, {
+                toValue: 0.95,
+                useNativeDriver: true,
+            }).start();
+        };
+
+        const handlePressOut = () => {
+            Animated.spring(pressAnim, {
+                toValue: 1,
+                useNativeDriver: true,
+            }).start();
+        };
+
+        return (
+            <Animated.View
+                style={{
+                    transform: [{ scale: pressAnim }],
+                }}
+            >
+                <TouchableOpacity
+                    onPressIn={handlePressIn}
+                    onPressOut={handlePressOut}
+                    activeOpacity={0.9}
+                    style={{
+                        borderRadius: 20,
+                        overflow: 'hidden',
+                        backgroundColor: '#fff',
+                        elevation: 5,
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.15,
+                        shadowRadius: 8,
+                    }}
+                >
+                    <Image
+                        source={resolveImageSource(item.image)}
+                        style={{ width: width - 32, height: 180 }}
+                        resizeMode="cover"
+                    />
+                </TouchableOpacity>
+            </Animated.View>
+        );
+    };
 
     if (loading) {
         return (
             <View style={{
                 paddingHorizontal: 16,
-                marginTop: 16,
+                marginTop: 24,
+                marginBottom: 28,
                 height: 180,
                 justifyContent: 'center',
                 alignItems: 'center'
@@ -136,26 +187,26 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
     }
 
     return (
-        <View
+        <Animated.View
             style={{
                 paddingHorizontal: 16,
-                marginTop: 16,
+                marginTop: 24,
+                marginBottom: 28,
+                opacity: fadeAnim,
+                transform: [{ scale: scaleAnim }],
             }}
         >
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                pagingEnabled
-                decelerationRate="fast"
-                snapToInterval={width - 16}
-                snapToAlignment="start"
-            >
-                {banners.map((banner) => (
-                    <View key={banner.id} style={{ width: width - 32 }}>
-                        {renderBanner(banner)}
-                    </View>
-                ))}
-            </ScrollView>
-        </View>
+            {banners.map((banner, index) => (
+                <View
+                    key={banner.id}
+                    style={{
+                        width: width - 32,
+                        marginBottom: index < banners.length - 1 ? 14 : 0,
+                    }}
+                >
+                    <AnimatedBanner item={banner} />
+                </View>
+            ))}
+        </Animated.View>
     );
 }

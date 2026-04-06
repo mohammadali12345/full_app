@@ -28,13 +28,15 @@ export const endpoints = {
   wishlist: {
     list: "/wishlist",
     add: "/wishlist/add",
-    remove: (productGid: string) => `/wishlist/remove/${encodeURIComponent(productGid)}`,
+    /** POST JSON `{ productGid }` — avoids path encoding issues with Shopify GIDs */
+    remove: "/wishlist/remove",
     check: (productGid: string) => `/wishlist/check/${encodeURIComponent(productGid)}`,
     sync: "/wishlist/sync",
   },
   shopify: {
     products: "/shopify/products",
     productById: (id: string) => `/shopify/products/${id}`,
+    productRecommendations: (id: string) => `/shopify/products/${id}/recommendations`,
     banners: "/shopify/banners",
     categories: "/shopify/categories",
     allCollectionProducts: "/shopify/collections/all/products",

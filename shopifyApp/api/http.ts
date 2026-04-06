@@ -4,6 +4,22 @@ import { storage, KEYS } from "@/utils/storage";
 import { fetchWithRetry, getUserFriendlyErrorMessage, isNetworkError } from "@/utils/network";
 import { logger } from "@/utils/logger";
 
+/** Thrown from apiFetch; keeps HTTP status for callers (e.g. 401 handling in wishlist). */
+export type ApiRequestError = Error & { status?: number; details?: unknown };
+
+function wrapApiError(error: unknown): ApiRequestError {
+  const message = getUserFriendlyErrorMessage(error);
+  const err = new Error(message) as ApiRequestError;
+  if (typeof error === "object" && error !== null && "status" in error) {
+    const s = (error as { status: unknown }).status;
+    if (typeof s === "number") err.status = s;
+  }
+  if (typeof error === "object" && error !== null && "details" in error) {
+    err.details = (error as { details: unknown }).details;
+  }
+  return err;
+}
+
 async function getAccessToken(): Promise<string | null> {
   const raw = await storage.get(KEYS.TOKENS);
   if (!raw) return null;
@@ -73,7 +89,6 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     maxRetries: 3,
     retryDelay: 1000,
   }).catch((error) => {
-    // Transform error to user-friendly message
-    throw new Error(getUserFriendlyErrorMessage(error));
+    throw wrapApiError(error);
   });
 }

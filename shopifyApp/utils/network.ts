@@ -21,6 +21,14 @@ export async function fetchWithRetry<T>(
         } catch (error) {
             lastError = error;
 
+            const status =
+                typeof error === 'object' && error !== null && 'status' in error
+                    ? (error as { status: number }).status
+                    : undefined;
+            if (status === 401 || status === 403) {
+                throw lastError;
+            }
+
             if (attempt < maxRetries) {
                 if (onRetry) {
                     onRetry(attempt + 1);
@@ -56,7 +64,18 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
             return 'This email is already registered. Please try logging in instead.';
         }
         if (err.status === 401) {
-            return 'Invalid credentials. Please check your email and password.';
+            const m = (err.message || '').toLowerCase();
+            // JWT / session failures from protected routes (wishlist, etc.) — not a login form mistake
+            if (
+                m.includes('invalid token') ||
+                m.includes('invalid session') ||
+                m.includes('auth required') ||
+                m.includes('unauthorized') ||
+                m.includes('expired')
+            ) {
+                return 'Your session expired. Please sign in again.';
+            }
+            return err.message || 'Invalid credentials. Please check your email and password.';
         }
         if (err.status === 400) {
             return 'Invalid information provided. Please check your details.';

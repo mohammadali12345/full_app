@@ -20,8 +20,7 @@
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "We need access to your photo library to allow you to share product images.",
         "NSCameraUsageDescription": "We need access to your camera to allow you to take photos for product reviews."
-      },
-      "usesAppleSignIn": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -35,9 +34,7 @@
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
         "RECEIVE_BOOT_COMPLETED",
-        "VIBRATE",
-        "RECEIVE_NOTIFICATIONS",
-        "POST_NOTIFICATIONS"
+        "VIBRATE"
       ]
     },
     "web": {
@@ -53,8 +50,9 @@
         "expo-notifications",
         {
           "icon": "./assets/images/icon.png",
-          "color": "#ffffff",
-          "sounds": []
+          "color": "#7C3AED",
+          "defaultChannel": "default",
+          "enableBackgroundRemoteNotifications": true
         }
       ]
     ],

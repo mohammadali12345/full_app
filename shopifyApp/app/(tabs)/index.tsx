@@ -1,15 +1,29 @@
-import { ScrollView, View, Text, TouchableOpacity, Image, Alert, ActivityIndicator } from 'react-native';
+import {
+  ScrollView,
+  View,
+  Text,
+  TouchableOpacity,
+  Pressable,
+  Image,
+  Alert,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
 import { useState, useEffect } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import ToastMessage from '../../components/ToastMessage';
+import { HeaderBackButton } from '@/components/HeaderBackButton';
 import BannerRow from '../../components/BannerRow';
-import { fetchAllCollectionProducts, fetchBanners as fetchBannersApi, fetchCategories as fetchCategoriesApi } from '@/api/shopify';
+import { fetchAllCollectionProducts, fetchCategories as fetchCategoriesApi } from '@/api/shopify';
+import { HOME_PROMO_BANNERS } from '@/constants/homeBanners';
 import { logger } from '@/utils/logger';
 import { resolveVariantId } from '@/utils/variantResolver';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 // Product interface
 interface Product {
@@ -42,9 +56,16 @@ interface Collection {
   products: Product[];
 }
 
+const HOME_PAD = 20;
+/** Visible nudge for icon + label inside the search row (margins alone don’t move content) */
+const HOME_SEARCH_INSET_LEFT = 18;
+const HOME_BG = APP_SCREEN_BACKGROUND;
+const HOME_TEXT = '#111827';
+const HOME_MUTED = '#6B7280';
 export default function HomeScreen() {
   const router = useRouter();
   const pathname = usePathname();
+  const insets = useSafeAreaInsets();
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
@@ -58,12 +79,7 @@ export default function HomeScreen() {
   const [categories, setCategories] = useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('Home');
   const [banners, setBanners] = useState<any[]>([]);
-  const [bannersLoading, setBannersLoading] = useState(true);
 
-  // Lazy loading state (not used anymore - showing all 6 collections)
-  const [visibleCollectionsCount, setVisibleCollectionsCount] = useState(6); // Show all 6 collections
-  const [visibleBannersCount, setVisibleBannersCount] = useState(3); // Show all 3 banners
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [productsPerCollection, setProductsPerCollection] = useState(3); // Keep at 3 - standard for mobile apps
 
   // Progressive loading: banners first (fast), then categories, then products
@@ -86,126 +102,60 @@ export default function HomeScreen() {
       } finally {
         setInitialLoadComplete(true);
         setLoading(false);
-
-        // Progressive loading: Load more collections after initial render
-        setTimeout(async () => {
-          // Load more collections (up to 6 total)
-          try {
-            const currentCollections = await new Promise<Collection[]>((resolve) => {
-              setCollections(current => {
-                resolve(current);
-                return current;
-              });
-            });
-            // Already loaded 6 collections initially, no need to load more
-          } catch (err) {
-            logger.error('Error loading more collections:', err);
-          }
-        }, 1000);
       }
     };
 
     loadData();
   }, [authLoading, user]);
 
-  // Handle scroll to load more content
-  const handleScroll = (event: any) => {
-    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    const paddingToBottom = 1000; // Load more when 1000px from bottom
-
-    // Check if user scrolled near bottom
-    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom) {
-      loadMoreContent();
-    }
-  };
-
-  // Load more collections and banners as user scrolls
-  const loadMoreContent = async () => {
-    if (isLoadingMore || !initialLoadComplete) return;
-
-    setIsLoadingMore(true);
-
-    // Simulate a small delay for smooth UX
-    await new Promise(resolve => setTimeout(resolve, 300));
-
-    // Load more collections (2 at a time)
-    if (visibleCollectionsCount < collections.length) {
-      setVisibleCollectionsCount(prev => Math.min(prev + 2, collections.length));
-    }
-
-    // Load more banners (1 at a time)
-    if (visibleBannersCount < banners.length && visibleBannersCount < 3) {
-      setVisibleBannersCount(prev => Math.min(prev + 1, Math.min(banners.length, 3)));
-    }
-
-    setIsLoadingMore(false);
-  };
-
   const fetchProducts = async () => {
     try {
-      logger.log('[Home] Fetching products...');
       // Request only 12 products initially for faster loading
       const data = await fetchAllCollectionProducts(12, undefined);
-      logger.log('[Home] Products API response:', { 
-        hasData: !!data, 
-        isArray: Array.isArray(data),
-        hasProducts: !!data?.products,
-        productsLength: data?.products?.length 
-      });
 
       let productsArray;
       if (Array.isArray(data)) {
         productsArray = data;
-        logger.log('[Home] Products from array:', productsArray.length);
       } else if (data?.products && Array.isArray(data.products)) {
         productsArray = data.products;
-        logger.log('[Home] Products from data.products:', productsArray.length);
       } else if (data?.value && Array.isArray(data.value)) {
         productsArray = data.value;
-        logger.log('[Home] Products from data.value:', productsArray.length);
       } else {
-        logger.error('[Home] Invalid API response structure:', { 
-          dataType: typeof data,
-          dataKeys: data ? Object.keys(data) : 'null',
-          data: data 
-        });
-        // Use mock products as fallback
-        setProducts(mockProducts);
+        logger.error('Invalid API response structure:', data);
+        if (initialLoadComplete) {
+          setProducts(mockProducts);
+        }
         return;
       }
 
-      if (!productsArray || productsArray.length === 0) {
-        logger.warn('[Home] No products returned from API, using mock products');
-        setProducts(mockProducts);
-        return;
-      }
+      // Use all products returned (already limited to 20 from backend)
+      const limitedProducts = productsArray;
 
-      // Transform products to match expected format
-      const transformedProducts = productsArray.map((product: any) => {
+      const transformedProducts = limitedProducts.map((product: any) => {
         let imageUrl = product.image;
-        if (!imageUrl || imageUrl === 'undefined' || imageUrl === 'null' || imageUrl === '') {
+        if (!imageUrl || imageUrl === 'undefined' || imageUrl === 'null') {
           imageUrl = 'https://via.placeholder.com/300x300?text=No+Image';
         }
 
         return {
           id: product.id,
-          title: product.title || 'Untitled Product',
-          price: product.price || '$0.00',
+          title: product.title,
+          price: product.price,
           image: imageUrl,
-          category: product.category || product.productType || 'Featured',
+          category: product.category || 'Featured',
           isNew: false,
           variantId: product.variantId,
-          availableForSale: product.availableForSale !== false, // Default to true if not specified
-          variants: product.variants || []
+          availableForSale: product.availableForSale,
+          variants: product.variants
         };
       });
 
-      logger.log('[Home] Successfully transformed products:', transformedProducts.length);
       setProducts(transformedProducts);
     } catch (error) {
-      logger.error('[Home] Error fetching products:', error);
-      // Always set mock products on error so user sees something
-      setProducts(mockProducts);
+      logger.error('Error fetching products:', error);
+      if (initialLoadComplete) {
+        setProducts(mockProducts);
+      }
     }
   };
 
@@ -215,17 +165,9 @@ export default function HomeScreen() {
       const data = await fetchCategoriesApi(productsCount, 250); // Fetch up to 250 to get all collections
       logger.log(`[fetchCollections] Received data:`, { productsCount, collectionsLimit, dataLength: Array.isArray(data) ? data.length : 'not array' });
 
-      let collectionsData;
-      if (Array.isArray(data)) {
-        collectionsData = data;
-      } else if (data?.collections?.edges) {
-        collectionsData = data.collections.edges.map((edge: any) => edge.node);
-      } else if (data?.collections) {
-        collectionsData = Array.isArray(data.collections) ? data.collections : [data.collections];
-      } else {
-        logger.error('[fetchCollections] Invalid response structure:', data);
-        collectionsData = [];
-      }
+      const collectionsData = Array.isArray(data)
+        ? data
+        : data?.collections?.edges?.map((edge: any) => edge.node) ?? [];
 
       logger.log(`[fetchCollections] Processed collections:`, collectionsData.length);
       // Log ALL collections with their handles to find the exact ones
@@ -237,11 +179,11 @@ export default function HomeScreen() {
       // Define the 6 collections you want to show on homepage (in order)
       // Use collection handles (URL slugs) for reliable matching
       const targetCollections = [
-        { displayName: 'New Arrivals', handles: ['new-arrivals', 'new-arrival'] },
-        { displayName: 'Celimax', handles: ['clemax', 'celimax'] },
-        { displayName: 'Eqqualberry', handles: ['eqqualberry', 'eqqual-berry', 'equalberry'] },
-        { displayName: 'Skin1004', handles: ['skin1004', 'skin-1004'] },
-        { displayName: 'K-Secret', handles: ['k-secret', 'ksecret', 'k-secret'] },
+        { displayName: 'New Arrivals', handles: ['new-arrivals'] },
+        { displayName: 'Celimax', handles: ['celimax'] },
+        { displayName: 'Eqqualberry', handles: ['eqqualberry', 'eqqual-berry'] },
+        { displayName: 'Skin1004', handles: ['skin1004'] }, // From image: collections/skin1004
+        { displayName: 'K-Secret', handles: ['k-secret', 'ksecret'] },
         { displayName: 'Medicube', handles: ['medicube'] }
       ];
 
@@ -298,79 +240,72 @@ export default function HomeScreen() {
 
       logger.log(`[fetchCollections] Using ${collectionsToUse.length} collections`);
 
-      // Transform collections data - use displayTitle if available, otherwise use original title
-      const transformedCollections = collectionsToUse.map((collection: any) => {
-        logger.log(`[fetchCollections] Processing collection:`, {
-          title: collection.title,
-          handle: collection.handle,
-          hasProducts: !!collection.products,
-          productsType: Array.isArray(collection.products) ? 'array' : typeof collection.products,
-          productsLength: Array.isArray(collection.products) ? collection.products.length : collection.products?.edges?.length || 0
-        });
-        
-        // Handle products - backend returns products array directly, not edges
-        let products = [];
-        if (Array.isArray(collection.products)) {
-          // Products are already an array (from backend)
-          products = collection.products.map((product: any) => {
-            const imageUrl = product.image || product.images?.[0]?.url;
-            return {
-              id: product.id,
-              title: product.title,
-              price: product.price || `$${product.priceRange?.minVariantPrice?.amount || '0.00'}`,
-              image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
+      // Transform collections: API returns flat `products[]` from /shopify/categories (not GraphQL edges)
+      const mapEdgesToProducts = (collection: any, edges: any[]) =>
+        edges.map((edge: any) => {
+          const imageUrl = edge.node.images?.edges?.[0]?.node?.url;
+          return {
+            id: edge.node.id,
+            title: edge.node.title,
+            price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
+            image:
+              imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
                 ? imageUrl
                 : 'https://via.placeholder.com/300x300?text=No+Image',
-              category: collection.title,
-              isNew: false,
-              availableForSale: product.availableForSale !== false,
-              variantId: product.variantId || product.variants?.[0]?.id || null,
-              variants: product.variants || []
-            };
-          });
-        } else if (collection.products?.edges) {
-          // Products are in GraphQL edges format
-          products = collection.products.edges.map((edge: any) => {
-            const imageUrl = edge.node.images?.edges?.[0]?.node?.url;
-            return {
-              id: edge.node.id,
-              title: edge.node.title,
-              price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
-              image: imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
-                ? imageUrl
-                : 'https://via.placeholder.com/300x300?text=No+Image',
-              category: collection.title,
-              isNew: false,
-              availableForSale: edge.node.availableForSale,
-              variantId: edge.node.variants?.edges?.[0]?.node?.id || null,
-              variants: edge.node.variants?.edges?.map((variantEdge: any) => ({
+            category: collection.displayTitle || collection.title,
+            isNew: false,
+            availableForSale: edge.node.availableForSale,
+            variantId: edge.node.variants?.edges?.[0]?.node?.id || null,
+            variants:
+              edge.node.variants?.edges?.map((variantEdge: any) => ({
                 id: variantEdge.node.id,
                 title: variantEdge.node.title || 'Default Title',
                 price: {
                   amount: variantEdge.node.price?.amount || "0.00",
-                  currencyCode: variantEdge.node.price?.currencyCode || "USD"
+                  currencyCode: variantEdge.node.price?.currencyCode || "USD",
                 },
-                availableForSale: variantEdge.node.availableForSale
-              })) || []
-            };
-          });
-        }
+                availableForSale: variantEdge.node.availableForSale,
+              })) || [],
+          };
+        });
 
-        const transformed = {
+      const mapFlatToProducts = (collection: any, items: any[]) =>
+        items.map((item: any) => {
+          const imageUrl = item.image;
+          return {
+            id: item.id,
+            title: item.title,
+            price: typeof item.price === 'string' ? item.price : `$${item.price ?? '0.00'}`,
+            image:
+              imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
+                ? imageUrl
+                : 'https://via.placeholder.com/300x300?text=No+Image',
+            category: collection.displayTitle || collection.title,
+            isNew: false,
+            availableForSale: item.availableForSale ?? true,
+            variantId: item.variantId ?? null,
+            variants: Array.isArray(item.variants) ? item.variants : [],
+          };
+        });
+
+      const transformedCollections = collectionsToUse.map((collection: any) => {
+        const raw = collection.products;
+        let products: Product[];
+        if (Array.isArray(raw)) {
+          products = mapFlatToProducts(collection, raw);
+        } else if (raw?.edges?.length) {
+          products = mapEdgesToProducts(collection, raw.edges);
+        } else {
+          products = [];
+        }
+        return {
           id: collection.id,
           title: collection.displayTitle || collection.title,
           handle: collection.handle,
           description: collection.description,
-          image: collection.image?.url || collection.image || null,
-          products: products || []
+          image: collection.image?.url ?? collection.image ?? null,
+          products,
         };
-        
-        logger.log(`[fetchCollections] Transformed collection "${transformed.title}":`, {
-          id: transformed.id,
-          productsCount: transformed.products.length
-        });
-        
-        return transformed;
       });
 
       // Merge with existing collections (avoid duplicates) or replace if empty
@@ -396,86 +331,11 @@ export default function HomeScreen() {
   };
 
   const fetchBanners = async () => {
-    // Prevent multiple simultaneous calls
     if (banners.length > 0) {
-      return; // Already have banners
+      return;
     }
 
-    try {
-      setBannersLoading(true);
-
-      const bannerFiles = await fetchBannersApi();
-
-      const imageBanners = (Array.isArray(bannerFiles) ? bannerFiles : [])
-        .filter((file: any) =>
-          file?.content_type?.startsWith('image/') &&
-          file?.url
-        )
-        .map((file: any, index: number) => ({
-          id: file.id || `banner-${index}`,
-          image: file.url, // Store image URL for BannerRow
-          title: file.alt || 'Special Offer',
-          subtitle: 'SHOP NOW',
-          gradient: ['from-pink-100 to-purple-100', 'from-blue-100 to-green-100', 'from-purple-100 to-pink-100'][index % 3],
-          action: 'SHOP NOW'
-        }));
-
-      if (imageBanners.length === 0) {
-        setBanners([
-          {
-            id: '1',
-            title: 'SHOP YVES SAINT-LAURENT & RECEIVE A GIFT ✨🤍',
-            subtitle: 'SHOP NOW',
-            gradient: 'from-pink-100 to-purple-100',
-            action: 'SHOP NOW'
-          },
-          {
-            id: '2',
-            title: 'NEW SKINCARE COLLECTION',
-            subtitle: 'DISCOVER',
-            gradient: 'from-blue-100 to-green-100',
-            action: 'EXPLORE'
-          },
-          {
-            id: '3',
-            title: 'PREMIUM BEAUTY ESSENTIALS',
-            subtitle: 'LUXURY',
-            gradient: 'from-purple-100 to-pink-100',
-            action: 'SHOP LUXURY'
-          }
-        ]);
-      } else {
-        setBanners(imageBanners);
-      }
-    } catch (error) {
-      // Silently use fallback banners for expected API failures
-      // Using fallback banners (API error)
-      setBanners([
-        {
-          id: '1',
-          title: 'SHOP YVES SAINT-LAURENT & RECEIVE A GIFT ✨🤍',
-          subtitle: 'SHOP NOW',
-          gradient: 'from-pink-100 to-purple-100',
-          action: 'SHOP NOW'
-        },
-        {
-          id: '2',
-          title: 'NEW SKINCARE COLLECTION',
-          subtitle: 'DISCOVER',
-          gradient: 'from-blue-100 to-green-100',
-          action: 'EXPLORE'
-        },
-        {
-          id: '3',
-          title: 'PREMIUM BEAUTY ESSENTIALS',
-          subtitle: 'LUXURY',
-          gradient: 'from-purple-100 to-pink-100',
-          action: 'SHOP LUXURY'
-        }
-      ]);
-    } finally {
-      setBannersLoading(false);
-    }
+    setBanners([...HOME_PROMO_BANNERS]);
   };
 
   // Mock products data (fallback)
@@ -647,38 +507,29 @@ export default function HomeScreen() {
   const handleWishlist = async (product: Product) => {
     try {
       if (isInWishlist(product.id)) {
-        // Remove from wishlist
         await removeFromWishlist(product.id);
-        // Only show success alert for logged-in users
-        if (user) {
-          Alert.alert('Removed', 'Item removed from wishlist');
-        }
-      } else {
-        // Add to wishlist
-        const wishlistItem = {
-          productGid: product.id,
-          title: product.title,
-          price: product.price,
-          imageUrl: product.image,
-          availableForSale: product.availableForSale
-        };
+        Alert.alert('Success', 'Removed from wishlist');
+        return;
+      }
 
-        await addToWishlist(wishlistItem);
-        // Success - item added (either to server or locally for guest users)
-        // Only show success alert for logged-in users
-        if (user) {
-          Alert.alert('Success', 'Item added to wishlist');
-        }
-        // For guest users, item is saved locally silently
-      }
+      const wishlistItem = {
+        productGid: product.id,
+        title: product.title,
+        price: product.price,
+        imageUrl: product.image,
+        availableForSale: product.availableForSale
+      };
+
+      await addToWishlist(wishlistItem);
+      Alert.alert('Success', 'Added to wishlist');
     } catch (error: any) {
-      logger.error('Error toggling wishlist:', error);
-      // Only show error if it's not an auth/credentials error (those are handled silently)
-      if (!error?.message?.includes('auth') && 
-          !error?.message?.includes('credentials') && 
-          !error?.message?.includes('Invalid credentials')) {
-        Alert.alert('Error', 'Failed to update wishlist');
+      logger.error('Error updating wishlist:', error);
+      if (error?.message === 'auth_required') {
+        Alert.alert('Login Required', 'Please sign in to use wishlist');
+        router.push('/login');
+        return;
       }
+      Alert.alert('Error', error?.message || 'Could not update wishlist');
     }
   };
 
@@ -709,32 +560,19 @@ export default function HomeScreen() {
 
 
   // Render collection section
-  const renderCollection = (collection: any) => {
-    if (!collection) {
-      return null;
-    }
-    
-    const collectionProducts = collection.products || [];
-    logger.log(`[Home] Rendering collection "${collection.title}" with ${collectionProducts.length} products`);
-    
-    if (collectionProducts.length === 0) {
-      logger.warn(`[Home] Collection "${collection.title}" has no products`);
-      return null;
-    }
-    
-    return (
-      <View key={collection.id} className="px-4 mb-6">
-        <View className="flex-row items-center justify-between mb-4">
-          <Text className="text-lg font-bold text-black">{collection.title}</Text>
-          <TouchableOpacity onPress={() => router.push({
-            pathname: '/collection/[handle]' as const,
-            params: { handle: collection.handle, returnTo: pathname }
-          })}>
-            <Text className="text-purple-600 font-semibold">View All</Text>
-          </TouchableOpacity>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {collectionProducts.slice(0, productsPerCollection).map((product: any) => (
+  const renderCollection = (collection: any) => (
+    <View key={collection.id} className="px-4 mb-6">
+      <View className="flex-row items-center justify-between mb-4">
+        <Text className="text-lg font-bold text-black">{collection.title}</Text>
+        <TouchableOpacity onPress={() => router.push({
+          pathname: '/collection/[handle]' as const,
+          params: { handle: collection.handle }
+        })}>
+          <Text className="text-purple-600 font-semibold">View All</Text>
+        </TouchableOpacity>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        {collection.products.slice(0, productsPerCollection).map((product: any) => (
           <TouchableOpacity
             key={product.id}
             className="mr-4 w-48"
@@ -785,11 +623,10 @@ export default function HomeScreen() {
               <Text className="text-lg font-bold text-black">{product.price}</Text>
             </View>
           </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-    );
-  };
+        ))}
+      </ScrollView>
+    </View>
+  );
 
   // Render banner
   const renderBanner = (banner: any) => (
@@ -825,64 +662,95 @@ export default function HomeScreen() {
 
   if (isFirstLoad) {
     return (
-      <View className="flex-1 justify-center items-center bg-white">
-        <ActivityIndicator size="large" color="#7C3AED" />
+      <View
+        className="flex-1 justify-center items-center"
+        style={{ backgroundColor: HOME_BG }}
+      >
+        <ActivityIndicator size="large" color={HOME_TEXT} />
         <Text className="text-gray-500 mt-4">Loading...</Text>
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-white">
+    <View className="flex-1" style={{ backgroundColor: HOME_BG }}>
       <ToastMessage visible={toastVisible} message={toastMessage} />
 
       <ScrollView
-        className="flex-1 bg-white"
-        onScroll={handleScroll}
-        scrollEventThrottle={400}
+        className="flex-1"
+        style={{ backgroundColor: HOME_BG }}
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+        contentContainerStyle={homeScroll.content}
       >
-        {/* Header */}
-        <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
-          <View className="flex-row items-center">
-            {router.canGoBack() && (
-              <TouchableOpacity 
-                onPress={() => {
-                  requestAnimationFrame(() => router.back());
-                }}
-                activeOpacity={0.3}
-              >
-                <FontAwesome name="arrow-left" size={28} color="#000" />
-              </TouchableOpacity>
-            )}
+        <View
+          style={{
+            paddingTop: Math.max(insets.top, 12) + 4,
+            paddingHorizontal: HOME_PAD,
+          }}
+        >
+          <View style={homeStyles.topBar}>
+            <View style={homeStyles.topBarSide}>
+              {router.canGoBack() ? (
+                <HeaderBackButton onPress={() => router.back()} />
+              ) : null}
+            </View>
+            <TouchableOpacity
+              onPress={() => router.push('/(tabs)/cart')}
+              style={homeStyles.bagBtn}
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+              accessibilityLabel="Open cart"
+            >
+              <FontAwesome name="shopping-bag" size={22} color={HOME_TEXT} />
+              {cart.length > 0 && (
+                <View style={homeStyles.bagBadge}>
+                  <Text style={homeStyles.bagBadgeText}>
+                    {cart.length > 99 ? '99+' : cart.length}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
           </View>
-          <View className="items-center">
-            <Text className="text-3xl font-bold text-black tracking-wide">basket.</Text>
+
+          <View style={homeStyles.headerBlock}>
+            <Text style={homeStyles.overline}>Discover</Text>
+            <Text style={homeStyles.brandTitle}>FaceShine</Text>
+            <View style={homeStyles.brandRule} />
           </View>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/cart')}>
-            <FontAwesome name="shopping-bag" size={20} color="#000" />
-            {cart.length > 0 && (
-              <View className="absolute -top-2 -right-2 bg-red-500 rounded-full w-5 h-5 items-center justify-center">
-                <Text className="text-white text-xs font-bold">{cart.length}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
         </View>
 
-        {/* Search Bar */}
-        <TouchableOpacity
+        <Pressable
           onPress={() => router.push('/search')}
-          className="flex-row items-center bg-gray-50 rounded-full px-4 py-3 mx-4 mb-6"
-          style={{ height: 50 }}
+          style={({ pressed }) => [
+            homeStyles.searchCard,
+            { marginHorizontal: HOME_PAD, opacity: pressed ? 0.92 : 1 },
+          ]}
+          android_ripple={{ color: 'rgba(0,0,0,0.06)' }}
         >
-          <FontAwesome name="search" size={18} color="#9CA3AF" style={{ marginRight: 12 }} />
-          <Text className="text-gray-400 text-base">What are you looking for?</Text>
-        </TouchableOpacity>
+          <View style={homeStyles.searchInner}>
+            <View style={homeStyles.searchIconWrap}>
+              <FontAwesome name="search" size={16} color={HOME_MUTED} />
+            </View>
+            <Text style={homeStyles.searchPlaceholder}>
+              Search products & brands
+            </Text>
+          </View>
+        </Pressable>
 
         {/* Category Navigation */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-4 mb-6">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginBottom: 24 }}
+          contentContainerStyle={{
+            paddingHorizontal: HOME_PAD,
+            paddingVertical: 4,
+          }}
+        >
           {categories.length > 0 ? (
             categories.map((category) => {
               const collection = collections.find(c => c.title === category);
+              const active = selectedCategory === category;
               return (
                 <TouchableOpacity
                   key={category}
@@ -896,69 +764,132 @@ export default function HomeScreen() {
                       });
                     }
                   }}
-                  className={`mr-6 pb-2 ${selectedCategory === category ? 'border-b-2 border-black' : ''}`}
+                  style={[
+                    homeStyles.catItem,
+                    active && homeStyles.catItemActive,
+                  ]}
+                  activeOpacity={0.7}
                 >
-                  <Text className={`text-base font-medium ${selectedCategory === category ? 'text-black' : 'text-gray-500'}`}>
+                  <Text
+                    style={[
+                      homeStyles.catLabel,
+                      active && homeStyles.catLabelActive,
+                    ]}
+                  >
                     {category}
                   </Text>
                 </TouchableOpacity>
               );
             })
           ) : (
-            // Loading state for categories
-            ['Home', 'Loading...', 'Loading...', 'Loading...'].map((category, index) => (
-              <TouchableOpacity
-                key={index}
-                disabled={category === 'Loading...'}
-                className={`mr-6 pb-2 ${selectedCategory === category ? 'border-b-2 border-black' : ''}`}
-              >
-                <Text className={`text-base font-medium ${selectedCategory === category ? 'text-black' : 'text-gray-500'}`}>
-                  {category}
-                </Text>
-              </TouchableOpacity>
-            ))
+            ['Home', 'Loading...', 'Loading...', 'Loading...'].map((category, index) => {
+              const active = selectedCategory === category;
+              return (
+                <TouchableOpacity
+                  key={index}
+                  disabled={category === 'Loading...'}
+                  style={[
+                    homeStyles.catItem,
+                    active && homeStyles.catItemActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      homeStyles.catLabel,
+                      active && homeStyles.catLabelActive,
+                    ]}
+                  >
+                    {category}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })
           )}
         </ScrollView>
 
-        {/* Dynamic Content: Lazy loaded - Banner → 2 Collections → Banner → 2 Collections → Banner → 2 Collections */}
-        {/* Pattern: Banner → 2 Collections → Banner → 2 Collections → Banner → 2 Collections */}
-        {/* First Banner */}
+        {/* Interleaved: banner → 2 collections → banner → 2 collections → banner → 2 collections */}
         {banners.length > 0 && (
           <BannerRow count={1} startIndex={0} banners={banners} />
         )}
 
-        {/* First 2 Collections: New Arrivals, Celimax */}
-        {collections.length >= 2 && collections.slice(0, 2).map(renderCollection)}
+        {collections.length >= 2 && (
+          <>
+            {collections.slice(0, 2).map(renderCollection)}
 
-        {/* Second Banner */}
-        {banners.length > 1 && (
-          <BannerRow count={1} startIndex={1} banners={banners} />
+            {banners.length > 1 && (
+              <BannerRow count={1} startIndex={1} banners={banners} />
+            )}
+
+            {collections.length > 2 &&
+              collections.slice(2, Math.min(4, collections.length)).map(renderCollection)}
+
+            {banners.length > 2 && collections.length >= 4 && (
+              <BannerRow count={1} startIndex={2} banners={banners} />
+            )}
+
+            {collections.length > 4 &&
+              collections.slice(4, Math.min(6, collections.length)).map(renderCollection)}
+          </>
         )}
 
-        {/* Next 2 Collections: Eqqualberry, Skin1004 */}
-        {collections.length >= 4 && collections.slice(2, 4).map(renderCollection)}
-
-        {/* Third Banner */}
-        {banners.length > 2 && (
-          <BannerRow count={1} startIndex={2} banners={banners} />
+        {/* Fallback: Show available collections if less than 2 - with lazy loading */}
+        {collections.length > 0 && collections.length < 2 && (
+          <>
+            {/* Available Collections - lazy loaded */}
+            {collections.map(renderCollection)}
+          </>
         )}
 
-        {/* Final 2 Collections: K-Secret, Medicube */}
-        {collections.length >= 6 && collections.slice(4, 6).map(renderCollection)}
-
-        {/* Fallback: Show message if no products and no collections */}
-        {products.length === 0 && collections.length === 0 && !loading && (
-          <View className="px-4 mb-6 items-center py-8">
-            <Text className="text-gray-500 text-center">No products available at the moment.</Text>
-            <TouchableOpacity 
-              onPress={() => {
-                fetchProducts();
-                fetchCollections(3, 6);
-              }}
-              className="mt-4 bg-purple-600 px-6 py-3 rounded-full"
-            >
-              <Text className="text-white font-semibold">Retry</Text>
-            </TouchableOpacity>
+        {/* Fallback: Featured Products if no collections */}
+        {collections.length === 0 && (
+          <View className="px-4 mb-6">
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-lg font-bold text-black">Featured Products</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/categories')}>
+                <Text className="text-purple-600 font-semibold">View All Categories</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {getProductsForCategory(selectedCategory).map((product) => (
+                <View key={product.id} className="mr-4 w-48">
+                  <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+                    <View className="relative mb-3">
+                      <Image
+                        source={{ uri: product.image }}
+                        className="w-full h-40 rounded-xl"
+                        resizeMode="cover"
+                      // Removed console.logs for better performance
+                      />
+                      <TouchableOpacity
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          handleWishlist(product);
+                        }}
+                        className="absolute top-2 right-2 w-8 h-8 bg-white rounded-full items-center justify-center shadow-sm"
+                      >
+                        <FontAwesome
+                          name={isInWishlist(product.id) ? 'heart' : 'heart-o'}
+                          size={16}
+                          color="#EF4444"
+                        />
+                      </TouchableOpacity>
+                    </View>
+                    <Text className="text-sm font-medium text-black mb-1" numberOfLines={2}>
+                      {product.title}
+                    </Text>
+                    <Text className="text-lg font-bold text-black">{product.price}</Text>
+                    <TouchableOpacity
+                      onPress={() => handleAddToCart(product)}
+                      className="mt-3 bg-black rounded-lg py-2 px-3"
+                    >
+                      <Text className="text-white text-center font-semibold text-sm">
+                        {isInCart(product.id) ? 'VIEW CART' : 'ADD TO CART'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
           </View>
         )}
 
@@ -968,3 +899,131 @@ export default function HomeScreen() {
     </View>
   );
 }
+
+const homeScroll = StyleSheet.create({
+  content: {
+    flexGrow: 1,
+    paddingBottom: 12,
+  },
+});
+
+const homeStyles = StyleSheet.create({
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    marginBottom: 8,
+  },
+  topBarSide: {
+    minWidth: 48,
+    justifyContent: 'center',
+  },
+  bagBtn: {
+    padding: 6,
+    position: 'relative',
+  },
+  bagBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  bagBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  headerBlock: {
+    paddingBottom: 12,
+    alignItems: 'center',
+  },
+  overline: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 2.5,
+    color: HOME_MUTED,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  /** Same typographic voice as `overline` (DISCOVER): uppercase, tight sans, letter-spaced */
+  brandTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: 3.5,
+    color: HOME_TEXT,
+    textTransform: 'uppercase',
+    textAlign: 'center',
+    marginTop: 4,
+    paddingHorizontal: 8,
+  },
+  /** Accent rule under the wordmark */
+  brandRule: {
+    width: 112,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: HOME_TEXT,
+    opacity: 0.88,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  catItem: {
+    marginRight: 28,
+    paddingBottom: 10,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  catItemActive: {
+    borderBottomColor: HOME_TEXT,
+  },
+  /** Same as former subtitle line: 15 / 22, neutral sans */
+  catLabel: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '500',
+    letterSpacing: 0.15,
+    color: HOME_MUTED,
+  },
+  catLabelActive: {
+    color: HOME_TEXT,
+    fontWeight: '600',
+  },
+  /** No box: same bg as screen, no border — icon uses HOME_MUTED like below */
+  searchCard: {
+    marginTop: 12,
+    marginBottom: 8,
+    backgroundColor: HOME_BG,
+    borderWidth: 0,
+    borderRadius: 0,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 0,
+  },
+  searchInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingLeft: HOME_SEARCH_INSET_LEFT,
+    paddingRight: 0,
+  },
+  searchIconWrap: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  searchPlaceholder: {
+    flex: 1,
+    fontSize: 15,
+    color: '#9CA3AF',
+  },
+});

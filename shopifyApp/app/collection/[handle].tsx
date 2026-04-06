@@ -1,14 +1,154 @@
-import { ScrollView, View, Text, TouchableOpacity, Image, FlatList, Alert, Modal, TextInput } from 'react-native';
+import {
+    ScrollView,
+    View,
+    Text,
+    TouchableOpacity,
+    Image,
+    FlatList,
+    Alert,
+    Modal,
+    TextInput,
+    Pressable,
+    StyleSheet,
+} from 'react-native';
 import Slider from '@react-native-community/slider';
-import { useState, useEffect, useCallback } from 'react';
-import { FontAwesome } from '@expo/vector-icons';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FontAwesome, Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import ToastMessage from '../../components/ToastMessage';
+import { HeaderBackButton } from '@/components/HeaderBackButton';
 import { fetchProductsByHandle } from '@/api/shopify';
 import { logger } from '@/utils/logger';
 import { resolveVariantId } from '@/utils/variantResolver';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+
+const COL_TEXT = '#111827';
+const COL_MUTED = '#6B7280';
+/** Large tap target — padding + z-index so list doesn’t eat touches */
+const HEADER_ICON_BTN = 64;
+const HEADER_TAP_PAD = 12;
+
+const collectionStyles = StyleSheet.create({
+    headerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingBottom: 12,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#E5E7EB',
+        backgroundColor: APP_SCREEN_BACKGROUND,
+        zIndex: 20,
+        elevation: 20,
+    },
+    headerSide: {
+        minWidth: HEADER_ICON_BTN + HEADER_TAP_PAD * 2,
+        minHeight: HEADER_ICON_BTN + HEADER_TAP_PAD * 2,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    headerTapPad: {
+        padding: HEADER_TAP_PAD,
+        margin: -HEADER_TAP_PAD,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    headerTitle: {
+        flex: 1,
+        fontSize: 17,
+        fontWeight: '700',
+        color: COL_TEXT,
+        textAlign: 'center',
+    },
+    headerIconBtn: {
+        width: HEADER_ICON_BTN,
+        height: HEADER_ICON_BTN,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: 'transparent',
+    },
+    headerIconBtnActive: {
+        backgroundColor: 'transparent',
+    },
+    filterBadge: {
+        position: 'absolute',
+        top: 10,
+        right: 10,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: COL_TEXT,
+        borderWidth: 2,
+        borderColor: APP_SCREEN_BACKGROUND,
+    },
+    modalRoot: {
+        flex: 1,
+        justifyContent: 'flex-end',
+    },
+    modalBackdrop: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(17, 24, 39, 0.45)',
+    },
+    modalSheet: {
+        backgroundColor: '#FFFFFF',
+        borderTopLeftRadius: 22,
+        borderTopRightRadius: 22,
+        height: '82%',
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 16,
+        elevation: 24,
+    },
+    modalHandle: {
+        alignSelf: 'center',
+        width: 40,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: '#D1D5DB',
+        marginTop: 10,
+        marginBottom: 8,
+    },
+    navIconWrap: {
+        width: 32,
+        height: 32,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 8,
+    },
+    modalCloseBtn: {
+        width: 56,
+        height: 56,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'transparent',
+    },
+    searchRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: APP_SCREEN_BACKGROUND,
+        marginHorizontal: 16,
+        marginBottom: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 12,
+        borderRadius: 14,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(17, 24, 39, 0.08)',
+    },
+    searchIconBox: {
+        width: 36,
+        height: 36,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 8,
+    },
+    filterNavRow: {
+        minHeight: 58,
+    },
+});
 
 // Product interface
 interface Product {
@@ -34,7 +174,8 @@ interface Product {
 export default function CollectionScreen() {
     const router = useRouter();
     const pathname = usePathname();
-    const { handle, returnTo } = useLocalSearchParams<{ handle: string; returnTo?: string }>();
+    const insets = useSafeAreaInsets();
+    const { handle } = useLocalSearchParams<{ handle: string }>();
     const [products, setProducts] = useState<Product[]>([]);
     const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
@@ -42,7 +183,7 @@ export default function CollectionScreen() {
     const [toastVisible, setToastVisible] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
     const [showFilters, setShowFilters] = useState(false);
-    const [selectedFilter, setSelectedFilter] = useState('Type');
+    const [selectedFilter, setSelectedFilter] = useState('Brand');
     const [searchQuery, setSearchQuery] = useState('');
     const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
     const [showSuggestions, setShowSuggestions] = useState(false);
@@ -53,6 +194,18 @@ export default function CollectionScreen() {
     const [sortBy, setSortBy] = useState('featured');
     const { cart, addToCart } = useCart();
     const { addToWishlist, isInWishlist } = useWishlist();
+
+    const collectionFiltersActive = useMemo(() => {
+        return (
+            selectedBrands.length > 0 ||
+            sortBy !== 'featured' ||
+            searchQuery.trim().length > 0 ||
+            priceRange[0] > 0 ||
+            (maxPrice > 0 && priceRange[1] < maxPrice)
+        );
+    }, [selectedBrands, sortBy, searchQuery, priceRange, maxPrice]);
+
+    const headerPadTop = Math.max(insets.top + 8, 44);
 
     // Get unique brands from products
     const getUniqueBrands = () => {
@@ -316,7 +469,18 @@ export default function CollectionScreen() {
     const renderProduct = ({ item }: { item: Product }) => (
         <TouchableOpacity
             className="w-1/2 p-2"
-            onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id, from: 'collection', returnTo: pathname } })}
+            onPress={() => {
+                const collectionHandle = Array.isArray(handle) ? handle[0] : handle;
+                router.push({
+                    pathname: '/(tabs)/product-details',
+                    params: {
+                        id: item.id,
+                        from: 'collection',
+                        returnTo: pathname,
+                        ...(collectionHandle ? { collectionHandle } : {}),
+                    },
+                });
+            }}
         >
             <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
                 <View className="relative mb-3">
@@ -366,42 +530,57 @@ export default function CollectionScreen() {
 
     if (loading) {
         return (
-            <View className="flex-1 justify-center items-center bg-white">
+            <View className="flex-1 justify-center items-center" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
                 <Text className="text-gray-500">Loading products...</Text>
             </View>
         );
     }
 
     return (
-        <View className="flex-1 bg-white">
+        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
             <ToastMessage visible={toastVisible} message={toastMessage} />
 
-            {/* Header */}
-            <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
-                <TouchableOpacity
-                    onPress={() => {
-                        // Use requestAnimationFrame for instant response
-                        requestAnimationFrame(() => {
+            {/* Header — same icon treatment as product list */}
+            <View style={[collectionStyles.headerRow, { paddingTop: headerPadTop }]}>
+                <View style={collectionStyles.headerSide}>
+                    <HeaderBackButton
+                        iconColor={COL_TEXT}
+                        style={collectionStyles.headerTapPad}
+                        onPress={() => {
                             if (router.canGoBack()) {
                                 router.back();
-                            } else {
-                                const returnToParam = Array.isArray(returnTo) ? returnTo[0] : returnTo;
-                                if (returnToParam && returnToParam !== pathname && returnToParam.startsWith('/')) {
-                                    router.push(returnToParam as any);
-                                } else {
-                                    router.push('/(tabs)/');
-                                }
                             }
-                        });
-                    }}
-                    activeOpacity={0.3}
-                >
-                    <FontAwesome name="arrow-left" size={28} color="#000" />
-                </TouchableOpacity>
-                <Text className="text-lg font-bold text-black">{collectionTitle}</Text>
-                <TouchableOpacity onPress={() => setShowFilters(true)}>
-                    <FontAwesome name="sliders" size={20} color="#000" />
-                </TouchableOpacity>
+                        }}
+                    />
+                </View>
+                <Text style={collectionStyles.headerTitle} numberOfLines={1}>
+                    {collectionTitle}
+                </Text>
+                <View style={collectionStyles.headerSide}>
+                    <Pressable
+                        onPress={() => setShowFilters(true)}
+                        android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: true, radius: 52 }}
+                        style={({ pressed }) => [
+                            collectionStyles.headerTapPad,
+                            { opacity: pressed ? 0.88 : 1 },
+                        ]}
+                        hitSlop={{ top: 28, bottom: 28, left: 28, right: 28 }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Open filters"
+                    >
+                        <View
+                            style={[
+                                collectionStyles.headerIconBtn,
+                                collectionFiltersActive && collectionStyles.headerIconBtnActive,
+                            ]}
+                        >
+                            <Ionicons name="funnel-outline" size={30} color={COL_TEXT} />
+                            {collectionFiltersActive ? (
+                                <View style={collectionStyles.filterBadge} pointerEvents="none" />
+                            ) : null}
+                        </View>
+                    </Pressable>
+                </View>
             </View>
 
             {/* Products Grid */}
@@ -418,52 +597,54 @@ export default function CollectionScreen() {
             <Modal
                 visible={showFilters}
                 animationType="slide"
-                transparent={true}
+                transparent
                 onRequestClose={() => setShowFilters(false)}
             >
-                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-                    <View style={{
-                        position: 'absolute',
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        backgroundColor: 'white',
-                        borderTopLeftRadius: 20,
-                        borderTopRightRadius: 20,
-                        height: '80%',
-                    }}>
-                        {/* Header */}
-                        <View style={{
-                            flexDirection: 'row',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            padding: 20,
-                            borderBottomWidth: 1,
-                            borderBottomColor: '#E5E7EB'
-                        }}>
-                            <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#000' }}>
-                                Filter and Sort
+                <View style={collectionStyles.modalRoot}>
+                    <Pressable
+                        style={collectionStyles.modalBackdrop}
+                        onPress={() => setShowFilters(false)}
+                    />
+                    <View style={collectionStyles.modalSheet}>
+                        <View style={collectionStyles.modalHandle} />
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                paddingHorizontal: 20,
+                                paddingBottom: 14,
+                                borderBottomWidth: StyleSheet.hairlineWidth,
+                                borderBottomColor: '#E5E7EB',
+                            }}
+                        >
+                            <Text style={{ fontSize: 20, fontWeight: '800', color: COL_TEXT, letterSpacing: -0.3 }}>
+                                Filters
                             </Text>
-                            <TouchableOpacity onPress={() => setShowFilters(false)}>
-                                <FontAwesome name="times" size={20} color="#000" />
-                            </TouchableOpacity>
+                            <Pressable
+                                onPress={() => setShowFilters(false)}
+                                hitSlop={{ top: 24, bottom: 24, left: 24, right: 24 }}
+                                android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: true, radius: 36 }}
+                                style={({ pressed }) => [
+                                    collectionStyles.modalCloseBtn,
+                                    { opacity: pressed ? 0.75 : 1 },
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityLabel="Close"
+                            >
+                                <Ionicons name="close" size={30} color={COL_TEXT} />
+                            </Pressable>
                         </View>
 
-                        {/* Search Bar */}
-                        <View style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            backgroundColor: '#F9FAFB',
-                            margin: 20,
-                            paddingHorizontal: 15,
-                            paddingVertical: 12,
-                            borderRadius: 8
-                        }}>
-                            <FontAwesome name="search" size={16} color="#9CA3AF" />
+                        <View style={collectionStyles.searchRow}>
+                            <View style={collectionStyles.searchIconBox}>
+                                <Ionicons name="search" size={20} color={COL_MUTED} />
+                            </View>
                             <TextInput
-                                style={{ marginLeft: 10, flex: 1, fontSize: 16 }}
+                                style={{ flex: 1, fontSize: 16, color: COL_TEXT, paddingVertical: 0 }}
                                 placeholder="Search by title"
                                 placeholderTextColor="#9CA3AF"
+                                underlineColorAndroid="transparent"
                                 value={searchQuery}
                                 onChangeText={(text) => {
                                     setSearchQuery(text);
@@ -514,28 +695,50 @@ export default function CollectionScreen() {
                         <View style={{ flex: 1, flexDirection: 'row' }}>
                             {/* Left Side - Filter Categories */}
                             <View style={{
-                                width: 120,
-                                borderRightWidth: 1,
-                                borderRightColor: '#E5E7EB'
+                                width: 148,
+                                borderRightWidth: StyleSheet.hairlineWidth,
+                                borderRightColor: '#E5E7EB',
                             }}>
-                                {['Brand', 'Price', 'Sort'].map((filter) => (
+                                {(
+                                    [
+                                        { id: 'Brand' as const, icon: 'tags' as const },
+                                        { id: 'Price' as const, icon: 'money' as const },
+                                        { id: 'Sort' as const, icon: 'sort' as const },
+                                    ] as const
+                                ).map(({ id: filter, icon }) => (
                                     <TouchableOpacity
                                         key={filter}
                                         onPress={() => setSelectedFilter(filter)}
-                                        style={{
-                                            padding: 15,
-                                            borderBottomWidth: 1,
-                                            borderBottomColor: '#F3F4F6',
-                                            backgroundColor: selectedFilter === filter ? '#F9FAFB' : 'white',
-                                            borderLeftWidth: selectedFilter === filter ? 3 : 0,
-                                            borderLeftColor: selectedFilter === filter ? '#000' : 'transparent'
-                                        }}
+                                        activeOpacity={0.75}
+                                        hitSlop={{ top: 10, bottom: 10, left: 4, right: 8 }}
+                                        style={[
+                                            collectionStyles.filterNavRow,
+                                            {
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                paddingHorizontal: 12,
+                                                borderBottomWidth: 1,
+                                                borderBottomColor: '#F3F4F6',
+                                                backgroundColor: selectedFilter === filter ? APP_SCREEN_BACKGROUND : '#FFFFFF',
+                                                borderLeftWidth: selectedFilter === filter ? 3 : 0,
+                                                borderLeftColor: selectedFilter === filter ? COL_TEXT : 'transparent',
+                                            },
+                                        ]}
                                     >
-                                        <Text style={{
-                                            fontSize: 14,
-                                            color: selectedFilter === filter ? '#000' : '#6B7280',
-                                            fontWeight: selectedFilter === filter ? '600' : '400'
-                                        }}>
+                                        <View style={collectionStyles.navIconWrap}>
+                                            <FontAwesome
+                                                name={icon}
+                                                size={16}
+                                                color={selectedFilter === filter ? COL_TEXT : COL_MUTED}
+                                            />
+                                        </View>
+                                        <Text
+                                            style={{
+                                                fontSize: 14,
+                                                color: selectedFilter === filter ? COL_TEXT : COL_MUTED,
+                                                fontWeight: selectedFilter === filter ? '700' : '500',
+                                            }}
+                                        >
                                             {filter}
                                         </Text>
                                     </TouchableOpacity>

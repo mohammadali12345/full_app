@@ -33,8 +33,9 @@ export async function addToWishlist(params: {
 }
 
 export async function removeFromWishlist(productGid: string): Promise<{ message: string }> {
-    return apiFetch<{ message: string }>(endpoints.wishlist.remove(productGid), {
-        method: "DELETE",
+    return apiFetch<{ message: string }>(endpoints.wishlist.remove, {
+        method: "POST",
+        body: JSON.stringify({ productGid }),
     });
 }
 

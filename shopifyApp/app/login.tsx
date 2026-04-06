@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, KeyboardAvo
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { Link } from 'expo-router';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 export default function LoginScreen() {
     const { login, loading } = useAuth();
@@ -85,7 +86,7 @@ export default function LoginScreen() {
     };
 
     return (
-        <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <View style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
             <ScrollView
                 style={{ flex: 1 }}
                 contentContainerStyle={{ padding: 24, paddingBottom: 200 }}
@@ -163,7 +164,7 @@ export default function LoginScreen() {
                 bottom: 0,
                 left: 0,
                 right: 0,
-                backgroundColor: '#fff',
+                backgroundColor: APP_SCREEN_BACKGROUND,
                 padding: 24,
                 borderTopWidth: 1,
                 borderTopColor: '#E5E7EB',

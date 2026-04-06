@@ -11,6 +11,7 @@ import { FontAwesome } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useLoyalty } from '@/hooks/useLoyalty';
 import { formatPoints } from '@/utils/format';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 export default function RewardsScreen() {
     const router = useRouter();
@@ -33,7 +34,7 @@ export default function RewardsScreen() {
     }
 
     return (
-        <View className="flex-1 bg-white">
+        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
             <ScrollView
                 className="flex-1 px-4 pt-6"
                 refreshControl={

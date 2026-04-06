@@ -13,6 +13,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { getOrder, Order } from '@/api/orders';
 import BackButton from '@/components/BackButtons';
 import { logger } from '@/utils/logger';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 export default function OrderDetailsScreen() {
     const router = useRouter();
@@ -92,14 +93,14 @@ export default function OrderDetailsScreen() {
     }
 
     return (
-        <View className="flex-1 bg-white">
+        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
             <ScrollView
                 className="flex-1 px-4 pt-6"
                 refreshControl={
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }
             >
-                <BackButton title="Order Details" />
+                <BackButton title="Order Details" fallbackRoute="/(tabs)/orders" />
 
                 {/* Order Header */}
                 <View className="bg-white border border-gray-200 rounded-lg p-4 mb-4 shadow-sm">

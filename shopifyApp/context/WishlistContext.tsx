@@ -3,6 +3,7 @@ import { addToWishlist as addToWishlistAPI, removeFromWishlist as removeFromWish
 import { useAuth } from '@/hooks/useAuth';
 import { storage, KEYS } from '@/utils/storage';
 import { logger } from '@/utils/logger';
+import { normalizeShopifyProductGid } from '@/utils/productGid';
 
 type WishlistItem = {
     id: string;
@@ -28,7 +29,7 @@ const WishlistContext = createContext<WishlistContextType | undefined>(undefined
 export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
     const [loading, setLoading] = useState(false);
-    const { user } = useAuth();
+    const { user, logout } = useAuth();
 
     // Load local wishlist on mount
     useEffect(() => {
@@ -106,14 +107,18 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
                 const response = await getWishlist();
                 setWishlist(response.wishlist);
             } catch (fetchError: any) {
-                // If fetch fails, keep local wishlist items
                 if (fetchError?.status === 401) {
-                    logger.warn('Authentication required for wishlist, using local items');
-                    // Keep local items if auth fails
-                } else {
-                    logger.error('Failed to fetch wishlist:', fetchError);
+                    // Stale JWT or revoked session — stop spamming /wishlist and align app state
+                    logger.warn('Wishlist: session invalid; signing out locally. Use local wishlist until you sign in again.');
+                    try {
+                        await logout();
+                    } catch {
+                        /* ignore */
+                    }
+                    await loadLocalWishlist();
+                    return;
                 }
-                // Don't clear wishlist on error, keep what we have
+                logger.error('Failed to fetch wishlist:', fetchError);
             }
 
         } catch (error: any) {
@@ -137,16 +142,16 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     }, [user]);
 
     const addToWishlist = async (item: { productGid: string; title?: string; price?: string; imageUrl?: string }) => {
-        // Validate productGid
-        if (!item.productGid || item.productGid.trim() === '') {
+        const productGid = normalizeShopifyProductGid(item.productGid);
+        if (!productGid) {
             logger.error('ProductGid is empty or invalid:', item.productGid);
             throw new Error('Product ID is required');
         }
 
         // Create wishlist item
         const wishlistItem: WishlistItem = {
-            id: `local_${Date.now()}_${item.productGid}`,
-            productGid: item.productGid,
+            id: `local_${Date.now()}_${productGid}`,
+            productGid,
             title: item.title,
             price: item.price,
             imageUrl: item.imageUrl,
@@ -163,47 +168,39 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
 
         try {
             // User is logged in, add to server
-            const response = await addToWishlistAPI(item);
+            const response = await addToWishlistAPI({ ...item, productGid });
             setWishlist(prev => [...prev, response.item]);
         } catch (error: any) {
             logger.error('Failed to add to server wishlist:', error);
 
-            // Check if it's an authentication error (including "Invalid credentials")
-            const isAuthError = error?.message?.includes('auth') || 
-                               error?.message?.includes('credentials') || 
-                               error?.message?.includes('Invalid credentials') ||
-                               error?.status === 401 ||
-                               error?.status === 403;
-
-            if (isAuthError) {
-                // For auth errors, save locally and don't throw - allow guest wishlist
-                logger.warn('User not authenticated, saving wishlist item locally');
-                const updatedWishlist = [...wishlist, wishlistItem];
-                setWishlist(updatedWishlist);
-                await saveLocalWishlist(updatedWishlist);
-                return; // Silently succeed for guest users
+            // Check if it's an authentication error
+            if (error?.message?.includes('auth') || error?.status === 401) {
+                throw new Error('Please sign in to save items to your wishlist');
             }
 
             // Check for network errors
             if (error?.message?.includes('network') || error?.message?.includes('timeout') || error?.message?.includes('fetch')) {
-                // Fallback to local storage on network errors
-                const updatedWishlist = [...wishlist, wishlistItem];
-                setWishlist(updatedWishlist);
-                await saveLocalWishlist(updatedWishlist);
-                return; // Silently succeed, item saved locally
+                throw new Error('Network error. Please check your connection and try again');
             }
 
-            // Fallback to local storage if server fails for any other reason
+            // Fallback to local storage if server fails
             const updatedWishlist = [...wishlist, wishlistItem];
             setWishlist(updatedWishlist);
             await saveLocalWishlist(updatedWishlist);
-            // Don't throw - item is saved locally, user can continue
+            throw new Error('Failed to sync with server. Item saved locally.');
         }
     };
 
-    const removeFromWishlist = async (productGid: string) => {
+    const removeFromWishlist = async (productGidRaw: string) => {
+        const productGid = normalizeShopifyProductGid(productGidRaw);
+        if (!productGid) {
+            throw new Error('Product ID is required');
+        }
+
         // Remove from local state immediately
-        const updatedWishlist = wishlist.filter(item => item.productGid !== productGid);
+        const updatedWishlist = wishlist.filter(
+            item => normalizeShopifyProductGid(item.productGid) !== productGid
+        );
         setWishlist(updatedWishlist);
 
         if (!user) {
@@ -233,8 +230,10 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const isInWishlist = (productGid: string) => {
-        return wishlist.some(item => item.productGid === productGid);
+    const isInWishlist = (productGidRaw: string) => {
+        const productGid = normalizeShopifyProductGid(productGidRaw);
+        if (!productGid) return false;
+        return wishlist.some(item => normalizeShopifyProductGid(item.productGid) === productGid);
     };
 
     return (

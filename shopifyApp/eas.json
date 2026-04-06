@@ -21,6 +21,13 @@
             },
             "android": {
                 "buildType": "apk"
+            },
+            "env": {
+                "EXPO_PUBLIC_API_URL": "https://faceshine.onrender.com",
+                "EXPO_PUBLIC_USE_BACKEND": "true",
+                "EXPO_PUBLIC_SHOP_DOMAIN": "faceshine.me",
+                "EXPO_PUBLIC_STOREFRONT_DOMAIN": "face-shine1.myshopify.com",
+                "EXPO_PUBLIC_EXPO_PROJECT_ID": "5105cf4e-ff8d-4e9f-b604-2c7b1fd89347"
             }
         },
         "production": {
@@ -29,6 +36,13 @@
             },
             "android": {
                 "buildType": "apk"
+            },
+            "env": {
+                "EXPO_PUBLIC_API_URL": "https://faceshine.onrender.com",
+                "EXPO_PUBLIC_USE_BACKEND": "true",
+                "EXPO_PUBLIC_SHOP_DOMAIN": "faceshine.me",
+                "EXPO_PUBLIC_STOREFRONT_DOMAIN": "face-shine1.myshopify.com",
+                "EXPO_PUBLIC_EXPO_PROJECT_ID": "5105cf4e-ff8d-4e9f-b604-2c7b1fd89347"
             }
         }
     },

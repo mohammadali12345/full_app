@@ -1,6 +1,6 @@
 // import 'nativewind/tailwind.css';
 
-// import 'react-native-gesture-handler';
+import 'react-native-gesture-handler';
 // import 'react-native-reanimated'; // must be first
 
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -19,6 +19,17 @@ import OfflineBanner from '@/components/OfflineBanner';
 import { enablePushRegistration } from '@/hooks/usePushNotifications';
 import { logger } from '@/utils/logger';
 import * as Notifications from 'expo-notifications';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
 
 SplashScreen.preventAutoHideAsync();
 
@@ -44,41 +55,16 @@ export default function RootLayout() {
       SplashScreen.hideAsync();
       setTimeout(() => setShowWelcome(false), 3000); // Wait 3 sec then move to tabs
 
-      // Configure notification handler
-      Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-          shouldShowAlert: true,
-          shouldPlaySound: true,
-          shouldSetBadge: true,
-        }),
-      });
-
-      // Set up notification listeners
-      const notificationReceivedListener = Notifications.addNotificationReceivedListener(notification => {
-        logger.log('[App] Notification received:', notification);
-      });
-
-      const notificationResponseListener = Notifications.addNotificationResponseReceivedListener(response => {
-        logger.log('[App] Notification tapped:', response);
-        // Handle notification tap - navigate to relevant screen if needed
-      });
-
       // Register for push notifications on app start (works for guests too)
       (async () => {
         try {
           await enablePushRegistration();
           logger.log('[App] Push notifications registered');
         } catch (error) {
-          // Silently fail - user might deny permissions or be on web/Expo Go
+          // Silently fail - user might deny permissions or be on web
           logger.error('[App] Push notification registration failed:', error);
         }
       })();
-
-      // Cleanup listeners
-      return () => {
-        Notifications.removeNotificationSubscription(notificationReceivedListener);
-        Notifications.removeNotificationSubscription(notificationResponseListener);
-      };
     }
   }, [loaded]);
 
@@ -92,8 +78,8 @@ function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
     ...DefaultTheme,
     colors: {
       ...DefaultTheme.colors,
-      background: '#ffffff',
-      card: '#ffffff',
+      background: APP_SCREEN_BACKGROUND,
+      card: APP_SCREEN_BACKGROUND,
       text: '#111111',
       border: '#E5E7EB',
       primary: '#111111',
@@ -101,28 +87,30 @@ function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
   };
 
   return (
-    <ErrorBoundary>
-      <AuthProvider>
-        <CartProvider>
-          <WishlistProvider>
-            <ThemeProvider value={lightTheme}>
-              <OfflineBanner />
-              <Stack
-                initialRouteName={showWelcome ? 'welcome' : '(tabs)'}
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: '#ffffff' },
-                }}
-              >
-                <Stack.Screen name="welcome" />
-                <Stack.Screen name="login" />
-                <Stack.Screen name="signup" />
-                <Stack.Screen name="(tabs)" />
-              </Stack>
-            </ThemeProvider>
-          </WishlistProvider>
-        </CartProvider>
-      </AuthProvider>
-    </ErrorBoundary>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
+      <ErrorBoundary>
+        <AuthProvider>
+          <CartProvider>
+            <WishlistProvider>
+              <ThemeProvider value={lightTheme}>
+                <OfflineBanner />
+                <Stack
+                  initialRouteName={showWelcome ? 'welcome' : '(tabs)'}
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: APP_SCREEN_BACKGROUND },
+                  }}
+                >
+                  <Stack.Screen name="welcome" />
+                  <Stack.Screen name="login" />
+                  <Stack.Screen name="signup" />
+                  <Stack.Screen name="(tabs)" />
+                </Stack>
+              </ThemeProvider>
+            </WishlistProvider>
+          </CartProvider>
+        </AuthProvider>
+      </ErrorBoundary>
+    </GestureHandlerRootView>
   );
 }

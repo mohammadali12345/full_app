@@ -16,6 +16,7 @@ import { useCart } from '@/context/CartContext';
 import { EmptyWishlist } from '@/components/EmptyStates';
 import { fetchProductById } from '../../api/shopify';
 import { logger } from '@/utils/logger';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 interface WishlistItem {
     id: string;
@@ -121,14 +122,14 @@ export default function WishlistScreen() {
 
     if (authLoading) {
         return (
-            <View className="flex-1 justify-center items-center bg-white">
+            <View className="flex-1 justify-center items-center" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
                 <Text className="text-gray-500">Loading...</Text>
             </View>
         );
     }
 
     return (
-        <View className="flex-1 bg-white">
+        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
             {/* Header */}
             <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
                 <Text className="text-xl font-bold text-black">My Wishlist</Text>

@@ -8,22 +8,49 @@ const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
 const ADMIN_API_URL = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}`;
 const r = (0, express_1.Router)();
 const upstreamFail = (res, e) => res.status(502).json({ message: "Shopify upstream failed", error: String(e) });
-r.get("/products", async (_req, res) => {
-    const q = `{
-    products(first: 20) {
-      edges {
-        node {
+const PRODUCT_LIST_NODE_FIELDS = `
           id
           title
           description
+          productType
+          tags
           images(first: 1) { edges { node { url } } }
           variants(first: 1) { edges { node { id price { amount currencyCode } } } }
+`;
+r.get("/products", async (req, res) => {
+    const productTypeRaw = typeof req.query.productType === "string" ? req.query.productType.trim() : "";
+    const limitParsed = parseInt(String(req.query.limit ?? ""), 10);
+    const first = Number.isFinite(limitParsed)
+        ? Math.min(50, Math.max(1, limitParsed))
+        : productTypeRaw
+            ? 24
+            : 20;
+    try {
+        if (productTypeRaw) {
+            const q = `query ($search: String!, $first: Int!) {
+        products(first: $first, query: $search) {
+          edges {
+            node {
+${PRODUCT_LIST_NODE_FIELDS}
+            }
+          }
+        }
+      }`;
+            const escaped = productTypeRaw.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+            const search = `product_type:"${escaped}"`;
+            const json = await (0, shopify_1.sf)(q, { search, first });
+            return res.json(json);
+        }
+        const q = `query ($first: Int!) {
+      products(first: $first) {
+        edges {
+          node {
+${PRODUCT_LIST_NODE_FIELDS}
+          }
         }
       }
-    }
-  }`;
-    try {
-        const json = await (0, shopify_1.sf)(q);
+    }`;
+        const json = await (0, shopify_1.sf)(q, { first });
         return res.json(json);
     }
     catch (e) {
@@ -101,14 +128,36 @@ r.get("/search", async (req, res) => {
         return upstreamFail(res, e);
     }
 });
-r.get("/products/:id", async (req, res) => {
-    let productId = req.params.id;
-    // Handle URL encoded GIDs
-    productId = decodeURIComponent(productId);
-    // Ensure the ID is a proper GID format
-    if (!productId.startsWith('gid://')) {
+function normalizeProductIdParam(raw) {
+    let productId = decodeURIComponent(raw);
+    if (!productId.startsWith("gid://")) {
         productId = `gid://shopify/Product/${productId}`;
     }
+    return productId;
+}
+r.get("/products/:id/recommendations", async (req, res) => {
+    const productId = normalizeProductIdParam(req.params.id);
+    const q = `query ($productId: ID!) {
+    productRecommendations(productId: $productId) {
+      id
+      title
+      productType
+      tags
+      images(first: 1) { edges { node { url } } }
+      variants(first: 1) { edges { node { id price { amount currencyCode } availableForSale } } }
+    }
+  }`;
+    try {
+        const json = await (0, shopify_1.sf)(q, { productId });
+        const list = json.productRecommendations ?? [];
+        return res.json({ products: list });
+    }
+    catch (e) {
+        return upstreamFail(res, e);
+    }
+});
+r.get("/products/:id", async (req, res) => {
+    const productId = normalizeProductIdParam(req.params.id);
     const q = `query ($id: ID!) {
     product(id: $id) {
       id
@@ -117,7 +166,7 @@ r.get("/products/:id", async (req, res) => {
       productType
       tags
       images(first: 10) { edges { node { url } } }
-      variants(first: 10) { edges { node { id title price { amount currencyCode } availableForSale } } }
+      variants(first: 25) { edges { node { id title price { amount currencyCode } availableForSale selectedOptions { name value } } } }
       priceRange {
         minVariantPrice {
           amount
@@ -132,6 +181,15 @@ r.get("/products/:id", async (req, res) => {
         id
         name
         values
+      }
+      collections(first: 20) {
+        edges {
+          node {
+            id
+            handle
+            title
+          }
+        }
       }
     }
   }`;
@@ -383,15 +441,29 @@ r.get("/categories", async (req, res) => {
                         break;
                     }
                 }
-                // Get sample products (first few for preview)
-                const sampleProducts = firstBatch.slice(0, productsPerCollection).map((p) => ({
-                    id: p.node.id,
-                    title: p.node.title,
-                    image: p.node.images?.edges?.[0]?.node?.url || null,
-                    price: p.node.priceRange?.minVariantPrice?.amount
-                        ? `$${parseFloat(p.node.priceRange.minVariantPrice.amount).toFixed(2)}`
-                        : "$0.00"
-                }));
+                // Get sample products (first few for preview) — flat array for mobile (not GraphQL edges shape)
+                const sampleProducts = firstBatch.slice(0, productsPerCollection).map((p) => {
+                    const v = p.node.variants?.edges?.[0]?.node;
+                    return {
+                        id: p.node.id,
+                        title: p.node.title,
+                        image: p.node.images?.edges?.[0]?.node?.url || null,
+                        price: p.node.priceRange?.minVariantPrice?.amount
+                            ? `$${parseFloat(p.node.priceRange.minVariantPrice.amount).toFixed(2)}`
+                            : "$0.00",
+                        variantId: v?.id ?? null,
+                        availableForSale: Boolean(p.node.availableForSale) && Boolean(v?.availableForSale ?? true),
+                        variants: (p.node.variants?.edges ?? []).map((ve) => ({
+                            id: ve.node.id,
+                            title: ve.node.title || "Default Title",
+                            price: {
+                                amount: ve.node.price?.amount || "0.00",
+                                currencyCode: ve.node.price?.currencyCode || "USD",
+                            },
+                            availableForSale: ve.node.availableForSale,
+                        })),
+                    };
+                });
                 return {
                     ...collection,
                     products: sampleProducts,
@@ -620,7 +692,7 @@ r.post("/collections/:handle/filters", async (req, res) => {
   }`;
     try {
         const json = await (0, shopify_1.sf)(q, { handle });
-        const edges = json?.data?.collectionByHandle?.products?.edges ?? [];
+        const edges = json?.collectionByHandle?.products?.edges ?? [];
         const items = edges.map((e) => ({
             id: e.node.id,
             title: e.node.title,

@@ -5,6 +5,15 @@ import { sf } from "../lib/shopify";
 
 const r = Router();
 
+function normalizeProductGid(gid: string): string {
+  const t = gid.trim();
+  if (!t) return t;
+  if (t.startsWith("gid://shopify/Product/")) return t;
+  if (t.startsWith("gid://")) return t;
+  if (/^\d+$/.test(t)) return `gid://shopify/Product/${t}`;
+  return t;
+}
+
 // Get user's wishlist
 r.get("/", auth, async (req: Request, res: Response) => {
   try {
@@ -108,16 +117,18 @@ r.post("/add", auth, async (req: Request, res: Response) => {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    if (!productGid) {
+    if (!productGid || typeof productGid !== "string") {
       return res.status(400).json({ error: "Product ID is required" });
     }
+
+    const canonicalGid = normalizeProductGid(productGid);
 
     // Check if item already exists in wishlist
     const existingItem = await prisma.wishlistItem.findUnique({
       where: {
         userId_productGid: {
           userId,
-          productGid
+          productGid: canonicalGid
         }
       }
     });
@@ -157,7 +168,7 @@ r.post("/add", auth, async (req: Request, res: Response) => {
           }
         `;
 
-        const data = await sf(query, { id: productGid });
+        const data = await sf(query, { id: canonicalGid });
 
         if (data.product) {
           productTitle = productTitle || data.product.title;
@@ -172,7 +183,7 @@ r.post("/add", auth, async (req: Request, res: Response) => {
     const wishlistItem = await prisma.wishlistItem.create({
       data: {
         userId,
-        productGid,
+        productGid: canonicalGid,
         title: productTitle,
         imageUrl: productImageUrl,
         price: productPrice
@@ -189,11 +200,41 @@ r.post("/add", auth, async (req: Request, res: Response) => {
   }
 });
 
+// Remove by JSON body (avoids path-encoding issues with gid://… in some clients/proxies)
+r.post("/remove", auth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.userId;
+    const raw = req.body?.productGid;
+    const productGid = typeof raw === "string" ? normalizeProductGid(raw) : "";
+
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    if (!productGid) {
+      return res.status(400).json({ error: "Product ID is required" });
+    }
+
+    const deletedItem = await prisma.wishlistItem.deleteMany({
+      where: { userId, productGid }
+    });
+
+    if (deletedItem.count === 0) {
+      return res.status(404).json({ error: "Item not found in wishlist" });
+    }
+
+    res.json({ message: "Item removed from wishlist" });
+  } catch (err) {
+    console.error("[/wishlist/remove POST] error:", err);
+    res.status(500).json({ error: "Failed to remove item from wishlist" });
+  }
+});
+
 // Remove item from wishlist
 r.delete("/remove/:productGid", auth, async (req: Request, res: Response) => {
   try {
     const userId = req.userId;
-    const productGid = req.params.productGid;
+    const productGid = normalizeProductGid(req.params.productGid || "");
 
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
@@ -225,7 +266,7 @@ r.delete("/remove/:productGid", auth, async (req: Request, res: Response) => {
 r.get("/check/:productGid", auth, async (req: Request, res: Response) => {
   try {
     const userId = req.userId;
-    const productGid = req.params.productGid;
+    const productGid = normalizeProductGid(req.params.productGid || "");
 
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
@@ -274,13 +315,15 @@ r.post("/sync", auth, async (req: Request, res: Response) => {
         continue;
       }
 
+      const canonicalGid = normalizeProductGid(item.productGid);
+
       try {
         // Check if already exists
         const existing = await prisma.wishlistItem.findUnique({
           where: {
             userId_productGid: {
               userId,
-              productGid: item.productGid
+              productGid: canonicalGid
             }
           }
         });
@@ -321,7 +364,7 @@ r.post("/sync", auth, async (req: Request, res: Response) => {
               }
             `;
 
-            const data = await sf(query, { id: item.productGid });
+            const data = await sf(query, { id: canonicalGid });
             if (data.product) {
               productTitle = productTitle || data.product.title;
               productImageUrl = productImageUrl || data.product.images.edges[0]?.node.url;
@@ -335,7 +378,7 @@ r.post("/sync", auth, async (req: Request, res: Response) => {
         const wishlistItem = await prisma.wishlistItem.create({
           data: {
             userId,
-            productGid: item.productGid,
+            productGid: canonicalGid,
             title: productTitle || null,
             imageUrl: productImageUrl || null,
             price: productPrice || null

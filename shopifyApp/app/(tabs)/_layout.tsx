@@ -11,6 +11,7 @@ import Colors from '@/constants/Colors';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 // ❌ Remove this on native; it only affects web CSS
 // import "../../global.css";
@@ -34,10 +35,11 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneContainerStyle: { backgroundColor: APP_SCREEN_BACKGROUND },
         tabBarActiveTintColor: '#000000',
         tabBarInactiveTintColor: '#9CA3AF',
         tabBarStyle: {
-          backgroundColor: '#ffffff',
+          backgroundColor: APP_SCREEN_BACKGROUND,
           borderTopColor: '#E5E7EB',
           borderTopWidth: 1,
           height: 100,
@@ -160,7 +162,6 @@ export default function TabLayout() {
         name="product-details"
         options={{
           href: null, // This hides the tab
-          headerShown: false, // Hide default header/title on product details page
         }}
       />
       <Tabs.Screen

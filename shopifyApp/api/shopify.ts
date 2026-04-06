@@ -19,10 +19,16 @@ async function callBackend<T>(label: string, fn: () => Promise<T>): Promise<T> {
 // ───────────────────────────────────────────────────────────
 // 🛍️ Fetch Products
 // ───────────────────────────────────────────────────────────
-export const fetchProducts = async () =>
-    callBackend("fetchProducts", () =>
-        apiFetch<any>(endpoints.shopify.products)
-    );
+export type FetchProductsOptions = { productType?: string; limit?: number };
+
+export const fetchProducts = async (options?: FetchProductsOptions) => {
+    const params = new URLSearchParams();
+    if (options?.productType?.trim()) params.set("productType", options.productType.trim());
+    if (options?.limit != null) params.set("limit", String(options.limit));
+    const qs = params.toString();
+    const path = qs ? `${endpoints.shopify.products}?${qs}` : endpoints.shopify.products;
+    return callBackend("fetchProducts", () => apiFetch<any>(path));
+};
 
 // ───────────────────────────────────────────────────────────
 // 🧾 Fetch Product by ID
@@ -32,6 +38,37 @@ export const fetchProductById = async (id: string) => {
     return callBackend("fetchProductById", () =>
         apiFetch<any>(endpoints.shopify.productById(encodedId))
     );
+};
+
+/**
+ * Optional endpoint: older backends may 404 on `/products/:id/recommendations`.
+ * Never throw — product screen falls back to catalog-based related items.
+ */
+export const fetchProductRecommendations = async (
+    id: string
+): Promise<{ products: any[] }> => {
+    const encodedId = encodeURIComponent(id);
+    try {
+        return await apiFetch<{ products: any[] }>(
+            endpoints.shopify.productRecommendations(encodedId)
+        );
+    } catch (e: unknown) {
+        const status =
+            typeof e === "object" && e !== null && "status" in e
+                ? (e as { status?: number }).status
+                : undefined;
+        if (status === 404) {
+            logger.debug(
+                "[shopify.api] recommendations: 404 (deploy backend with GET /shopify/products/:id/recommendations or use catalog fallback)"
+            );
+        } else {
+            logger.warn(
+                "[shopify.api] recommendations skipped:",
+                e instanceof Error ? e.message : e
+            );
+        }
+        return { products: [] };
+    }
 };
 
 // ───────────────────────────────────────────────────────────

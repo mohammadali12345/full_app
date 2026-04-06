@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { getMyOrders, Order } from '@/api/orders';
 import { logger } from '@/utils/logger';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 export default function OrdersScreen() {
     const router = useRouter();
@@ -87,7 +88,7 @@ export default function OrdersScreen() {
     }
 
     return (
-        <View className="flex-1 bg-white">
+        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
             <ScrollView
                 className="flex-1 px-4 pt-6"
                 refreshControl={

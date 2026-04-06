@@ -12,7 +12,9 @@
     "build:dev:android": "npx eas-cli build --profile development --platform android",
     "build:dev:ios": "npx eas-cli build --profile development --platform ios",
     "build:preview:android": "npx eas-cli build --profile preview --platform android",
-    "build:preview:ios": "npx eas-cli build --profile preview --platform ios"
+    "build:preview:ios": "npx eas-cli build --profile preview --platform ios",
+    "build:production:android": "npx eas-cli build --profile production --platform android",
+    "build:production:ios": "npx eas-cli build --profile production --platform ios"
   },
   "keywords": [],
   "author": "",

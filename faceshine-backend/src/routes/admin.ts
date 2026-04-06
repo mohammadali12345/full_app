@@ -375,7 +375,53 @@ r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
     res.json(Object.entries(bucket).map(([x, y]) => ({ x, y })));
 });
 
-/** NEW: orders list (derived from loyaltyPoint "order_paid") */
+/** Push: broadcast to all registered devices */
+r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
+    const { title, body, data } = req.body as { title?: string; body?: string; data?: any };
+    if (!title || !body) return res.status(400).json({ error: "title and body required" });
+
+    const tokens = await prisma.deviceToken.findMany({ select: { expoToken: true } });
+    const expoTokens = tokens.map(t => t.expoToken);
+    if (expoTokens.length === 0) {
+        console.log("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
+        return res.json({ sent: 0, message: "No devices registered" });
+    }
+
+    console.log(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
+
+    const chunkSize = 90;
+    const results: any[] = [];
+    let successCount = 0;
+    let errorCount = 0;
+
+    for (let i = 0; i < expoTokens.length; i += chunkSize) {
+        const batch = expoTokens.slice(i, i + chunkSize);
+        try {
+            const resPush = await sendPush(batch, { title, body, data });
+            results.push(resPush);
+            successCount += batch.length;
+        } catch (e) {
+            results.push({ error: (e as Error).message, batchSize: batch.length });
+            errorCount += batch.length;
+        }
+    }
+
+    console.log(`[admin.push/broadcast] Sent to ${successCount} devices, ${errorCount} failed`);
+
+    res.json({
+        sent: successCount,
+        failed: errorCount,
+        total: expoTokens.length,
+        results,
+    });
+});
+
+/** Push: history placeholder (no PushNotification model yet) */
+r.get("/push/history", auth, adminOnly, async (_req, res) => {
+    res.json([]);
+});
+
+/** Orders list (derived from loyaltyPoint "order_paid") */
 r.get("/orders", auth, adminOnly, async (_req, res) => {
     const rows = await prisma.loyaltyPoint.findMany({
         where: { reason: "order_paid" },
@@ -383,107 +429,6 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
         orderBy: { createdAt: "desc" },
         take: 500,
     });
-
-    /** NEW: broadcast push notification to all devices */
-    r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
-        const { title, body, data } = req.body as { title?: string; body?: string; data?: any };
-        if (!title || !body) return res.status(400).json({ error: "title and body required" });
-
-        const userId = (req as any).userId as string;
-
-        // Get ALL device tokens (both authenticated users and guests)
-        const tokens = await prisma.deviceToken.findMany({ select: { expoToken: true } });
-        const expoTokens = tokens.map(t => t.expoToken);
-        if (expoTokens.length === 0) {
-            console.log("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
-            return res.json({ sent: 0, message: "No devices registered" });
-        }
-
-        console.log(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
-
-        const chunkSize = 90; // avoid payload limits
-        const results: any[] = [];
-        let successCount = 0;
-        let errorCount = 0;
-
-        for (let i = 0; i < expoTokens.length; i += chunkSize) {
-            const batch = expoTokens.slice(i, i + chunkSize);
-            try {
-                const resPush = await sendPush(batch, { title, body, data });
-                results.push(resPush);
-                successCount += batch.length;
-            } catch (e) {
-                results.push({ error: (e as Error).message, batchSize: batch.length });
-                errorCount += batch.length;
-            }
-        }
-
-        console.log(`[admin.push/broadcast] Sent to ${successCount} devices, ${errorCount} failed`);
-
-        // Store notification history in database
-        try {
-            await prisma.pushNotification.create({
-                data: {
-                    title,
-                    body,
-                    data: data ? (data as any) : null,
-                    sentCount: successCount,
-                    failedCount: errorCount,
-                    totalCount: expoTokens.length,
-                    sentBy: userId,
-                },
-            });
-        } catch (dbError) {
-            console.error("[admin.push/broadcast] Failed to save notification history:", dbError);
-            // Don't fail the request if history save fails
-        }
-
-        res.json({
-            sent: successCount,
-            failed: errorCount,
-            total: expoTokens.length,
-            results
-        });
-    });
-
-    /** NEW: get push notification history */
-    r.get("/push/history", auth, adminOnly, async (req, res) => {
-        try {
-            const limit = parseInt(req.query.limit as string) || 50;
-            const cursor = req.query.cursor as string | undefined;
-
-            const notifications = await prisma.pushNotification.findMany({
-                take: limit + 1, // Fetch one extra to check if there's more
-                ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-                orderBy: { createdAt: "desc" },
-                select: {
-                    id: true,
-                    title: true,
-                    body: true,
-                    data: true,
-                    sentCount: true,
-                    failedCount: true,
-                    totalCount: true,
-                    sentBy: true,
-                    createdAt: true,
-                },
-            });
-
-            const hasMore = notifications.length > limit;
-            const items = hasMore ? notifications.slice(0, limit) : notifications;
-            const nextCursor = hasMore ? items[items.length - 1]?.id : null;
-
-            res.json({
-                items,
-                nextCursor,
-                hasMore,
-            });
-        } catch (error) {
-            console.error("[/admin/push/history] error:", error);
-            res.status(500).json({ error: "Failed to fetch notification history" });
-        }
-    });
-
 
     const orders = rows.map((lp) => {
         const meta = (lp.meta ?? {}) as any;

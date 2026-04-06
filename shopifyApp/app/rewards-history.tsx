@@ -1,32 +1,26 @@
-import { View, Text, FlatList, TouchableOpacity } from "react-native";
-import { FontAwesome } from "@expo/vector-icons";
+import { View, Text, FlatList } from "react-native";
+import { HeaderBackButton } from "@/components/HeaderBackButton";
 import { useRouter } from "expo-router";
 import { useLoyalty } from "@/hooks/useLoyalty";
 import { formatDate, formatPoints } from "@/utils/format";
+import { APP_SCREEN_BACKGROUND } from "@/constants/appTheme";
 
 export default function RewardsHistory() {
   const router = useRouter();
   const { ledger } = useLoyalty();
 
   return (
-    <View style={{ flex: 1, backgroundColor: 'white' }}>
+    <View style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
       {/* Header with back button */}
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingTop: 48, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' }}>
-        <TouchableOpacity
+        <HeaderBackButton
           onPress={() => {
-            requestAnimationFrame(() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.push('/(tabs)/');
-              }
-            });
+            if (router.canGoBack()) {
+              router.back();
+            }
           }}
-          style={{ marginRight: 12 }}
-          activeOpacity={0.3}
-        >
-          <FontAwesome name="arrow-left" size={28} color="#000" />
-        </TouchableOpacity>
+          style={{ marginRight: 8 }}
+        />
         <Text style={{ fontSize: 20, fontWeight: "700" }}>Rewards History</Text>
       </View>
 

@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoyaltyContext } from '@/context/LoyaltyContext';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function ProfileScreen() {
 
   if (authLoading) {
     return (
-      <View className="flex-1 justify-center items-center bg-white">
+      <View className="flex-1 justify-center items-center" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
         <Text className="text-gray-500">Loading...</Text>
       </View>
     );
@@ -75,7 +76,7 @@ export default function ProfileScreen() {
 
   // Authenticated layout (kept minimal)
   return (
-    <View className="flex-1 bg-white">
+    <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
       <ScrollView
         className="flex-1 px-4 pt-6"
         refreshControl={

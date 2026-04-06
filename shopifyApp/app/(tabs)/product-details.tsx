@@ -1,37 +1,95 @@
-import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Dimensions, Alert } from 'react-native';
-import { useRouter, useLocalSearchParams, useSegments, usePathname } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { fetchProductById, fetchProducts } from '../../api/shopify';
+import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchProductById, fetchProducts, fetchProductsByHandle } from '../../api/shopify';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { addRecentlyViewed } from '../../hooks/useRecentlyViewed';
 import { FontAwesome } from '@expo/vector-icons';
 import { logger } from '@/utils/logger';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
-// Simple utility to shuffle an array (used for fallback related products)
-const shuffleArray = (array: any[]) => {
-    const copy = [...array];
-    for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
+/** Shopify default when a product has a single variant — hide as a fake "option". */
+function isPlaceholderTitleOption(opt: { name?: string; values?: string[] | null }): boolean {
+    const name = (opt?.name ?? '').trim().toLowerCase();
+    const vals = (opt?.values ?? []).map((v) => String(v).trim().toLowerCase());
+    if (name !== 'title') return false;
+    if (vals.length !== 1) return false;
+    return vals[0] === 'default title' || vals[0] === 'title';
+}
+
+function buildDefaultOptionSelection(product: any): Record<string, string> {
+    if (!product?.options?.length) return {};
+    const meaningful = product.options.filter((o: any) => !isPlaceholderTitleOption(o));
+    const firstVar = product.variants?.edges?.[0]?.node;
+    const out: Record<string, string> = {};
+    for (const opt of meaningful) {
+        const so = firstVar?.selectedOptions?.find((x: { name: string }) => x.name === opt.name);
+        out[opt.name] = so?.value ?? opt.values?.[0] ?? '';
     }
-    return copy;
-};
+    return out;
+}
+
+function variantMatchesNode(node: any, selected: Record<string, string>): boolean {
+    const keys = Object.keys(selected);
+    if (keys.length === 0) return true;
+    const sos = node?.selectedOptions ?? [];
+    for (const name of keys) {
+        const row = sos.find((x: { name: string; value: string }) => x.name === name);
+        if (!row || row.value !== selected[name]) return false;
+    }
+    return true;
+}
+
+/** Collection list API returns flat rows; carousel expects GraphQL-shaped nodes. */
+function normalizeRelatedCarouselItem(p: any) {
+    if (p?.variants?.edges?.length && p?.images?.edges?.length) {
+        return p;
+    }
+    const amt =
+        typeof p.price === 'string'
+            ? p.price.replace(/^\$/, '').trim()
+            : String(p.price ?? '0');
+    const img = p.imageUrl || p.image || 'https://via.placeholder.com/150';
+    const vid = p.variantId;
+    return {
+        id: p.id,
+        title: p.title,
+        variants: {
+            edges: [{ node: { id: vid, price: { amount: amt, currencyCode: 'USD' } } }],
+        },
+        images: { edges: [{ node: { url: img } }] },
+    };
+}
+
+function shuffleInPlace<T>(arr: T[]): T[] {
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = arr[i]!;
+        arr[i] = arr[j]!;
+        arr[j] = t;
+    }
+    return arr;
+}
 
 export default function ProductDetailsScreen() {
     const router = useRouter();
-    const segments = useSegments();
     const pathname = usePathname();
-    const { id, from, returnTo } = useLocalSearchParams();
+    const { id, from, returnTo, collectionHandle: collectionHandleParam } = useLocalSearchParams();
+    const collectionHandleFromRoute = Array.isArray(collectionHandleParam)
+        ? collectionHandleParam[0]
+        : collectionHandleParam;
     const { addToCart } = useCart();
     const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
 
     const [product, setProduct] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [related, setRelated] = useState<any[]>([]);
+    /** Collection used for “Our picks” so tapping a pick keeps the same collection context. */
+    const [picksCollectionHandle, setPicksCollectionHandle] = useState<string | null>(null);
     const [quantity, setQuantity] = useState(1);
     const [showFullDesc, setShowFullDesc] = useState(false);
-    const [selectedVariant, setSelectedVariant] = useState(0);
+    const [optionOverrides, setOptionOverrides] = useState<Record<string, string>>({});
 
 
     useEffect(() => {
@@ -63,123 +121,118 @@ export default function ProductDetailsScreen() {
     }, [id]);
 
     useEffect(() => {
-        if (!product) return;
+        setOptionOverrides({});
+    }, [product?.id]);
 
-        fetchProducts()
-            .then((res) => {
-                // Normalize products list from different possible response shapes
-                let all: any[] = [];
-                const edges = res?.data?.products?.edges || res?.products?.edges;
+    useEffect(() => {
+        if (!product?.id) return;
+        let cancelled = false;
 
-                if (Array.isArray(edges)) {
-                    all = edges
-                        .map((edge: any) => edge?.node)
-                        .filter(Boolean);
-                } else if (Array.isArray(res?.data?.products)) {
-                    all = res.data.products;
-                } else if (Array.isArray(res?.products)) {
-                    all = res.products;
+        const nodesFromProducts = (res: any) =>
+            res?.data?.products?.edges?.map((e: any) => e.node) ??
+            res?.products?.edges?.map((e: any) => e.node) ??
+            [];
+
+        (async () => {
+            try {
+                const selfId = product.id;
+                const edges = product.collections?.edges ?? [];
+                const handles: string[] = edges
+                    .map((e: any) => e?.node?.handle)
+                    .filter((h: unknown): h is string => typeof h === 'string' && h.length > 0);
+
+                const skipHandles = new Set(['all']);
+                const pool = handles.filter((h) => !skipHandles.has(h.toLowerCase()));
+                const pickFrom = pool.length > 0 ? pool : handles;
+
+                let chosenHandle: string | null = null;
+                if (
+                    collectionHandleFromRoute &&
+                    pickFrom.includes(collectionHandleFromRoute)
+                ) {
+                    chosenHandle = collectionHandleFromRoute;
+                } else if (pickFrom.length > 0) {
+                    chosenHandle = pickFrom[Math.floor(Math.random() * pickFrom.length)] ?? null;
                 }
 
-                if (!Array.isArray(all) || all.length === 0) {
+                const out: any[] = [];
+
+                if (chosenHandle) {
+                    try {
+                        const raw = await fetchProductsByHandle(chosenHandle);
+                        const arr = Array.isArray(raw) ? raw : [];
+                        for (const row of arr) {
+                            if (row?.id && row.id !== selfId) {
+                                out.push(normalizeRelatedCarouselItem(row));
+                            }
+                        }
+                    } catch {
+                        /* fall through to catalog */
+                    }
+                }
+
+                shuffleInPlace(out);
+
+                if (out.length < 8) {
+                    const broad = await fetchProducts({ limit: 50 });
+                    const extras = nodesFromProducts(broad)
+                        .filter((p: any) => p?.id && p.id !== selfId)
+                        .map(normalizeRelatedCarouselItem)
+                        .filter((p: any) => !out.some((o) => o.id === p.id));
+                    shuffleInPlace(extras);
+                    for (const p of extras) {
+                        if (out.length >= 8) break;
+                        out.push(p);
+                    }
+                }
+
+                shuffleInPlace(out);
+
+                if (!cancelled) {
+                    setPicksCollectionHandle(chosenHandle);
+                    setRelated(out.slice(0, 8));
+                }
+            } catch (err) {
+                logger.warn('[product-details] Related products failed:', err);
+                if (!cancelled) {
+                    setPicksCollectionHandle(null);
                     setRelated([]);
-                    return;
                 }
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [product, collectionHandleFromRoute]);
 
-                const productId = product.id;
-                const productTags: string[] = (product.tags || []).map((t: string) => t.toLowerCase());
-                const productCollections: string[] =
-                    product.collections?.edges?.map((e: any) => e?.node?.id).filter(Boolean) || [];
-                const productType: string =
-                    (product.productType || product.product_type || product.category || '').toLowerCase();
-                const productVendor: string = (product.vendor || '').toLowerCase();
+    const meaningfulProductOptions = useMemo(
+        () => (product?.options ?? []).filter((o: any) => !isPlaceholderTitleOption(o)),
+        [product?.options]
+    );
 
-                // Score each candidate product based on similarity
-                const scored = all
-                    .filter((item: any) => item && item.id !== productId)
-                    .map((item: any) => {
-                        const itemTags: string[] = (item.tags || []).map((t: string) => t.toLowerCase());
-                        const itemCollections: string[] =
-                            item.collections?.edges?.map((e: any) => e?.node?.id).filter(Boolean) || [];
-                        const itemType: string =
-                            (item.productType || item.product_type || item.category || '').toLowerCase();
-                        const itemVendor: string = (item.vendor || '').toLowerCase();
+    const baseOptionSelection = useMemo(() => buildDefaultOptionSelection(product), [product]);
 
-                        let score = 0;
+    const selectedOptionsByName = useMemo(
+        () => ({ ...baseOptionSelection, ...optionOverrides }),
+        [baseOptionSelection, optionOverrides]
+    );
 
-                        // Same collection -> strong signal
-                        if (productCollections.length && itemCollections.length) {
-                            if (itemCollections.some((id) => productCollections.includes(id))) {
-                                score += 3;
-                            }
-                        }
+    const activeVariantEdge = useMemo(() => {
+        const edges = product?.variants?.edges ?? [];
+        if (!edges.length) return undefined;
+        if (meaningfulProductOptions.length === 0) return edges[0];
+        const idx = edges.findIndex((e: any) => variantMatchesNode(e.node, selectedOptionsByName));
+        return idx >= 0 ? edges[idx] : edges[0];
+    }, [product?.variants?.edges, meaningfulProductOptions, selectedOptionsByName]);
 
-                        // Shared tags
-                        if (productTags.length && itemTags.length) {
-                            if (itemTags.some((t) => productTags.includes(t))) {
-                                score += 2;
-                            }
-                        }
-
-                        // Same product type / category
-                        if (productType && itemType && itemType === productType) {
-                            score += 1;
-                        }
-
-                        // Same brand / vendor
-                        if (productVendor && itemVendor && itemVendor === productVendor) {
-                            score += 1;
-                        }
-
-                        return { item, score };
-                    })
-                    .filter((entry) => entry.score > 0);
-
-                let finalList: any[] = [];
-
-                if (scored.length > 0) {
-                    // Sort by score (most related first)
-                    scored.sort((a, b) => b.score - a.score);
-                    finalList = scored.slice(0, 10).map((entry) => entry.item);
-                } else {
-                    // Fallback: shuffle all other products so picks are not always the same
-                    const others = all.filter((item: any) => item && item.id !== productId);
-                    finalList = shuffleArray(others).slice(0, 10);
-                }
-
-                setRelated(finalList);
-            })
-            .catch((err) => {
-                logger.error('Related products error:', err);
-            });
-    }, [product]);
-
-    // Don't block navigation - show UI immediately
+    const activeVariant = activeVariantEdge?.node;
     const image = product?.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300';
-    const primaryVariant = product?.variants?.edges?.[0]?.node;
-    const price = parseFloat(primaryVariant?.price?.amount || '0.00');
-    const currency = primaryVariant?.price?.currencyCode || 'USD';
-    const variantId = primaryVariant?.id ?? null;
-
-    const variants = product?.variants?.edges || [];
-    const productTags = product?.tags || [];
-
-    // Build options from tags + variant titles, but hide useless default Shopify variant names
-    const rawVariantOptions = [
-        ...productTags.slice(0, 3).map((tag: string) => ({ name: tag, type: 'tag' })),
-        ...variants.slice(0, 2).map((variant: any) => ({ name: variant.node.title, type: 'variant' }))
-    ];
-
-    const variantOptions = rawVariantOptions.filter((opt) => {
-        const label = (opt?.name || '').trim().toLowerCase();
-        if (!label) return false;
-        // Remove boring Shopify defaults like "Default Title"
-        if (label === 'default title' || label === 'default') return false;
-        return true;
-    });
+    const price = parseFloat(activeVariant?.price?.amount || '0.00');
+    const currency = activeVariant?.price?.currencyCode || 'USD';
+    const variantId = activeVariant?.id ?? null;
 
     return (
-        <View style={{ flex: 1, backgroundColor: '#f5f5f5' }}>
+        <View style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
 
             {/* Main Content Card */}
             <View style={{
@@ -213,7 +266,6 @@ export default function ProductDetailsScreen() {
                                             title: product.title,
                                             price: `$${price.toFixed(2)}`,
                                             imageUrl: image,
-                                            availableForSale: product.availableForSale
                                         });
                                         Alert.alert('Success', 'Added to Wishlist');
                                     }
@@ -245,19 +297,36 @@ export default function ProductDetailsScreen() {
 
                         <TouchableOpacity
                             onPress={() => {
-                                // Always prefer explicit returnTo route over nav stack
+                                // Check returnTo parameter first (most reliable)
                                 const returnToParam = Array.isArray(returnTo) ? returnTo[0] : returnTo;
 
-                                requestAnimationFrame(() => {
-                                    if (returnToParam && typeof returnToParam === 'string' && returnToParam.startsWith('/')) {
-                                        // Go exactly back to the screen that opened this product
-                                        router.replace(returnToParam as any);
-                                    } else if (router.canGoBack()) {
-                                        // Fallback: simple one-step back if we have history
-                                        router.back();
+                                if (returnToParam && returnToParam !== pathname && returnToParam.startsWith('/')) {
+                                    // Navigate to the exact previous route
+                                    router.push(returnToParam as any);
+                                } else if (router.canGoBack()) {
+                                    // Fallback: try router.back()
+                                    router.back();
+                                } else {
+                                    // Last resort: use 'from' parameter
+                                    const fromParam = Array.isArray(from) ? from[0] : from;
+
+                                    if (fromParam === 'collection') {
+                                        router.push('/(tabs)/categories');
+                                    } else if (fromParam === 'search') {
+                                        router.push('/search');
+                                    } else if (fromParam === 'wishlist') {
+                                        router.push('/(tabs)/wishlist');
+                                    } else if (fromParam === 'home') {
+                                        router.push('/(tabs)/');
+                                    } else if (fromParam === 'product-list') {
+                                        router.push('/(tabs)/categories');
+                                    } else if (fromParam === 'product-details') {
+                                        // If coming from another product detail, go to home
+                                        router.push('/(tabs)/');
+                                    } else {
+                                        router.push('/(tabs)/');
                                     }
-                                    // If no returnTo and no history, do nothing (avoid jumping to some default)
-                                });
+                                }
                             }}
                             style={{
                                 padding: 15,
@@ -265,9 +334,9 @@ export default function ProductDetailsScreen() {
                                 backgroundColor: 'rgba(255, 255, 255, 0.9)'
                             }}
                             hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-                            activeOpacity={0.3}
+                            activeOpacity={0.7}
                         >
-                            <FontAwesome name="times" size={30} color="#666" />
+                            <FontAwesome name="times" size={24} color="#666" />
                         </TouchableOpacity>
                     </View>
 
@@ -326,35 +395,65 @@ export default function ProductDetailsScreen() {
                             </View>
                         )}
 
-                        {/* Variant Options */}
-                        {!loading && variantOptions.length > 0 && (
+                        {/* Variant options (Shopify real options; hides default Title / Default Title) */}
+                        {!loading && meaningfulProductOptions.length > 0 && (
                             <View style={{ marginBottom: 16 }}>
-                                <Text style={{ fontSize: 16, fontWeight: '600', marginBottom: 8, color: '#000' }}>
-                                    Options
-                                </Text>
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                                    {variantOptions.map((option, index) => (
-                                        <TouchableOpacity
-                                            key={index}
-                                            onPress={() => setSelectedVariant(index)}
+                                {meaningfulProductOptions.map((opt: any) => (
+                                    <View
+                                        key={opt.id ?? opt.name}
+                                        style={{ marginBottom: 14 }}
+                                    >
+                                        <Text
                                             style={{
-                                                paddingHorizontal: 16,
-                                                paddingVertical: 8,
-                                                borderRadius: 20,
-                                                backgroundColor: selectedVariant === index ? '#000' : '#f0f0f0',
-                                                marginRight: 8
+                                                fontSize: 14,
+                                                fontWeight: '600',
+                                                marginBottom: 8,
+                                                color: '#000',
                                             }}
                                         >
-                                            <Text style={{
-                                                color: selectedVariant === index ? 'white' : '#000',
-                                                fontSize: 14,
-                                                fontWeight: '500'
-                                            }}>
-                                                {option.name}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ))}
-                                </ScrollView>
+                                            {opt.name}
+                                        </Text>
+                                        <ScrollView
+                                            horizontal
+                                            showsHorizontalScrollIndicator={false}
+                                        >
+                                            {(opt.values ?? []).map((val: string) => {
+                                                const selected =
+                                                    selectedOptionsByName[opt.name] === val;
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={`${opt.name}:${val}`}
+                                                        onPress={() =>
+                                                            setOptionOverrides((prev) => ({
+                                                                ...prev,
+                                                                [opt.name]: val,
+                                                            }))
+                                                        }
+                                                        style={{
+                                                            paddingHorizontal: 16,
+                                                            paddingVertical: 8,
+                                                            borderRadius: 20,
+                                                            backgroundColor: selected
+                                                                ? '#000'
+                                                                : '#f0f0f0',
+                                                            marginRight: 8,
+                                                        }}
+                                                    >
+                                                        <Text
+                                                            style={{
+                                                                color: selected ? 'white' : '#000',
+                                                                fontSize: 14,
+                                                                fontWeight: '500',
+                                                            }}
+                                                        >
+                                                            {val}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
+                                        </ScrollView>
+                                    </View>
+                                ))}
                             </View>
                         )}
                     </View>
@@ -366,7 +465,7 @@ export default function ProductDetailsScreen() {
                                 Our Picks for You
                             </Text>
                             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                                {related.slice(0, 10).map((item, index) => {
+                                {related.map((item) => {
                                     const itemPrice = item.variants?.edges?.[0]?.node?.price?.amount || '0.00';
                                     const img = item.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/150';
 
@@ -387,8 +486,11 @@ export default function ProductDetailsScreen() {
                                                     params: {
                                                         id: item.id,
                                                         from: 'product-details',
-                                                        returnTo: originalReturnTo
-                                                    }
+                                                        returnTo: originalReturnTo,
+                                                        ...(picksCollectionHandle
+                                                            ? { collectionHandle: picksCollectionHandle }
+                                                            : {}),
+                                                    },
                                                 });
                                             }}
                                             style={{ marginRight: 12, width: 150 }}

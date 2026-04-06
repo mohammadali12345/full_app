@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { View, Text, Image, Animated, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 export default function WelcomeScreen() {
     const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -40,7 +41,7 @@ export default function WelcomeScreen() {
                 flex: 1,
                 justifyContent: 'center',
                 alignItems: 'center',
-                backgroundColor: '#fff',
+                backgroundColor: APP_SCREEN_BACKGROUND,
                 opacity: fadeAnim,
                 transform: [{ scale: scaleAnim }],
             }}

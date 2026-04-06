@@ -8,6 +8,8 @@ import {
     Image,
     FlatList,
     Alert,
+    StyleSheet,
+    type ImageSourcePropType,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, usePathname } from 'expo-router';
@@ -17,7 +19,15 @@ import { getRecentlyViewed, clearRecentlyViewed } from '@/hooks/useRecentlyViewe
 import { fetchProductById, searchProducts, fetchCategories as fetchCategoriesApi } from '@/api/shopify';
 import { useAuth } from '@/hooks/useAuth';
 import { logger } from '@/utils/logger';
+import { SEARCH_CATEGORY_TILE_BY_LABEL } from '@/constants/searchCategoryTiles';
+import { HeaderBackButton } from '@/components/HeaderBackButton';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
+const HOME_PAD = 20;
+const HOME_BG = APP_SCREEN_BACKGROUND;
+const HOME_TEXT = '#111827';
+const HOME_MUTED = '#6B7280';
 // Product interface
 type VariantSummary = {
     id: string;
@@ -43,6 +53,8 @@ interface Collection {
     handle: string;
     description?: string;
     image?: string;
+    displayTitle?: string;
+    tileSource?: ImageSourcePropType;
 }
 
 const formatPrice = (
@@ -108,6 +120,7 @@ const resolveImageUrl = (item: any) => {
 export default function SearchScreen() {
     const router = useRouter();
     const pathname = usePathname();
+    const insets = useSafeAreaInsets();
     const { addToCart } = useCart();
     const { addToWishlist, isInWishlist } = useWishlist();
     const { user, loading: authLoading } = useAuth();
@@ -174,7 +187,8 @@ export default function SearchScreen() {
                     if (found) {
                         return {
                             ...found,
-                            displayTitle: displayName
+                            displayTitle: displayName,
+                            tileSource: SEARCH_CATEGORY_TILE_BY_LABEL[displayName],
                         };
                     }
                     return null;
@@ -374,38 +388,44 @@ export default function SearchScreen() {
 
 
     return (
-        <View className="flex-1 bg-white">
-            {/* Header */}
-            <View className="flex-row items-center px-4 pt-12 pb-4">
-                <TouchableOpacity
-                    onPress={() => {
-                        // Use requestAnimationFrame for instant response
-                        requestAnimationFrame(() => {
+        <View style={[styles.screen, { backgroundColor: HOME_BG }]}>
+            <View
+                style={{
+                    paddingTop: Math.max(insets.top, 12) + 4,
+                    paddingHorizontal: HOME_PAD,
+                }}
+            >
+                <View style={styles.backRow}>
+                    <HeaderBackButton
+                        iconColor={HOME_TEXT}
+                        onPress={() => {
                             if (router.canGoBack()) {
                                 router.back();
-                            } else {
-                                router.push('/(tabs)/');
                             }
-                        });
-                    }}
-                    className="mr-4"
-                    activeOpacity={0.3}
-                >
-                    <FontAwesome name="arrow-left" size={28} color="#000" />
-                </TouchableOpacity>
-                <View className="flex-1">
-                    <TextInput
-                        className="bg-gray-50 rounded-full px-4 py-3 text-base"
-                        placeholder="Search..."
-                        value={searchQuery}
-                        onChangeText={handleSearch}
-                        autoFocus
-                        style={{ height: 50 }}
+                        }}
                     />
                 </View>
             </View>
 
-            <View className="flex-1 px-4">
+            <View style={[styles.searchCard, { marginHorizontal: HOME_PAD }]}>
+                <View style={styles.searchInner}>
+                    <View style={styles.searchIconWrap}>
+                        <FontAwesome name="search" size={16} color={HOME_MUTED} />
+                    </View>
+                    <TextInput
+                        style={styles.searchInput}
+                        placeholder="Search products & brands"
+                        placeholderTextColor="#9CA3AF"
+                        value={searchQuery}
+                        onChangeText={handleSearch}
+                        autoFocus
+                        returnKeyType="search"
+                        underlineColorAndroid="transparent"
+                    />
+                </View>
+            </View>
+
+            <View style={[styles.content, { paddingHorizontal: HOME_PAD, backgroundColor: HOME_BG }]}>
                 {!isSearching ? (
                     <ScrollView showsVerticalScrollIndicator={false}>
                         {/* Recently Viewed */}
@@ -503,21 +523,6 @@ export default function SearchScreen() {
                             />
                         </View>
 
-                        {/* Brand Logos */}
-                        <View className="mb-6">
-                            <FlatList
-                                data={['KÉRASTASE PARIS', 'LANCÔME PARIS', 'MAYBELLINE NEW YORK', 'RIMMEL LONDON']}
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                keyExtractor={(item, index) => index.toString()}
-                                renderItem={({ item: brand, index }) => (
-                                    <View className="mr-6">
-                                        <Text className="text-sm font-bold text-gray-800">{brand}</Text>
-                                    </View>
-                                )}
-                            />
-                        </View>
-
                         {/* Top Categories */}
                         <View className="mb-8">
                             <View className="flex-row items-center justify-between mb-4">
@@ -540,14 +545,23 @@ export default function SearchScreen() {
                                             params: { handle: category.handle }
                                         })}
                                     >
-                                        <View className="w-32 h-32 rounded-2xl overflow-hidden">
+                                        <View className="w-32 h-32 rounded-2xl overflow-hidden bg-gray-100">
                                             <Image
-                                                source={{ uri: category.image || 'https://via.placeholder.com/200' }}
+                                                source={
+                                                    category.tileSource
+                                                        ? category.tileSource
+                                                        : { uri: category.image || 'https://via.placeholder.com/200' }
+                                                }
                                                 className="w-full h-full"
                                                 resizeMode="cover"
                                             />
-                                            <View className="absolute inset-0 bg-black bg-opacity-30 items-center justify-center">
-                                                <Text className="text-white font-semibold text-center">{(category as any).displayTitle || category.title}</Text>
+                                            <View
+                                                className="absolute inset-0 items-center justify-center px-1"
+                                                style={{ backgroundColor: 'rgba(0,0,0,0.22)' }}
+                                            >
+                                                <Text className="text-white font-semibold text-center text-xs" numberOfLines={3}>
+                                                    {category.displayTitle || category.title}
+                                                </Text>
                                             </View>
                                         </View>
                                     </TouchableOpacity>
@@ -638,3 +652,53 @@ export default function SearchScreen() {
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    screen: {
+        flex: 1,
+    },
+    backRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 48,
+        marginBottom: 8,
+    },
+    /** Same as home: no box, bg = screen, no border; icon HOME_MUTED */
+    searchCard: {
+        marginTop: 12,
+        marginBottom: 8,
+        backgroundColor: HOME_BG,
+        borderWidth: 0,
+        borderRadius: 0,
+        shadowOpacity: 0,
+        shadowRadius: 0,
+        shadowOffset: { width: 0, height: 0 },
+        elevation: 0,
+    },
+    searchInner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 0,
+    },
+    searchIconWrap: {
+        width: 36,
+        height: 36,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 10,
+    },
+    /** Matches home placeholder typography (`searchPlaceholder`) */
+    searchInput: {
+        flex: 1,
+        fontSize: 15,
+        color: HOME_TEXT,
+        paddingVertical: 0,
+        minHeight: 22,
+        borderWidth: 0,
+        backgroundColor: HOME_BG,
+    },
+    content: {
+        flex: 1,
+    },
+});

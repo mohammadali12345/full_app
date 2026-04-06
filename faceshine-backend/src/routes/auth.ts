@@ -320,24 +320,6 @@ r.post("/login", async (req: Request, res: Response) => {
             });
         } catch (sfError: any) {
             console.error("[/auth/login] Shopify GraphQL error:", sfError);
-            const errorMessage = sfError?.message || String(sfError);
-            
-            // If it's a permission/scope error, return helpful message
-            if (errorMessage.includes("unauthenticated_write_customers") || errorMessage.includes("Access denied")) {
-                console.error("[/auth/login] Shopify Storefront API missing required permissions");
-                // If user exists in DB with passwordHash, they should have been able to login above
-                // This means either password was wrong OR user doesn't have passwordHash
-                if (existingUser && existingUser.passwordHash) {
-                    // User exists with passwordHash but password didn't match - return invalid credentials
-                    return res.status(401).json({ error: "Invalid credentials" });
-                }
-                // User doesn't exist or no passwordHash - can't login without Shopify
-                return res.status(500).json({ 
-                    error: "Authentication service configuration error. Please contact support.",
-                    detail: "Shopify API permissions missing"
-                });
-            }
-            
             // If user exists in DB but Shopify validation fails, return proper error
             if (existingUser) {
                 return res.status(401).json({ error: "Invalid credentials" });

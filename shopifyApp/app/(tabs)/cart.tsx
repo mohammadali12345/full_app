@@ -19,6 +19,8 @@ import { isValidShopifyGID } from '../../utils/shopify';
 import { EmptyCart } from '../../components/EmptyStates';
 import { WebView } from 'react-native-webview';
 import { logger } from '@/utils/logger';
+import { HeaderBackButton } from '@/components/HeaderBackButton';
+import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 export default function CartScreen() {
     const router = useRouter();
@@ -211,7 +213,7 @@ export default function CartScreen() {
                         elevation: 3,
                     }}
                 >
-                    <TouchableOpacity
+                    <HeaderBackButton
                         onPress={() => {
                             Alert.alert(
                                 'Cancel Checkout?',
@@ -222,14 +224,11 @@ export default function CartScreen() {
                                 ]
                             );
                         }}
-                        style={{ padding: 8 }}
-                    >
-                        <FontAwesome name="arrow-left" size={28} color="#000" />
-                    </TouchableOpacity>
+                    />
                     <Text style={{ flex: 1, textAlign: 'center', fontSize: 18, fontWeight: '600', color: '#000' }}>
                         Secure Checkout
                     </Text>
-                    <View style={{ width: 28 }} />
+                    <View style={{ width: 44 }} />
                 </View>
 
                 {checkoutUrl ? (
@@ -299,39 +298,25 @@ export default function CartScreen() {
     );
 
     return (
-        <View className="flex-1 bg-white">
+        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
             {/* Header */}
             <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
-                <TouchableOpacity
+                <HeaderBackButton
                     onPress={() => {
-                        // Use requestAnimationFrame for instant response
-                        requestAnimationFrame(() => {
-                            if (router.canGoBack()) {
-                                router.back();
-                            } else {
-                                router.push('/(tabs)/');
-                            }
-                        });
+                        if (router.canGoBack()) {
+                            router.back();
+                        }
                     }}
-                    activeOpacity={0.3}
-                >
-                    <FontAwesome name="arrow-left" size={28} color="#000" />
-                </TouchableOpacity>
+                />
                 <Text className="text-xl font-bold text-black">Cart Items</Text>
                 <TouchableOpacity
                     onPress={() => {
-                        // Use requestAnimationFrame for instant response
-                        requestAnimationFrame(() => {
-                            if (router.canGoBack()) {
-                                router.back();
-                            } else {
-                                router.push('/(tabs)/');
-                            }
-                        });
+                        if (router.canGoBack()) {
+                            router.back();
+                        }
                     }}
-                    activeOpacity={0.3}
                 >
-                    <FontAwesome name="times" size={28} color="#000" />
+                    <FontAwesome name="times" size={20} color="#000" />
                 </TouchableOpacity>
             </View>
 
