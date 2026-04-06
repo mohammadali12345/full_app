@@ -83,6 +83,8 @@
 
 **Goal:** What reviewers and users run is a **production EAS build**, not Expo Go.
 
+**Kickoff:** Run production builds from `shopifyApp` (Expo account **`moh-55`**, project **`faceshine`**). Latest builds: [expo.dev → FaceShine → Builds](https://expo.dev/accounts/moh-55/projects/faceshine/builds).
+
 ### Step 3.1 — EAS environment
 
 - [x] **Repo:** `shopifyApp/eas.json` **production** (and **preview**) profiles already set `EXPO_PUBLIC_API_URL` and related `EXPO_PUBLIC_*` to your Render API — verify values still match production.
