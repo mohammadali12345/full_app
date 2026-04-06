@@ -23,6 +23,7 @@
       }
     },
     "android": {
+      "newArchEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -54,7 +55,9 @@
           "defaultChannel": "default",
           "enableBackgroundRemoteNotifications": true
         }
-      ]
+      ],
+      "expo-build-properties",
+      "./plugins/withAndroidGradleWrapper"
     ],
     "experiments": {
       "typedRoutes": true
