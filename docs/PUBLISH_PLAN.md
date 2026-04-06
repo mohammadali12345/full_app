@@ -3,15 +3,17 @@
 **Purpose:** Ordered checklist to move from ~**74%** engineering readiness toward a **100%** launch bar (MVP store submission + production backend).  
 **Not a guarantee** of App Store / Play approval — use this as your execution plan and tick items off as you go.
 
-**Last updated:** 2026-04-06 (Phase 1 code hardening: webhooks + `.env.example`)
+**Last updated:** 2026-04-06  
+**Current focus:** **Phase 3** — mobile production builds (Phase 2 signed off below).
 
 ---
 
 ## How to use this doc
 
 1. Work **in order** from Phase 1 downward unless you have a hard blocker (e.g. no Apple account yet).
-2. Mark each **Step** done when verified (test on staging/production as noted).
-3. Revisit **Phase 7** before every major release.
+2. **Phase 2** is marked complete when Shopify + webhooks are verified — then focus on **Phase 3** (EAS builds).
+3. Mark each **Step** done when verified (test on staging/production as noted).
+4. Revisit **Phase 7** before every major release.
 
 ---
 
@@ -64,30 +66,45 @@
 
 **Goal:** Live store ↔ API ↔ DB behaves as you expect.
 
+**Status: 100% — signed off** (you confirmed webhooks + test order; no further Phase 2 tasks tracked here.)
+
 ### Step 2.1 — Webhooks
 
-- [ ] In Shopify Admin → **Settings → Notifications** (or app webhooks), confirm URLs point to your **HTTPS** production API (see `docs/WEBHOOK_RUNBOOK.md` if you maintain one).
-- [ ] Place a **test order** (paid path your app uses); confirm DB/loyalty updates as designed.
+- [x] Shopify webhooks point to **HTTPS** production API (`docs/WEBHOOK_RUNBOOK.md` as needed).
+- [x] **Test order** (paid path): DB / loyalty behave as designed.
 
 ### Step 2.2 — API version
 
-- [ ] Note current Shopify API version in code; schedule upgrades before Shopify deprecations (calendar reminder).
+- [x] **Tracked:** Storefront/Admin GraphQL uses **`2023-10`** in backend (`lib/shopify.ts`, `routes/shopify.ts`, etc.). Set a calendar reminder to upgrade before Shopify deprecations.
 
 ---
 
-## Phase 3 — Mobile app production build
+## Phase 3 — Mobile app production build *(active)*
 
 **Goal:** What reviewers and users run is a **production EAS build**, not Expo Go.
 
 ### Step 3.1 — EAS environment
 
-- [ ] In **EAS**, set production **`EXPO_PUBLIC_API_URL`** (and other `EXPO_PUBLIC_*`) to **production** endpoints — not localhost.
-- [ ] Align with `shopifyApp/eas.json` / project secrets so **preview** and **production** profiles are intentional.
+- [x] **Repo:** `shopifyApp/eas.json` **production** (and **preview**) profiles already set `EXPO_PUBLIC_API_URL` and related `EXPO_PUBLIC_*` to your Render API — verify values still match production.
+- [ ] In **EAS Dashboard → Secrets**, override any value if the API URL or shop domains change (secrets beat inline `eas.json` when configured).
+- [ ] Confirm **no** `EXPO_PUBLIC_API_URL=http://localhost` on the profile you ship.
 
 ### Step 3.2 — Build & install
 
-- [ ] Run **EAS Build** for **iOS** and **Android** (`production` profile).
-- [ ] Install on **physical devices**; sign in; browse; cart; **checkout**; wishlist; orders (logged-in).
+From repo root, after `cd shopifyApp` and `npx eas-cli login`:
+
+```bash
+# Android (APK/AAB per eas.json)
+npm run build:production:android
+# or: npx eas-cli build --profile production --platform android
+
+# iOS (needs Apple Developer account + EAS credentials)
+npm run build:production:ios
+# or: npx eas-cli build --profile production --platform ios
+```
+
+- [ ] Download/install artifacts on **physical devices**.
+- [ ] Smoke test: sign in, browse, cart, **checkout**, wishlist, **orders** (logged-in).
 
 ### Step 3.3 — Push notifications (if you ship them)
 
