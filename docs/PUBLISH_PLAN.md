@@ -85,6 +85,8 @@
 
 **Kickoff:** Run production builds from `shopifyApp` (Expo account **`moh-55`**, project **`faceshine`**). Latest builds: [expo.dev → FaceShine → Builds](https://expo.dev/accounts/moh-55/projects/faceshine/builds).
 
+**Reanimated 4 + Android:** `react-native-reanimated` **4.x** (Expo SDK 54) requires **`newArchEnabled`: true** in `app.json`. With the old architecture off, EAS Gradle often failed with a generic error. **`eas.json`** uses **`appVersionSource`: `local`** so `android.versionCode` in `app.json` is respected until you configure remote versioning on expo.dev.
+
 ### Step 3.1 — EAS environment
 
 - [x] **Repo:** `shopifyApp/eas.json` **production** (and **preview**) profiles already set `EXPO_PUBLIC_API_URL` and related `EXPO_PUBLIC_*` to your Render API — verify values still match production.
