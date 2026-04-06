@@ -1,6 +1,17 @@
-import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import {
+    View,
+    Text,
+    ScrollView,
+    Image,
+    TouchableOpacity,
+    ActivityIndicator,
+    Alert,
+    StyleSheet,
+    Platform,
+    InteractionManager,
+} from 'react-native';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchProductById, fetchProducts, fetchProductsByHandle } from '../../api/shopify';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
@@ -8,202 +19,270 @@ import { addRecentlyViewed } from '../../hooks/useRecentlyViewed';
 import { FontAwesome } from '@expo/vector-icons';
 import { logger } from '@/utils/logger';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import {
+    buildDefaultOptionSelection,
+    isPlaceholderTitleOption,
+    normalizeRelatedCarouselItem,
+    nodesFromProductsResponse,
+    shuffleInPlace,
+    variantMatchesNode,
+} from '@/utils/productDetailHelpers';
+import { PdpRelatedCard, type PdpRelatedItem } from '@/components/product-detail/PdpRelatedCard';
 
-/** Shopify default when a product has a single variant — hide as a fake "option". */
-function isPlaceholderTitleOption(opt: { name?: string; values?: string[] | null }): boolean {
-    const name = (opt?.name ?? '').trim().toLowerCase();
-    const vals = (opt?.values ?? []).map((v) => String(v).trim().toLowerCase());
-    if (name !== 'title') return false;
-    if (vals.length !== 1) return false;
-    return vals[0] === 'default title' || vals[0] === 'title';
+const PDP_TEXT = '#111827';
+const PDP_MUTED = '#6B7280';
+
+const pdpStyles = StyleSheet.create({
+    headerActionsRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        marginBottom: 16,
+    },
+    productTitle: {
+        fontSize: 24,
+        fontWeight: '700',
+        color: PDP_TEXT,
+        letterSpacing: Platform.OS === 'ios' ? -0.35 : 0,
+        lineHeight: 30,
+        marginBottom: 10,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    productPriceRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        flexWrap: 'wrap',
+        gap: 6,
+        marginBottom: 16,
+    },
+    productPriceAmount: {
+        fontSize: 22,
+        fontWeight: '600',
+        color: PDP_TEXT,
+        letterSpacing: Platform.OS === 'ios' ? -0.25 : 0,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    productPriceCurrency: {
+        fontSize: 15,
+        fontWeight: '500',
+        color: PDP_MUTED,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    bodyText: {
+        fontSize: 15,
+        lineHeight: 24,
+        color: PDP_MUTED,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    optionSectionLabel: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: PDP_MUTED,
+        letterSpacing: 0.5,
+        textTransform: 'uppercase',
+        marginBottom: 10,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    optionChipLabel: {
+        fontSize: 14,
+        fontWeight: '500',
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    linkText: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#2563EB',
+        marginTop: 6,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    ctaLabel: {
+        color: 'white',
+        fontSize: 16,
+        fontWeight: '600',
+        letterSpacing: 0.2,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+    picksHeading: {
+        fontSize: 17,
+        fontWeight: '700',
+        marginBottom: 16,
+        color: PDP_TEXT,
+        letterSpacing: Platform.OS === 'ios' ? -0.2 : 0,
+        ...Platform.select({ android: { includeFontPadding: false } }),
+    },
+});
+
+function firstParam(v: string | string[] | undefined) {
+    if (v == null) return undefined;
+    return Array.isArray(v) ? v[0] : v;
 }
 
-function buildDefaultOptionSelection(product: any): Record<string, string> {
-    if (!product?.options?.length) return {};
-    const meaningful = product.options.filter((o: any) => !isPlaceholderTitleOption(o));
-    const firstVar = product.variants?.edges?.[0]?.node;
-    const out: Record<string, string> = {};
-    for (const opt of meaningful) {
-        const so = firstVar?.selectedOptions?.find((x: { name: string }) => x.name === opt.name);
-        out[opt.name] = so?.value ?? opt.values?.[0] ?? '';
-    }
-    return out;
-}
-
-function variantMatchesNode(node: any, selected: Record<string, string>): boolean {
-    const keys = Object.keys(selected);
-    if (keys.length === 0) return true;
-    const sos = node?.selectedOptions ?? [];
-    for (const name of keys) {
-        const row = sos.find((x: { name: string; value: string }) => x.name === name);
-        if (!row || row.value !== selected[name]) return false;
-    }
-    return true;
-}
-
-/** Collection list API returns flat rows; carousel expects GraphQL-shaped nodes. */
-function normalizeRelatedCarouselItem(p: any) {
-    if (p?.variants?.edges?.length && p?.images?.edges?.length) {
-        return p;
-    }
-    const amt =
-        typeof p.price === 'string'
-            ? p.price.replace(/^\$/, '').trim()
-            : String(p.price ?? '0');
-    const img = p.imageUrl || p.image || 'https://via.placeholder.com/150';
-    const vid = p.variantId;
+function toPdpRelatedItem(raw: any): PdpRelatedItem {
+    const node = raw?.variants?.edges?.[0]?.node;
+    const img = raw?.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/150';
     return {
-        id: p.id,
-        title: p.title,
-        variants: {
-            edges: [{ node: { id: vid, price: { amount: amt, currencyCode: 'USD' } } }],
-        },
-        images: { edges: [{ node: { url: img } }] },
+        id: raw.id,
+        title: raw.title ?? '',
+        imageUrl: img,
+        priceAmount: String(node?.price?.amount ?? '0'),
+        variantId: node?.id ?? raw.variantId ?? null,
     };
-}
-
-function shuffleInPlace<T>(arr: T[]): T[] {
-    for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const t = arr[i]!;
-        arr[i] = arr[j]!;
-        arr[j] = t;
-    }
-    return arr;
 }
 
 export default function ProductDetailsScreen() {
     const router = useRouter();
     const pathname = usePathname();
-    const { id, from, returnTo, collectionHandle: collectionHandleParam } = useLocalSearchParams();
-    const collectionHandleFromRoute = Array.isArray(collectionHandleParam)
-        ? collectionHandleParam[0]
-        : collectionHandleParam;
+    const {
+        id,
+        from,
+        returnTo,
+        returnSection,
+        returnTitle,
+        collectionHandle: collectionHandleParam,
+    } = useLocalSearchParams();
+
+    const collectionHandleFromRoute = firstParam(collectionHandleParam as string | string[] | undefined);
+
     const { addToCart } = useCart();
     const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
 
     const [product, setProduct] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [related, setRelated] = useState<any[]>([]);
-    /** Collection used for “Our picks” so tapping a pick keeps the same collection context. */
     const [picksCollectionHandle, setPicksCollectionHandle] = useState<string | null>(null);
-    const [quantity, setQuantity] = useState(1);
+    const [quantity] = useState(1);
     const [showFullDesc, setShowFullDesc] = useState(false);
     const [optionOverrides, setOptionOverrides] = useState<Record<string, string>>({});
 
+    const productId = id ? (Array.isArray(id) ? id[0] : id) : undefined;
+    const productRef = useRef(product);
+    productRef.current = product;
 
     useEffect(() => {
-        if (id) {
-            fetchProductById(id as string)
-                .then((res) => {
-                    // Handle both backend response format and direct Shopify response format
-                    const fetchedProduct = res.data?.product || res.product;
+        if (!productId) return;
 
-                    if (!fetchedProduct) {
-                        logger.error('No product found in response:', res);
-                        setProduct(null);
-                        return;
-                    }
+        setLoading(true);
+        setProduct(null);
+        setRelated([]);
+        setPicksCollectionHandle(null);
 
-                    setProduct(fetchedProduct);
-
-                    // Add to recently viewed
-                    addRecentlyViewed(fetchedProduct);
-                })
-                .catch((err) => {
+        let cancelled = false;
+        fetchProductById(productId)
+            .then((res) => {
+                if (cancelled) return;
+                const fetchedProduct = res.data?.product || res.product;
+                if (!fetchedProduct) {
+                    logger.error('No product found in response:', res);
+                    setProduct(null);
+                    return;
+                }
+                setProduct(fetchedProduct);
+                addRecentlyViewed(fetchedProduct);
+            })
+            .catch((err) => {
+                if (!cancelled) {
                     logger.error('Error fetching product:', err);
                     setProduct(null);
-                })
-                .finally(() => {
-                    setLoading(false);
-                });
-        }
-    }, [id]);
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [productId]);
 
     useEffect(() => {
         setOptionOverrides({});
     }, [product?.id]);
 
     useEffect(() => {
-        if (!product?.id) return;
+        const pid = product?.id;
+        if (!pid) return;
+
         let cancelled = false;
 
-        const nodesFromProducts = (res: any) =>
-            res?.data?.products?.edges?.map((e: any) => e.node) ??
-            res?.products?.edges?.map((e: any) => e.node) ??
-            [];
+        const task = InteractionManager.runAfterInteractions(() => {
+            const p = productRef.current;
+            if (!p || p.id !== pid || cancelled) return;
 
-        (async () => {
-            try {
-                const selfId = product.id;
-                const edges = product.collections?.edges ?? [];
-                const handles: string[] = edges
-                    .map((e: any) => e?.node?.handle)
-                    .filter((h: unknown): h is string => typeof h === 'string' && h.length > 0);
+            (async () => {
+                try {
+                    const edges = p.collections?.edges ?? [];
+                    const handles: string[] = edges
+                        .map((e: any) => e?.node?.handle)
+                        .filter((h: unknown): h is string => typeof h === 'string' && h.length > 0);
 
-                const skipHandles = new Set(['all']);
-                const pool = handles.filter((h) => !skipHandles.has(h.toLowerCase()));
-                const pickFrom = pool.length > 0 ? pool : handles;
+                    const skipHandles = new Set(['all']);
+                    const pool = handles.filter((h) => !skipHandles.has(h.toLowerCase()));
+                    const pickFrom = pool.length > 0 ? pool : handles;
 
-                let chosenHandle: string | null = null;
-                if (
-                    collectionHandleFromRoute &&
-                    pickFrom.includes(collectionHandleFromRoute)
-                ) {
-                    chosenHandle = collectionHandleFromRoute;
-                } else if (pickFrom.length > 0) {
-                    chosenHandle = pickFrom[Math.floor(Math.random() * pickFrom.length)] ?? null;
-                }
+                    let chosenHandle: string | null = null;
+                    if (
+                        collectionHandleFromRoute &&
+                        pickFrom.includes(collectionHandleFromRoute)
+                    ) {
+                        chosenHandle = collectionHandleFromRoute;
+                    } else if (pickFrom.length > 0) {
+                        chosenHandle = pickFrom[Math.floor(Math.random() * pickFrom.length)] ?? null;
+                    }
 
-                const out: any[] = [];
+                    const out: any[] = [];
 
-                if (chosenHandle) {
-                    try {
-                        const raw = await fetchProductsByHandle(chosenHandle);
-                        const arr = Array.isArray(raw) ? raw : [];
-                        for (const row of arr) {
-                            if (row?.id && row.id !== selfId) {
-                                out.push(normalizeRelatedCarouselItem(row));
+                    if (chosenHandle) {
+                        try {
+                            const raw = await fetchProductsByHandle(chosenHandle);
+                            const arr = Array.isArray(raw) ? raw : [];
+                            for (const row of arr) {
+                                if (row?.id && row.id !== pid) {
+                                    out.push(normalizeRelatedCarouselItem(row));
+                                }
                             }
+                        } catch {
+                            /* fall through */
                         }
-                    } catch {
-                        /* fall through to catalog */
+                    }
+
+                    shuffleInPlace(out);
+
+                    if (out.length < 8) {
+                        const broad = await fetchProducts({ limit: 50 });
+                        const extras = nodesFromProductsResponse(broad)
+                            .filter((item: any) => item?.id && item.id !== pid)
+                            .map(normalizeRelatedCarouselItem)
+                            .filter((item: any) => !out.some((o) => o.id === item.id));
+                        shuffleInPlace(extras);
+                        for (const x of extras) {
+                            if (out.length >= 8) break;
+                            out.push(x);
+                        }
+                    }
+
+                    shuffleInPlace(out);
+
+                    if (!cancelled) {
+                        setPicksCollectionHandle(chosenHandle);
+                        setRelated(out.slice(0, 8));
+                    }
+                } catch (err) {
+                    logger.warn('[product-details] Related products failed:', err);
+                    if (!cancelled) {
+                        setPicksCollectionHandle(null);
+                        setRelated([]);
                     }
                 }
+            })();
+        });
 
-                shuffleInPlace(out);
-
-                if (out.length < 8) {
-                    const broad = await fetchProducts({ limit: 50 });
-                    const extras = nodesFromProducts(broad)
-                        .filter((p: any) => p?.id && p.id !== selfId)
-                        .map(normalizeRelatedCarouselItem)
-                        .filter((p: any) => !out.some((o) => o.id === p.id));
-                    shuffleInPlace(extras);
-                    for (const p of extras) {
-                        if (out.length >= 8) break;
-                        out.push(p);
-                    }
-                }
-
-                shuffleInPlace(out);
-
-                if (!cancelled) {
-                    setPicksCollectionHandle(chosenHandle);
-                    setRelated(out.slice(0, 8));
-                }
-            } catch (err) {
-                logger.warn('[product-details] Related products failed:', err);
-                if (!cancelled) {
-                    setPicksCollectionHandle(null);
-                    setRelated([]);
-                }
-            }
-        })();
         return () => {
             cancelled = true;
+            const c = (task as { cancel?: () => void })?.cancel;
+            if (typeof c === 'function') c();
         };
-    }, [product, collectionHandleFromRoute]);
+    }, [product?.id, collectionHandleFromRoute]);
 
     const meaningfulProductOptions = useMemo(
         () => (product?.options ?? []).filter((o: any) => !isPlaceholderTitleOption(o)),
@@ -231,119 +310,235 @@ export default function ProductDetailsScreen() {
     const currency = activeVariant?.price?.currencyCode || 'USD';
     const variantId = activeVariant?.id ?? null;
 
+    const relatedItems = useMemo(() => related.map(toPdpRelatedItem), [related]);
+
+    const relatedById = useMemo(() => {
+        const m = new Map<string, any>();
+        for (const r of related) m.set(r.id, r);
+        return m;
+    }, [related]);
+
+    const handleClose = useCallback(() => {
+        const returnToParam = firstParam(returnTo as string | string[] | undefined);
+        const fromParam = firstParam(from as string | string[] | undefined);
+        const sectionBack = firstParam(returnSection as string | string[] | undefined);
+        const titleBack = firstParam(returnTitle as string | string[] | undefined);
+
+        if (fromParam === 'product-details' && router.canGoBack()) {
+            router.back();
+            return;
+        }
+
+        if (fromParam === 'product-list' && sectionBack) {
+            router.replace({
+                pathname: '/(tabs)/product-list',
+                params: {
+                    section: sectionBack,
+                    ...(titleBack ? { title: titleBack } : {}),
+                },
+            } as any);
+            return;
+        }
+
+        if (returnToParam && typeof returnToParam === 'string' && returnToParam.startsWith('/')) {
+            router.replace(returnToParam as any);
+            return;
+        }
+
+        if (router.canGoBack()) {
+            router.back();
+            return;
+        }
+
+        if (fromParam === 'collection') {
+            router.replace('/(tabs)/categories' as any);
+        } else if (fromParam === 'search') {
+            router.replace('/search' as any);
+        } else if (fromParam === 'wishlist') {
+            router.replace('/(tabs)/wishlist' as any);
+        } else if (fromParam === 'home') {
+            router.replace('/(tabs)/' as any);
+        } else if (fromParam === 'product-list') {
+            router.replace('/(tabs)/categories' as any);
+        } else if (fromParam === 'product-details') {
+            router.replace('/(tabs)/' as any);
+        } else {
+            router.replace('/(tabs)/' as any);
+        }
+    }, [router, returnTo, from, returnSection, returnTitle]);
+
+    const handleMainWishlist = useCallback(async () => {
+        if (!product) return;
+        try {
+            if (isInWishlist(product.id)) {
+                await removeFromWishlist(product.id);
+                Alert.alert('Success', 'Removed from Wishlist');
+            } else {
+                await addToWishlist({
+                    productGid: product.id,
+                    title: product.title,
+                    price: `$${price.toFixed(2)}`,
+                    imageUrl: image,
+                });
+                Alert.alert('Success', 'Added to Wishlist');
+            }
+        } catch (error: any) {
+            if (error?.message === 'auth_required') {
+                Alert.alert('Login Required', 'Please sign in to use wishlist');
+                router.push('/login');
+                return;
+            }
+            logger.error('Wishlist error:', error);
+            Alert.alert('Error', 'Failed to update wishlist');
+        }
+    }, [product, isInWishlist, removeFromWishlist, addToWishlist, price, image, router]);
+
+    const handleOpenRelated = useCallback(
+        (targetId: string) => {
+            const currentReturnTo = firstParam(returnTo as string | string[] | undefined);
+            const originalReturnTo =
+                currentReturnTo && currentReturnTo !== pathname ? currentReturnTo : pathname;
+
+            router.push({
+                pathname: '/(tabs)/product-details',
+                params: {
+                    id: targetId,
+                    from: 'product-details',
+                    returnTo: originalReturnTo,
+                    ...(picksCollectionHandle ? { collectionHandle: picksCollectionHandle } : {}),
+                },
+            });
+        },
+        [returnTo, pathname, picksCollectionHandle, router]
+    );
+
+    const handleRelatedWishlist = useCallback(
+        async (targetId: string) => {
+            const raw = relatedById.get(targetId);
+            if (!raw) return;
+            const row = toPdpRelatedItem(raw);
+            try {
+                if (isInWishlist(targetId)) {
+                    await removeFromWishlist(targetId);
+                    Alert.alert('Success', 'Removed from Wishlist');
+                } else {
+                    await addToWishlist({
+                        productGid: targetId,
+                        title: row.title,
+                        price: `$${parseFloat(row.priceAmount).toFixed(2)}`,
+                        imageUrl: row.imageUrl,
+                    });
+                    Alert.alert('Success', 'Added to Wishlist');
+                }
+            } catch (error: any) {
+                if (error?.message === 'auth_required') {
+                    Alert.alert('Login Required', 'Please sign in to use wishlist');
+                    router.push('/login');
+                    return;
+                }
+                logger.error('Wishlist error:', error);
+                Alert.alert('Error', 'Failed to update wishlist');
+            }
+        },
+        [relatedById, isInWishlist, removeFromWishlist, addToWishlist, router]
+    );
+
+    const handleRelatedAddToCart = useCallback(
+        (item: PdpRelatedItem) => {
+            if (!item.variantId) {
+                Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
+                return;
+            }
+            addToCart({
+                id: item.id,
+                title: item.title,
+                price: `$${parseFloat(item.priceAmount).toFixed(2)}`,
+                imageUrl: item.imageUrl,
+                quantity: 1,
+                variantId: item.variantId,
+            });
+            Alert.alert('Success', 'Item added to cart');
+        },
+        [addToCart]
+    );
+
+    const handleAddToCartMain = useCallback(() => {
+        if (!product || !variantId) {
+            Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
+            return;
+        }
+        addToCart({
+            id: product.id,
+            title: product.title,
+            price: `$${price.toFixed(2)}`,
+            imageUrl: image,
+            quantity,
+            variantId,
+        });
+        Alert.alert('Success', 'Item added to cart');
+    }, [product, variantId, price, image, quantity, addToCart]);
+
+    const inWishlistMain = !!(product && isInWishlist(product.id));
+
     return (
         <View style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
-
-            {/* Main Content Card */}
-            <View style={{
-                flex: 1,
-                backgroundColor: 'white',
-                borderTopLeftRadius: 20,
-                borderTopRightRadius: 20,
-                marginTop: 50,
-                paddingTop: 20
-            }}>
-                <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-                    {/* Show UI immediately - don't block navigation */}
-                    {/* Header with heart icon left and X close right */}
-                    <View style={{
-                        flexDirection: 'row',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        paddingHorizontal: 20,
-                        marginBottom: 20
-                    }}>
+            <View
+                style={{
+                    flex: 1,
+                    backgroundColor: 'white',
+                    borderTopLeftRadius: 20,
+                    borderTopRightRadius: 20,
+                    marginTop: 50,
+                    paddingTop: 20,
+                }}
+            >
+                <ScrollView
+                    style={{ flex: 1 }}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    removeClippedSubviews={Platform.OS === 'android'}
+                >
+                    <View style={pdpStyles.headerActionsRow}>
                         <TouchableOpacity
-                            onPress={async () => {
-                                if (!product) return;
-                                try {
-                                    if (isInWishlist(product.id)) {
-                                        await removeFromWishlist(product.id);
-                                        Alert.alert('Success', 'Removed from Wishlist');
-                                    } else {
-                                        await addToWishlist({
-                                            productGid: product.id,
-                                            title: product.title,
-                                            price: `$${price.toFixed(2)}`,
-                                            imageUrl: image,
-                                        });
-                                        Alert.alert('Success', 'Added to Wishlist');
-                                    }
-                                } catch (error: any) {
-                                    if (error?.message === 'auth_required') {
-                                        Alert.alert('Login Required', 'Please sign in to use wishlist');
-                                        router.push('/login');
-                                        return;
-                                    }
-                                    logger.error('Wishlist error:', error);
-                                    Alert.alert('Error', 'Failed to update wishlist');
-                                }
-                            }}
+                            onPress={handleMainWishlist}
                             disabled={!product}
-                            style={{
-                                padding: 15,
-                                borderRadius: 25,
-                                backgroundColor: 'rgba(255, 255, 255, 0.9)'
-                            }}
-                            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-                            activeOpacity={0.7}
+                            activeOpacity={0.65}
+                            hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                                inWishlistMain ? 'Remove from wishlist' : 'Add to wishlist'
+                            }
                         >
                             <FontAwesome
-                                name={product && isInWishlist(product.id) ? "heart" : "heart-o"}
-                                size={24}
-                                color={product && isInWishlist(product.id) ? "#ef4444" : "#666"}
+                                name={inWishlistMain ? 'heart' : 'heart-o'}
+                                size={28}
+                                color={inWishlistMain ? '#EF4444' : PDP_TEXT}
                             />
                         </TouchableOpacity>
 
                         <TouchableOpacity
-                            onPress={() => {
-                                // Check returnTo parameter first (most reliable)
-                                const returnToParam = Array.isArray(returnTo) ? returnTo[0] : returnTo;
-
-                                if (returnToParam && returnToParam !== pathname && returnToParam.startsWith('/')) {
-                                    // Navigate to the exact previous route
-                                    router.push(returnToParam as any);
-                                } else if (router.canGoBack()) {
-                                    // Fallback: try router.back()
-                                    router.back();
-                                } else {
-                                    // Last resort: use 'from' parameter
-                                    const fromParam = Array.isArray(from) ? from[0] : from;
-
-                                    if (fromParam === 'collection') {
-                                        router.push('/(tabs)/categories');
-                                    } else if (fromParam === 'search') {
-                                        router.push('/search');
-                                    } else if (fromParam === 'wishlist') {
-                                        router.push('/(tabs)/wishlist');
-                                    } else if (fromParam === 'home') {
-                                        router.push('/(tabs)/');
-                                    } else if (fromParam === 'product-list') {
-                                        router.push('/(tabs)/categories');
-                                    } else if (fromParam === 'product-details') {
-                                        // If coming from another product detail, go to home
-                                        router.push('/(tabs)/');
-                                    } else {
-                                        router.push('/(tabs)/');
-                                    }
-                                }
-                            }}
-                            style={{
-                                padding: 15,
-                                borderRadius: 25,
-                                backgroundColor: 'rgba(255, 255, 255, 0.9)'
-                            }}
-                            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-                            activeOpacity={0.7}
+                            onPress={handleClose}
+                            activeOpacity={0.65}
+                            hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Close"
                         >
-                            <FontAwesome name="times" size={24} color="#666" />
+                            <FontAwesome name="times" size={28} color={PDP_MUTED} />
                         </TouchableOpacity>
                     </View>
 
-                    {/* Product Image */}
                     <View style={{ alignItems: 'center', marginBottom: 20 }}>
                         {loading ? (
-                            <View style={{ width: 250, height: 250, borderRadius: 15, backgroundColor: '#f0f0f0', justifyContent: 'center', alignItems: 'center' }}>
+                            <View
+                                style={{
+                                    width: 250,
+                                    height: 250,
+                                    borderRadius: 15,
+                                    backgroundColor: '#f0f0f0',
+                                    justifyContent: 'center',
+                                    alignItems: 'center',
+                                }}
+                            >
                                 <ActivityIndicator size="large" color="#000" />
                             </View>
                         ) : (
@@ -355,67 +550,71 @@ export default function ProductDetailsScreen() {
                         )}
                     </View>
 
-                    {/* Product Info */}
                     <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
                         {loading ? (
                             <>
-                                <View style={{ height: 28, backgroundColor: '#f0f0f0', borderRadius: 4, marginBottom: 8, width: '80%' }} />
-                                <View style={{ height: 24, backgroundColor: '#f0f0f0', borderRadius: 4, marginBottom: 12, width: '40%' }} />
+                                <View
+                                    style={{
+                                        height: 30,
+                                        backgroundColor: '#f0f0f0',
+                                        borderRadius: 4,
+                                        marginBottom: 10,
+                                        width: '80%',
+                                    }}
+                                />
+                                <View
+                                    style={{
+                                        height: 22,
+                                        backgroundColor: '#f0f0f0',
+                                        borderRadius: 4,
+                                        marginBottom: 16,
+                                        width: '40%',
+                                    }}
+                                />
                             </>
                         ) : product ? (
                             <>
-                                <Text style={{ fontSize: 24, fontWeight: 'bold', marginBottom: 8, color: '#000' }}>
-                                    {product.title}
-                                </Text>
-
-                                <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#000', marginBottom: 12 }}>
-                                    ${price.toFixed(2)} {currency}
-                                </Text>
+                                <Text style={pdpStyles.productTitle}>{product.title}</Text>
+                                <View style={pdpStyles.productPriceRow}>
+                                    <Text style={pdpStyles.productPriceAmount}>
+                                        ${price.toFixed(2)}
+                                    </Text>
+                                    <Text style={pdpStyles.productPriceCurrency}>{currency}</Text>
+                                </View>
                             </>
                         ) : (
-                            <Text style={{ fontSize: 16, color: '#666', textAlign: 'center', marginTop: 20 }}>
+                            <Text style={[pdpStyles.bodyText, { textAlign: 'center', marginTop: 20 }]}>
                                 No Product Found
                             </Text>
                         )}
 
-                        {/* Description */}
-                        {!loading && product?.description && (
+                        {!loading && product?.description ? (
                             <View style={{ marginBottom: 16 }}>
-                                <Text style={{ fontSize: 14, color: '#666', lineHeight: 20 }}>
-                                    {showFullDesc ? product.description : product.description.substring(0, 150)}
-                                    {product.description.length > 150 && !showFullDesc && '...'}
+                                <Text style={pdpStyles.bodyText}>
+                                    {showFullDesc
+                                        ? product.description
+                                        : product.description.substring(0, 150)}
+                                    {product.description.length > 150 && !showFullDesc ? '...' : null}
                                 </Text>
-                                {product.description.length > 150 && (
-                                    <TouchableOpacity onPress={() => setShowFullDesc(!showFullDesc)}>
-                                        <Text style={{ color: '#007AFF', marginTop: 4 }}>
-                                            {showFullDesc ? 'Show Less' : 'Show More'}
+                                {product.description.length > 150 ? (
+                                    <TouchableOpacity onPress={() => setShowFullDesc((v) => !v)}>
+                                        <Text style={pdpStyles.linkText}>
+                                            {showFullDesc ? 'Show less' : 'Show more'}
                                         </Text>
                                     </TouchableOpacity>
-                                )}
+                                ) : null}
                             </View>
-                        )}
+                        ) : null}
 
-                        {/* Variant options (Shopify real options; hides default Title / Default Title) */}
-                        {!loading && meaningfulProductOptions.length > 0 && (
+                        {!loading && meaningfulProductOptions.length > 0 ? (
                             <View style={{ marginBottom: 16 }}>
                                 {meaningfulProductOptions.map((opt: any) => (
-                                    <View
-                                        key={opt.id ?? opt.name}
-                                        style={{ marginBottom: 14 }}
-                                    >
-                                        <Text
-                                            style={{
-                                                fontSize: 14,
-                                                fontWeight: '600',
-                                                marginBottom: 8,
-                                                color: '#000',
-                                            }}
-                                        >
-                                            {opt.name}
-                                        </Text>
+                                    <View key={opt.id ?? opt.name} style={{ marginBottom: 14 }}>
+                                        <Text style={pdpStyles.optionSectionLabel}>{opt.name}</Text>
                                         <ScrollView
                                             horizontal
                                             showsHorizontalScrollIndicator={false}
+                                            nestedScrollEnabled
                                         >
                                             {(opt.values ?? []).map((val: string) => {
                                                 const selected =
@@ -440,11 +639,14 @@ export default function ProductDetailsScreen() {
                                                         }}
                                                     >
                                                         <Text
-                                                            style={{
-                                                                color: selected ? 'white' : '#000',
-                                                                fontSize: 14,
-                                                                fontWeight: '500',
-                                                            }}
+                                                            style={[
+                                                                pdpStyles.optionChipLabel,
+                                                                {
+                                                                    color: selected
+                                                                        ? 'white'
+                                                                        : PDP_TEXT,
+                                                                },
+                                                            ]}
                                                         >
                                                             {val}
                                                         </Text>
@@ -455,180 +657,52 @@ export default function ProductDetailsScreen() {
                                     </View>
                                 ))}
                             </View>
-                        )}
+                        ) : null}
                     </View>
 
-                    {/* Related Products */}
-                    {!loading && related.length > 0 && (
+                    {!loading && relatedItems.length > 0 ? (
                         <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-                            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 16, color: '#000' }}>
-                                Our Picks for You
-                            </Text>
+                            <Text style={pdpStyles.picksHeading}>Our Picks for You</Text>
                             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                                {related.map((item) => {
-                                    const itemPrice = item.variants?.edges?.[0]?.node?.price?.amount || '0.00';
-                                    const img = item.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/150';
-
-                                    return (
-                                        <TouchableOpacity
-                                            key={item.id}
-                                            onPress={() => {
-                                                // When navigating from "our picks", preserve the original returnTo
-                                                // If current page came from somewhere, use that returnTo
-                                                // Otherwise, use current pathname so X goes back to this product
-                                                const currentReturnTo = Array.isArray(returnTo) ? returnTo[0] : returnTo;
-                                                const originalReturnTo = currentReturnTo && currentReturnTo !== pathname
-                                                    ? currentReturnTo  // Use original returnTo if valid
-                                                    : pathname;  // Otherwise return to current product page
-
-                                                router.push({
-                                                    pathname: '/(tabs)/product-details',
-                                                    params: {
-                                                        id: item.id,
-                                                        from: 'product-details',
-                                                        returnTo: originalReturnTo,
-                                                        ...(picksCollectionHandle
-                                                            ? { collectionHandle: picksCollectionHandle }
-                                                            : {}),
-                                                    },
-                                                });
-                                            }}
-                                            style={{ marginRight: 12, width: 150 }}
-                                        >
-                                            <View style={{ backgroundColor: 'white', borderRadius: 12, padding: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 }}>
-                                                <View style={{ position: 'relative', marginBottom: 8 }}>
-                                                    <Image
-                                                        source={{ uri: img }}
-                                                        style={{ width: '100%', height: 120, borderRadius: 8 }}
-                                                        resizeMode="cover"
-                                                    />
-                                                    <TouchableOpacity
-                                                        onPress={async () => {
-                                                            try {
-                                                                if (isInWishlist(item.id)) {
-                                                                    await removeFromWishlist(item.id);
-                                                                    Alert.alert('Success', 'Removed from Wishlist');
-                                                                } else {
-                                                                    await addToWishlist({
-                                                                        productGid: item.id,
-                                                                        title: item.title,
-                                                                        price: `$${parseFloat(itemPrice).toFixed(2)}`,
-                                                                        imageUrl: img,
-                                                                    });
-                                                                    Alert.alert('Success', 'Added to Wishlist');
-                                                                }
-                                                            } catch (error: any) {
-                                                                if (error?.message === 'auth_required') {
-                                                                    Alert.alert('Login Required', 'Please sign in to use wishlist');
-                                                                    router.push('/login');
-                                                                    return;
-                                                                }
-                                                                logger.error('Wishlist error:', error);
-                                                                Alert.alert('Error', 'Failed to update wishlist');
-                                                            }
-                                                        }}
-                                                        style={{
-                                                            position: 'absolute',
-                                                            top: 5,
-                                                            left: 5,
-                                                            backgroundColor: 'white',
-                                                            borderRadius: 15,
-                                                            width: 30,
-                                                            height: 30,
-                                                            justifyContent: 'center',
-                                                            alignItems: 'center'
-                                                        }}
-                                                    >
-                                                        <FontAwesome
-                                                            name={isInWishlist(item.id) ? "heart" : "heart-o"}
-                                                            size={14}
-                                                            color="#ef4444"
-                                                        />
-                                                    </TouchableOpacity>
-                                                    <TouchableOpacity
-                                                        onPress={() => {
-                                                            const relatedVariant =
-                                                                item.variants?.edges?.[0]?.node;
-                                                            const relatedVariantId =
-                                                                relatedVariant?.id ?? item.variantId ?? null;
-
-                                                            if (!relatedVariantId) {
-                                                                Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
-                                                                return;
-                                                            }
-
-                                                            addToCart({
-                                                                id: item.id,
-                                                                title: item.title,
-                                                                price: `$${parseFloat(itemPrice).toFixed(2)}`,
-                                                                imageUrl: img,
-                                                                quantity: 1,
-                                                                variantId: relatedVariantId,
-                                                            });
-                                                            Alert.alert('Success', 'Item added to cart');
-                                                        }}
-                                                        style={{
-                                                            position: 'absolute',
-                                                            top: 5,
-                                                            right: 5,
-                                                            backgroundColor: 'white',
-                                                            borderRadius: 15,
-                                                            width: 30,
-                                                            height: 30,
-                                                            justifyContent: 'center',
-                                                            alignItems: 'center'
-                                                        }}
-                                                    >
-                                                        <FontAwesome name="shopping-cart" size={14} color="#000" />
-                                                    </TouchableOpacity>
-                                                </View>
-                                                <Text style={{ fontSize: 12, fontWeight: '500', color: '#000', marginBottom: 4 }} numberOfLines={2}>
-                                                    {item.title}
-                                                </Text>
-                                                <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>
-                                                    ${parseFloat(itemPrice).toFixed(2)}
-                                                </Text>
-                                            </View>
-                                        </TouchableOpacity>
-                                    );
-                                })}
+                                {relatedItems.map((item) => (
+                                    <PdpRelatedCard
+                                        key={item.id}
+                                        item={item}
+                                        wishlisted={isInWishlist(item.id)}
+                                        onOpen={handleOpenRelated}
+                                        onWishlist={handleRelatedWishlist}
+                                        onAddToCart={handleRelatedAddToCart}
+                                    />
+                                ))}
                             </ScrollView>
                         </View>
-                    )}
+                    ) : null}
                 </ScrollView>
 
-                {/* Add to Cart Button */}
-                {!loading && product && (
-                    <View style={{ padding: 20, backgroundColor: 'white', borderTopWidth: 1, borderTopColor: '#f0f0f0' }}>
+                {!loading && product ? (
+                    <View
+                        style={{
+                            padding: 20,
+                            backgroundColor: 'white',
+                            borderTopWidth: 1,
+                            borderTopColor: '#f0f0f0',
+                        }}
+                    >
                         <TouchableOpacity
-                            onPress={() => {
-                                if (!variantId) {
-                                    Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
-                                    return;
-                                }
-                                addToCart({
-                                    id: product.id,
-                                    title: product.title,
-                                    price: `$${price.toFixed(2)}`,
-                                    imageUrl: image,
-                                    quantity: quantity,
-                                    variantId,
-                                });
-                                Alert.alert('Success', 'Item added to cart');
-                            }}
+                            onPress={handleAddToCartMain}
                             style={{
                                 backgroundColor: '#000',
                                 paddingVertical: 16,
                                 borderRadius: 12,
-                                alignItems: 'center'
+                                alignItems: 'center',
                             }}
                         >
-                            <Text style={{ color: 'white', fontSize: 16, fontWeight: 'bold' }}>
+                            <Text style={pdpStyles.ctaLabel}>
                                 Add to Cart - ${(price * quantity).toFixed(2)}
                             </Text>
                         </TouchableOpacity>
                     </View>
-                )}
+                ) : null}
             </View>
         </View>
     );

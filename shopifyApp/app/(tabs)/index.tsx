@@ -568,7 +568,7 @@ export default function HomeScreen() {
           pathname: '/collection/[handle]' as const,
           params: { handle: collection.handle }
         })}>
-          <Text className="text-purple-600 font-semibold">View All</Text>
+          <Text className="font-semibold text-[#111827]">View All</Text>
         </TouchableOpacity>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -846,7 +846,7 @@ export default function HomeScreen() {
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-lg font-bold text-black">Featured Products</Text>
               <TouchableOpacity onPress={() => router.push('/(tabs)/categories')}>
-                <Text className="text-purple-600 font-semibold">View All Categories</Text>
+                <Text className="font-semibold text-[#111827]">View All Categories</Text>
               </TouchableOpacity>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>

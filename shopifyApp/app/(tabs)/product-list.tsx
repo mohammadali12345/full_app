@@ -9,6 +9,7 @@ import {
   Alert,
   Modal,
   StyleSheet,
+  Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import { useNavigation } from '@react-navigation/native';
@@ -21,6 +22,7 @@ import { logger } from '@/utils/logger';
 import { FontAwesome, Ionicons } from '@expo/vector-icons';
 import ToastMessage from '../../components/ToastMessage';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { normalizeShopifyProductGid, sameShopifyProductId } from '@/utils/productGid';
 
 
 
@@ -240,7 +242,7 @@ export default function ProductListScreen() {
   const { section, title } = useLocalSearchParams();
   const safeTitle = Array.isArray(title) ? title[0] : title;
   const { addToCart } = useCart();
-  const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
+  const { addToWishlist, removeFromWishlist, wishlist } = useWishlist();
 
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -290,22 +292,35 @@ export default function ProductListScreen() {
     setLoading(false);
   };
 
+  const wishlistEntryForProduct = (product: any) => {
+    const pid = product?.id;
+    if (pid == null || String(pid).trim() === '') return undefined;
+    return wishlist.find((w) => sameShopifyProductId(w.productGid, pid));
+  };
+
   const handleWishlist = async (product: any) => {
+    const productGid = normalizeShopifyProductGid(product?.id);
+    if (!productGid) {
+      Alert.alert('Error', 'Product ID is missing.');
+      return;
+    }
+    const existing = wishlistEntryForProduct(product);
     try {
-      if (isInWishlist(product.id)) {
-        await removeFromWishlist(product.id);
-        Alert.alert('Success', 'Removed from wishlist');
+      if (existing) {
+        // Use the exact stored GID so the server row matches (avoids 404 on subtle ID differences).
+        await removeFromWishlist(existing.productGid);
+        triggerToast('Removed from wishlist');
         return;
       }
       await addToWishlist({
-        productGid: product.id,
+        productGid,
         title: product.title,
         price: `$${typeof product.price === 'number'
           ? product.price.toFixed(2)
           : parseFloat(product.price?.replace('$', '') || '0').toFixed(2)}`,
         imageUrl: product.imageUrl || 'https://via.placeholder.com/150',
       });
-      Alert.alert('Success', 'Added to wishlist');
+      triggerToast('Added to wishlist');
     } catch (error: any) {
       logger.error('Wishlist error:', error);
       if (error?.message === 'auth_required') {
@@ -313,8 +328,37 @@ export default function ProductListScreen() {
         router.push('/login');
         return;
       }
+      const already =
+        error?.status === 409 ||
+        String(error?.message || '')
+          .toLowerCase()
+          .includes('already in wishlist');
+      if (already) {
+        try {
+          await removeFromWishlist(productGid);
+          triggerToast('Removed from wishlist');
+        } catch (removeErr) {
+          logger.error('Wishlist toggle remove after duplicate:', removeErr);
+          Alert.alert('Error', 'Could not update wishlist');
+        }
+        return;
+      }
       Alert.alert('Error', error?.message || 'Could not update wishlist');
     }
+  };
+
+  const openProductDetails = (item: any) => {
+    router.push({
+      pathname: '/(tabs)/product-details',
+      params: {
+        id: item.id,
+        from: 'product-list',
+        returnTo: pathname,
+        returnSection: Array.isArray(section) ? section[0] : section,
+        ...(safeTitle ? { returnTitle: safeTitle } : {}),
+        ...(section ? { collectionHandle: Array.isArray(section) ? section[0] : section } : {}),
+      },
+    });
   };
 
   const headerPadTop = Math.max(insets.top + 12, 48);
@@ -368,7 +412,11 @@ export default function ProductListScreen() {
           </Pressable>
         </View>
 
-        <ScrollView style={plStyles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={plStyles.scroll}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         <View className="flex-row flex-wrap justify-between">
           {products.map((item, index) => {
             const price =
@@ -377,59 +425,54 @@ export default function ProductListScreen() {
                 : parseFloat(item.price?.replace('$', '') || '0').toFixed(2);
             const image = item.imageUrl || 'https://via.placeholder.com/150';
 
+            const wishlisted = !!wishlistEntryForProduct(item);
+
             return (
               <View
                 key={item.id || index}
                 className="w-[48%] bg-white rounded-xl p-2 mb-4 border border-gray-200"
               >
-                <TouchableOpacity
-                  onPress={() =>
-                    router.push({
-                      pathname: '/(tabs)/product-details',
-                      params: {
-                        id: item.id,
-                        from: 'product-list',
-                        returnTo: pathname,
-                        ...(section
-                          ? { collectionHandle: Array.isArray(section) ? section[0] : section }
-                          : {}),
-                      },
-                    })
-                  }
+                {/* Heart outside image press target; high z-index + persist taps so ScrollView does not steal the press. */}
+                <View
+                  style={{ position: 'relative' }}
+                  collapsable={Platform.OS === 'android' ? false : undefined}
                 >
-                  <View style={{ position: 'relative' }}>
+                  <TouchableOpacity activeOpacity={0.92} onPress={() => openProductDetails(item)}>
                     <Image
                       source={{ uri: image }}
                       className="w-full h-32 rounded-lg mb-2"
                       resizeMode="cover"
                     />
-                    {/* Heart Icon */}
-                    <TouchableOpacity
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handleWishlist(item);
-                      }}
-                      style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
-                        borderRadius: 20,
-                        padding: 8,
-                        shadowColor: '#000',
-                        shadowOpacity: 0.1,
-                        shadowRadius: 4,
-                        elevation: 3
-                      }}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      <FontAwesome
-                        name={isInWishlist(item.id) ? "heart" : "heart-o"}
-                        size={16}
-                        color={isInWishlist(item.id) ? "#ef4444" : "#666"}
-                      />
-                    </TouchableOpacity>
-                  </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => handleWishlist(item)}
+                    delayPressIn={0}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+                    style={{
+                      position: 'absolute',
+                      top: 6,
+                      right: 6,
+                      zIndex: 20,
+                      elevation: 12,
+                      backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                      borderRadius: 22,
+                      padding: 10,
+                      shadowColor: '#000',
+                      shadowOpacity: 0.12,
+                      shadowRadius: 4,
+                    }}
+                  >
+                    <FontAwesome
+                      name={wishlisted ? 'heart' : 'heart-o'}
+                      size={18}
+                      color={wishlisted ? '#ef4444' : '#666'}
+                    />
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity activeOpacity={0.92} onPress={() => openProductDetails(item)}>
                   <Text className="font-bold text-center" numberOfLines={2}>
                     {item.title}
                   </Text>

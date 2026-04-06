@@ -3,7 +3,7 @@ import { addToWishlist as addToWishlistAPI, removeFromWishlist as removeFromWish
 import { useAuth } from '@/hooks/useAuth';
 import { storage, KEYS } from '@/utils/storage';
 import { logger } from '@/utils/logger';
-import { normalizeShopifyProductGid } from '@/utils/productGid';
+import { normalizeShopifyProductGid, sameShopifyProductId } from '@/utils/productGid';
 
 type WishlistItem = {
     id: string;
@@ -159,7 +159,9 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
         };
 
         if (!user) {
-            // Add to local wishlist for guest users
+            if (wishlist.some((p) => sameShopifyProductId(p.productGid, productGid))) {
+                return;
+            }
             const updatedWishlist = [...wishlist, wishlistItem];
             setWishlist(updatedWishlist);
             await saveLocalWishlist(updatedWishlist);
@@ -167,23 +169,36 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
         }
 
         try {
-            // User is logged in, add to server
             const response = await addToWishlistAPI({ ...item, productGid });
-            setWishlist(prev => [...prev, response.item]);
+            setWishlist((prev) => {
+                if (prev.some((p) => sameShopifyProductId(p.productGid, productGid))) {
+                    return prev;
+                }
+                return [...prev, response.item];
+            });
         } catch (error: any) {
             logger.error('Failed to add to server wishlist:', error);
 
-            // Check if it's an authentication error
             if (error?.message?.includes('auth') || error?.status === 401) {
                 throw new Error('Please sign in to save items to your wishlist');
             }
 
-            // Check for network errors
+            if (error?.status === 409) {
+                try {
+                    const response = await getWishlist();
+                    setWishlist(response.wishlist);
+                } catch {
+                    /* ignore */
+                }
+                const err = new Error('Item already in wishlist') as Error & { status?: number };
+                err.status = 409;
+                throw err;
+            }
+
             if (error?.message?.includes('network') || error?.message?.includes('timeout') || error?.message?.includes('fetch')) {
                 throw new Error('Network error. Please check your connection and try again');
             }
 
-            // Fallback to local storage if server fails
             const updatedWishlist = [...wishlist, wishlistItem];
             setWishlist(updatedWishlist);
             await saveLocalWishlist(updatedWishlist);
@@ -197,35 +212,36 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
             throw new Error('Product ID is required');
         }
 
-        // Remove from local state immediately
+        const match = wishlist.find((w) => sameShopifyProductId(w.productGid, productGid));
+        const gidForApi = (match?.productGid && match.productGid.trim()) || productGid;
+
         const updatedWishlist = wishlist.filter(
-            item => normalizeShopifyProductGid(item.productGid) !== productGid
+            (w) => !sameShopifyProductId(w.productGid, productGid)
         );
         setWishlist(updatedWishlist);
 
         if (!user) {
-            // Remove from local storage for guest users
             await saveLocalWishlist(updatedWishlist);
             return;
         }
 
         try {
-            // User is logged in, remove from server
-            await removeFromWishlistAPI(productGid);
+            await removeFromWishlistAPI(gidForApi);
         } catch (error: any) {
+            if (error?.status === 404) {
+                // Already gone on server; local state already updated.
+                return;
+            }
             logger.error('Failed to remove from server wishlist:', error);
 
-            // Check if it's an authentication error
             if (error?.message?.includes('auth') || error?.status === 401) {
                 throw new Error('Please sign in to manage your wishlist');
             }
 
-            // Check for network errors
             if (error?.message?.includes('network') || error?.message?.includes('timeout') || error?.message?.includes('fetch')) {
                 throw new Error('Network error. Please check your connection and try again');
             }
 
-            // Item already removed from local state, so no need to revert
             throw new Error('Failed to remove item from server');
         }
     };
@@ -233,7 +249,7 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     const isInWishlist = (productGidRaw: string) => {
         const productGid = normalizeShopifyProductGid(productGidRaw);
         if (!productGid) return false;
-        return wishlist.some(item => normalizeShopifyProductGid(item.productGid) === productGid);
+        return wishlist.some((item) => sameShopifyProductId(item.productGid, productGid));
     };
 
     return (

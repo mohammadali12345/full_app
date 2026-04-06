@@ -1,12 +1,68 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView, Alert, Linking } from 'react-native';
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    ScrollView,
+    Alert,
+    Linking,
+    StyleSheet,
+} from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { ENV } from '@/config/env';
 import { HeaderBackButton } from '@/components/HeaderBackButton';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+
+const TEXT = '#111827';
+const MUTED = '#6B7280';
+const BORDER = 'rgba(17, 24, 39, 0.1)';
+
+const styles = StyleSheet.create({
+    screen: { flex: 1, backgroundColor: APP_SCREEN_BACKGROUND },
+    header: {
+        paddingHorizontal: 16,
+        paddingBottom: 16,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: BORDER,
+        backgroundColor: APP_SCREEN_BACKGROUND,
+    },
+    title: { fontSize: 28, fontWeight: '800', color: TEXT, letterSpacing: -0.4 },
+    sectionLabel: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: MUTED,
+        letterSpacing: 0.5,
+        textTransform: 'uppercase',
+        marginBottom: 10,
+        marginTop: 4,
+    },
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: '#FFFFFF',
+        paddingHorizontal: 16,
+        paddingVertical: 16,
+        borderRadius: 16,
+        marginBottom: 10,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: BORDER,
+    },
+    rowLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+    iconBox: {
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        backgroundColor: 'rgba(17, 24, 39, 0.06)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    rowTitle: { marginLeft: 14, fontSize: 16, fontWeight: '600', color: TEXT, flex: 1 },
+});
 
 async function openLegalUrl(url: string, label: string) {
     try {
@@ -14,129 +70,150 @@ async function openLegalUrl(url: string, label: string) {
     } catch {
         const ok = await Linking.canOpenURL(url);
         if (ok) await Linking.openURL(url);
-        else Alert.alert('Unable to open', `Could not open ${label}. Check your connection or update policy URLs in app config.`);
+        else
+            Alert.alert(
+                'Unable to open',
+                `Could not open ${label}. Check your connection or policy URLs in app config.`
+            );
     }
 }
 
 export default function SettingsScreen() {
     const router = useRouter();
+    const insets = useSafeAreaInsets();
     const { user, logout } = useAuth();
 
+    const headerTop = Math.max(insets.top + 8, 48);
+
     return (
-        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
-            <View className="px-4 pt-12 pb-4 border-b border-gray-200">
+        <View style={styles.screen}>
+            <View style={[styles.header, { paddingTop: headerTop }]}>
                 <HeaderBackButton
                     onPress={() => {
-                        if (router.canGoBack()) {
-                            router.back();
-                        }
+                        if (router.canGoBack()) router.back();
                     }}
-                    iconColor="#374151"
-                    className="rounded-full bg-gray-100 mb-4"
+                    iconColor={TEXT}
+                    style={{ marginLeft: -8, marginBottom: 12 }}
                 />
-                <Text className="text-2xl font-bold text-gray-900">Settings</Text>
+                <Text style={styles.title}>Settings</Text>
             </View>
 
-            <ScrollView className="flex-1 px-4 pt-6">
-                <Text className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Legal</Text>
+            <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 40 }}
+                showsVerticalScrollIndicator={false}
+            >
+                <Text style={styles.sectionLabel}>Legal</Text>
                 <TouchableOpacity
                     onPress={() => openLegalUrl(ENV.PRIVACY_POLICY_URL, 'Privacy Policy')}
-                    className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200"
-                    activeOpacity={0.7}
+                    style={styles.row}
+                    activeOpacity={0.72}
                 >
-                    <View className="flex-row items-center">
-                        <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                            <FontAwesome name="lock" size={18} color="#111" />
+                    <View style={styles.rowLeft}>
+                        <View style={styles.iconBox}>
+                            <FontAwesome name="lock" size={18} color={TEXT} />
                         </View>
-                        <Text className="ml-3 text-base font-semibold">Privacy Policy</Text>
+                        <Text style={styles.rowTitle}>Privacy Policy</Text>
                     </View>
-                    <FontAwesome name="external-link" size={14} color="#888" />
+                    <FontAwesome name="external-link" size={14} color={MUTED} />
                 </TouchableOpacity>
+
                 <TouchableOpacity
                     onPress={() => openLegalUrl(ENV.TERMS_URL, 'Terms of Service')}
-                    className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-6 border border-gray-200"
-                    activeOpacity={0.7}
+                    style={[styles.row, { marginBottom: 24 }]}
+                    activeOpacity={0.72}
                 >
-                    <View className="flex-row items-center">
-                        <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                            <FontAwesome name="file-text-o" size={18} color="#111" />
+                    <View style={styles.rowLeft}>
+                        <View style={styles.iconBox}>
+                            <FontAwesome name="file-text-o" size={18} color={TEXT} />
                         </View>
-                        <Text className="ml-3 text-base font-semibold">Terms of Service</Text>
+                        <Text style={styles.rowTitle}>Terms of Service</Text>
                     </View>
-                    <FontAwesome name="external-link" size={14} color="#888" />
+                    <FontAwesome name="external-link" size={14} color={MUTED} />
                 </TouchableOpacity>
 
                 {user ? (
                     <>
-                        {/* User Info */}
-                        <View className="bg-white border border-gray-200 rounded-2xl p-4 mb-6">
-                            <View className="flex-row items-center">
-                                <View className="w-12 h-12 rounded-full bg-purple-100 items-center justify-center">
-                                    <FontAwesome name="user" size={20} color="#7C3AED" />
-                                </View>
-                                <View className="ml-4">
-                                    <Text className="text-lg font-semibold text-gray-900">{user.name || 'User'}</Text>
-                                    <Text className="text-gray-500">{user.email}</Text>
-                                </View>
-                            </View>
-                        </View>
-
-                        {/* Settings Options */}
+                        <Text style={styles.sectionLabel}>Preferences</Text>
                         <TouchableOpacity
                             onPress={async () => {
                                 try {
                                     const Notifications = await import('expo-notifications');
                                     const { status } = await Notifications.getPermissionsAsync();
                                     if (status !== 'granted') {
-                                        const { status: newStatus } = await Notifications.requestPermissionsAsync();
+                                        const { status: newStatus } =
+                                            await Notifications.requestPermissionsAsync();
                                         if (newStatus === 'granted') {
                                             Alert.alert('Success', 'Push notifications enabled!');
                                         } else {
-                                            Alert.alert('Permission Denied', 'Please enable notifications in your device settings.');
+                                            Alert.alert(
+                                                'Permission denied',
+                                                'Enable notifications in device settings.'
+                                            );
                                         }
                                     } else {
-                                        Alert.alert('Already Enabled', 'Push notifications are already enabled.');
+                                        Alert.alert('Already enabled', 'Push notifications are on.');
                                     }
-                                } catch (error) {
-                                    Alert.alert('Error', 'Unable to check notification permissions. Push notifications may not be available in Expo Go.');
+                                } catch {
+                                    Alert.alert(
+                                        'Unavailable',
+                                        'Notifications may be limited in Expo Go.'
+                                    );
                                 }
                             }}
-                            className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-3 border border-gray-200"
-                            activeOpacity={0.7}
+                            style={styles.row}
+                            activeOpacity={0.72}
                         >
-                            <View className="flex-row items-center">
-                                <View className="w-10 h-10 rounded-xl bg-gray-100 items-center justify-center">
-                                    <FontAwesome name="bell" size={18} color="#111" />
+                            <View style={styles.rowLeft}>
+                                <View style={styles.iconBox}>
+                                    <FontAwesome name="bell" size={18} color={TEXT} />
                                 </View>
-                                <Text className="ml-3 text-base font-semibold">Notifications</Text>
+                                <Text style={styles.rowTitle}>Notifications</Text>
                             </View>
-                            <FontAwesome name="chevron-right" size={14} color="#888" />
+                            <FontAwesome name="chevron-right" size={12} color={MUTED} />
                         </TouchableOpacity>
-
 
                         <TouchableOpacity
                             onPress={logout}
-                            className="flex-row items-center justify-between bg-white px-4 py-4 rounded-2xl mb-10 border border-red-200"
+                            style={[
+                                styles.row,
+                                {
+                                    marginTop: 8,
+                                    borderColor: 'rgba(239, 68, 68, 0.35)',
+                                },
+                            ]}
+                            activeOpacity={0.72}
                         >
-                            <View className="flex-row items-center">
-                                <View className="w-10 h-10 rounded-xl bg-red-100 items-center justify-center">
-                                    <FontAwesome name="sign-out" size={18} color="#EF4444" />
+                            <View style={styles.rowLeft}>
+                                <View style={[styles.iconBox, { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}>
+                                    <FontAwesome name="sign-out" size={18} color="#DC2626" />
                                 </View>
-                                <Text className="ml-3 text-base font-semibold text-red-600">Logout</Text>
+                                <Text style={[styles.rowTitle, { color: '#DC2626' }]}>Log out</Text>
                             </View>
-                            <FontAwesome name="chevron-right" size={14} color="#EF4444" />
+                            <FontAwesome name="chevron-right" size={12} color="#DC2626" />
                         </TouchableOpacity>
                     </>
                 ) : (
-                    <View className="items-center justify-center py-20">
+                    <View style={{ alignItems: 'center', paddingVertical: 48 }}>
                         <FontAwesome name="user-circle" size={64} color="#D1D5DB" />
-                        <Text className="text-lg font-semibold text-gray-900 mt-4">Please sign in</Text>
-                        <Text className="text-gray-500 text-center mt-2">Sign in to access your settings</Text>
+                        <Text style={{ fontSize: 18, fontWeight: '700', color: TEXT, marginTop: 16 }}>
+                            Sign in required
+                        </Text>
+                        <Text style={{ fontSize: 15, color: MUTED, textAlign: 'center', marginTop: 8 }}>
+                            Sign in to manage notification preferences and your account.
+                        </Text>
                         <TouchableOpacity
                             onPress={() => router.push('/login')}
-                            className="bg-purple-600 px-6 py-3 rounded-xl mt-6"
+                            style={{
+                                marginTop: 24,
+                                backgroundColor: TEXT,
+                                paddingHorizontal: 28,
+                                paddingVertical: 14,
+                                borderRadius: 14,
+                            }}
+                            activeOpacity={0.88}
                         >
-                            <Text className="text-white font-semibold">Sign In</Text>
+                            <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '700' }}>Sign in</Text>
                         </TouchableOpacity>
                     </View>
                 )}

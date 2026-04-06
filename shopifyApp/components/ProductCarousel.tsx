@@ -42,7 +42,7 @@ export default function ProductCarousel({ title, sectionHandle, onAdd }: Product
                         })
                     }
                 >
-                    <Text className="text-sm text-gray-700">View all</Text>
+                    <Text className="text-sm font-semibold text-[#111827]">View all</Text>
                 </TouchableOpacity>
             </View>
 

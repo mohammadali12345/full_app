@@ -189,7 +189,12 @@ export default function Profile() {
 
                         <TouchableOpacity
                             activeOpacity={0.8}
-                            onPress={() => router.push('/orders')}
+                            onPress={() =>
+                                router.push({
+                                    pathname: '/(tabs)/orders',
+                                    params: { from: 'profile' },
+                                })
+                            }
                             style={styles.actionRow}
                         >
                             <View style={styles.actionRowLeft}>

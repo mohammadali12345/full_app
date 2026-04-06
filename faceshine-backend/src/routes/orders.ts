@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
-import { sf } from "../lib/shopify";
+import { adminGraphQL, sf } from "../lib/shopify";
 
 const r = Router();
 
@@ -109,22 +109,24 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
       return res.json({ orders: [] });
     }
 
-    // Get orders from Shopify
+    // Admin API: Storefront API only supports customer(customerAccessToken), not customer(id).
     const query = `
       query GetCustomerOrders($customerId: ID!, $first: Int!) {
         customer(id: $customerId) {
-          orders(first: $first) {
+          orders(first: $first, sortKey: CREATED_AT, reverse: true) {
             edges {
               node {
                 id
                 name
                 createdAt
-                totalPrice {
-                  amount
-                  currencyCode
+                displayFulfillmentStatus
+                displayFinancialStatus
+                totalPriceSet {
+                  shopMoney {
+                    amount
+                    currencyCode
+                  }
                 }
-                fulfillmentStatus
-                financialStatus
                 lineItems(first: 250) {
                   edges {
                     node {
@@ -137,7 +139,9 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
                         image {
                           url
                         }
-                        price {
+                      }
+                      originalUnitPriceSet {
+                        shopMoney {
                           amount
                           currencyCode
                         }
@@ -156,32 +160,49 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
 
     console.log("[orders/my-orders] Fetching orders for customer:", user.shopifyCustomer);
 
-    const data = await sf(query, { customerId: user.shopifyCustomer, first });
+    const data = await adminGraphQL(query, { customerId: user.shopifyCustomer, first });
 
     console.log("[orders/my-orders] Shopify response:", {
       hasCustomer: !!data.customer,
       ordersCount: data.customer?.orders?.edges?.length || 0,
     });
 
-    const orders = data.customer?.orders?.edges?.map((edge: any) => ({
-      id: edge.node.id,
-      name: edge.node.name,
-      createdAt: edge.node.createdAt,
-      totalPrice: edge.node.totalPrice,
-      fulfillmentStatus: edge.node.fulfillmentStatus,
-      financialStatus: edge.node.financialStatus,
-      lineItems: edge.node.lineItems.edges.map((item: any) => ({
-        id: item.node.id,
-        title: item.node.title,
-        quantity: item.node.quantity,
-        variant: {
-          id: item.node.variant.id,
-          title: item.node.variant.title,
-          image: item.node.variant.image?.url,
-          price: item.node.variant.price
-        }
-      }))
-    })) || [];
+    const orders =
+      data.customer?.orders?.edges?.map((edge: any) => {
+        const node = edge.node;
+        const currency = node.totalPriceSet?.shopMoney?.currencyCode ?? "USD";
+        const totalPrice = node.totalPriceSet?.shopMoney ?? {
+          amount: "0",
+          currencyCode: currency,
+        };
+        return {
+          id: node.id,
+          name: node.name,
+          createdAt: node.createdAt,
+          totalPrice,
+          fulfillmentStatus: String(node.displayFulfillmentStatus ?? ""),
+          financialStatus: String(node.displayFinancialStatus ?? ""),
+          lineItems: (node.lineItems?.edges ?? []).map((item: any) => {
+            const n = item.node;
+            const v = n.variant;
+            const money = n.originalUnitPriceSet?.shopMoney;
+            return {
+              id: n.id,
+              title: n.title,
+              quantity: n.quantity,
+              variant: {
+                id: v?.id ?? "",
+                title: v?.title ?? "",
+                image: v?.image?.url,
+                price: {
+                  amount: money?.amount ?? "0",
+                  currencyCode: money?.currencyCode ?? currency,
+                },
+              },
+            };
+          }),
+        };
+      }) ?? [];
 
     res.json({ orders });
   } catch (err) {
@@ -216,20 +237,29 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
           name
           createdAt
           updatedAt
-          totalPrice {
-            amount
-            currencyCode
+          displayFulfillmentStatus
+          displayFinancialStatus
+          totalPriceSet {
+            shopMoney {
+              amount
+              currencyCode
+            }
           }
-          subtotalPrice {
-            amount
-            currencyCode
+          subtotalPriceSet {
+            shopMoney {
+              amount
+              currencyCode
+            }
           }
-          totalTax {
-            amount
-            currencyCode
+          totalTaxSet {
+            shopMoney {
+              amount
+              currencyCode
+            }
           }
-          fulfillmentStatus
-          financialStatus
+          customer {
+            id
+          }
           shippingAddress {
             firstName
             lastName
@@ -262,7 +292,9 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
                   image {
                     url
                   }
-                  price {
+                }
+                originalUnitPriceSet {
+                  shopMoney {
                     amount
                     currencyCode
                   }
@@ -274,35 +306,50 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
       }
     `;
 
-    const data = await sf(query, { id: orderId });
+    const data = await adminGraphQL(query, { id: orderId });
 
     if (!data.order) {
       return res.status(404).json({ error: "Order not found" });
     }
 
+    if (data.order.customer?.id !== user.shopifyCustomer) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+
+    const o = data.order;
+    const currency = o.totalPriceSet?.shopMoney?.currencyCode ?? "USD";
+
     res.json({
-      id: data.order.id,
-      name: data.order.name,
-      createdAt: data.order.createdAt,
-      updatedAt: data.order.updatedAt,
-      totalPrice: data.order.totalPrice,
-      subtotalPrice: data.order.subtotalPrice,
-      totalTax: data.order.totalTax,
-      fulfillmentStatus: data.order.fulfillmentStatus,
-      financialStatus: data.order.financialStatus,
-      shippingAddress: data.order.shippingAddress,
-      billingAddress: data.order.billingAddress,
-      lineItems: data.order.lineItems.edges.map((item: any) => ({
-        id: item.node.id,
-        title: item.node.title,
-        quantity: item.node.quantity,
-        variant: {
-          id: item.node.variant.id,
-          title: item.node.variant.title,
-          image: item.node.variant.image?.url,
-          price: item.node.variant.price
-        }
-      }))
+      id: o.id,
+      name: o.name,
+      createdAt: o.createdAt,
+      updatedAt: o.updatedAt,
+      totalPrice: o.totalPriceSet?.shopMoney ?? { amount: "0", currencyCode: currency },
+      subtotalPrice: o.subtotalPriceSet?.shopMoney,
+      totalTax: o.totalTaxSet?.shopMoney,
+      fulfillmentStatus: String(o.displayFulfillmentStatus ?? ""),
+      financialStatus: String(o.displayFinancialStatus ?? ""),
+      shippingAddress: o.shippingAddress,
+      billingAddress: o.billingAddress,
+      lineItems: (o.lineItems?.edges ?? []).map((item: any) => {
+        const n = item.node;
+        const v = n.variant;
+        const money = n.originalUnitPriceSet?.shopMoney;
+        return {
+          id: n.id,
+          title: n.title,
+          quantity: n.quantity,
+          variant: {
+            id: v?.id ?? "",
+            title: v?.title ?? "",
+            image: v?.image?.url,
+            price: {
+              amount: money?.amount ?? "0",
+              currencyCode: money?.currencyCode ?? currency,
+            },
+          },
+        };
+      }),
     });
   } catch (err) {
     console.error("[/orders/:id] error:", err);

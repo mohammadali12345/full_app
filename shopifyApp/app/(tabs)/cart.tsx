@@ -309,15 +309,8 @@ export default function CartScreen() {
                     }}
                 />
                 <Text className="text-xl font-bold text-black">Cart Items</Text>
-                <TouchableOpacity
-                    onPress={() => {
-                        if (router.canGoBack()) {
-                            router.back();
-                        }
-                    }}
-                >
-                    <FontAwesome name="times" size={20} color="#000" />
-                </TouchableOpacity>
+                {/* Spacer matches back button width so title stays centered */}
+                <View style={{ minWidth: 64, minHeight: 64 }} />
             </View>
 
             <ScrollView

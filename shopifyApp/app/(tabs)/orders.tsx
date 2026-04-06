@@ -7,16 +7,55 @@ import {
     Image,
     RefreshControl,
     Alert,
+    StyleSheet,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { getMyOrders, Order } from '@/api/orders';
 import { logger } from '@/utils/logger';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { HeaderBackButton } from '@/components/HeaderBackButton';
+
+const TEXT = '#111827';
+const MUTED = '#6B7280';
+const BORDER = 'rgba(17, 24, 39, 0.1)';
+
+const styles = StyleSheet.create({
+    screen: { flex: 1, backgroundColor: APP_SCREEN_BACKGROUND },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingBottom: 16,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: BORDER,
+        backgroundColor: APP_SCREEN_BACKGROUND,
+    },
+    headerTitle: {
+        flex: 1,
+        fontSize: 20,
+        fontWeight: '800',
+        color: TEXT,
+        letterSpacing: -0.3,
+        marginHorizontal: 8,
+    },
+    headerMeta: { fontSize: 14, fontWeight: '600', color: MUTED },
+});
+
+const TAB_BACK_ROUTES = ['two', 'index', 'categories', 'wishlist', 'cart', 'rewards'] as const;
+type TabBackName = (typeof TAB_BACK_ROUTES)[number];
+
+function isTabBackName(s: string): s is TabBackName {
+    return (TAB_BACK_ROUTES as readonly string[]).includes(s);
+}
 
 export default function OrdersScreen() {
     const router = useRouter();
+    const fromParam = useLocalSearchParams<{ from?: string | string[] }>().from;
+    const from = Array.isArray(fromParam) ? fromParam[0] : fromParam;
+    const insets = useSafeAreaInsets();
     const { user, loading: authLoading } = useAuth();
     const [orders, setOrders] = useState<Order[]>([]);
     const [loading, setLoading] = useState(true);
@@ -75,10 +114,35 @@ export default function OrdersScreen() {
         });
     };
 
+    const headerPadTop = Math.max(insets.top + 8, 48);
+
+    const goBack = () => {
+        // Tab sibling screens: router.back() often returns to the initial tab (Home), not the screen you came from.
+        if (from === 'profile') {
+            if (router.canGoBack()) router.back();
+            else router.push('/profile' as Href);
+            return;
+        }
+        if (from && isTabBackName(from)) {
+            router.push(`/(tabs)/${from}` as Href);
+            return;
+        }
+        router.push('/(tabs)/two' as Href);
+    };
+
     if (authLoading || loading) {
         return (
-            <View className="flex-1 justify-center items-center bg-white">
-                <Text className="text-gray-500">Loading orders...</Text>
+            <View style={styles.screen}>
+                <View style={[styles.header, { paddingTop: headerPadTop }]}>
+                    <HeaderBackButton onPress={goBack} iconColor={TEXT} style={{ marginLeft: -8 }} />
+                    <Text style={styles.headerTitle} numberOfLines={1}>
+                        My orders
+                    </Text>
+                    <View style={{ minWidth: 64 }} />
+                </View>
+                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 15, color: MUTED }}>Loading orders…</Text>
+                </View>
             </View>
         );
     }
@@ -88,18 +152,22 @@ export default function OrdersScreen() {
     }
 
     return (
-        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
+        <View style={styles.screen}>
+            <View style={[styles.header, { paddingTop: headerPadTop }]}>
+                <HeaderBackButton onPress={goBack} iconColor={TEXT} style={{ marginLeft: -8 }} />
+                <Text style={styles.headerTitle} numberOfLines={1}>
+                    My orders
+                </Text>
+                <Text style={styles.headerMeta}>{orders.length} orders</Text>
+            </View>
             <ScrollView
-                className="flex-1 px-4 pt-6"
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 }}
                 refreshControl={
-                    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+                    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={TEXT} />
                 }
+                showsVerticalScrollIndicator={false}
             >
-                {/* Header */}
-                <View className="flex-row items-center justify-between mb-6">
-                    <Text className="text-2xl font-bold text-gray-900">My Orders</Text>
-                    <Text className="text-gray-500">{orders.length} orders</Text>
-                </View>
 
                 {orders.length === 0 ? (
                     <View className="flex-1 justify-center items-center py-20">

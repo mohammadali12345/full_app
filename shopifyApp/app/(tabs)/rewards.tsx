@@ -126,7 +126,9 @@ export default function RewardsScreen() {
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                        onPress={() => router.push('/(tabs)/orders')}
+                        onPress={() =>
+                            router.push({ pathname: '/(tabs)/orders', params: { from: 'rewards' } })
+                        }
                         className="bg-white border border-gray-200 rounded-lg p-5 flex-row items-center shadow-sm"
                     >
                         <FontAwesome name="shopping-bag" size={20} color="#6B7280" />

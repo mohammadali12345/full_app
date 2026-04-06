@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,195 +6,458 @@ import {
   TouchableOpacity,
   RefreshControl,
   Alert,
+  StyleSheet,
+  Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoyaltyContext } from '@/context/LoyaltyContext';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { getMyOrders } from '@/api/orders';
+import { logger } from '@/utils/logger';
+import Constants from 'expo-constants';
+import { enablePushRegistration } from '@/hooks/usePushNotifications';
+
+const TEXT = '#111827';
+const MUTED = '#6B7280';
+const BORDER = 'rgba(17, 24, 39, 0.1)';
+const CARD = '#FFFFFF';
+const ICON_BG = 'rgba(17, 24, 39, 0.06)';
+
+const textBase = Platform.select({ android: { includeFontPadding: false } });
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: APP_SCREEN_BACKGROUND },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: APP_SCREEN_BACKGROUND },
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 32 },
+  heroCard: {
+    backgroundColor: CARD,
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: BORDER,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  avatarLg: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: ICON_BG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: MUTED,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginBottom: 12,
+    marginTop: 8,
+    ...textBase,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: CARD,
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: BORDER,
+  },
+  rowIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: ICON_BG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowTitle: { marginLeft: 14, flex: 1, fontSize: 16, fontWeight: '600', color: TEXT, ...textBase },
+  pointsCard: {
+    backgroundColor: TEXT,
+    borderRadius: 20,
+    padding: 22,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    elevation: 6,
+  },
+  pointsLabel: { fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.75)', letterSpacing: 0.4, ...textBase },
+  pointsValue: {
+    fontSize: 36,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginTop: 6,
+    letterSpacing: -1,
+    ...textBase,
+  },
+  pointsTier: { fontSize: 14, fontWeight: '500', color: 'rgba(255,255,255,0.8)', marginTop: 10, ...textBase },
+  activityCard: {
+    backgroundColor: CARD,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: BORDER,
+    overflow: 'hidden',
+  },
+  activityRow: {
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(17, 24, 39, 0.06)',
+  },
+  guestTitle: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: TEXT,
+    textAlign: 'center',
+    marginBottom: 10,
+    letterSpacing: -0.4,
+    ...textBase,
+  },
+  guestSub: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: MUTED,
+    textAlign: 'center',
+    paddingHorizontal: 8,
+    ...textBase,
+  },
+  btnPrimary: {
+    backgroundColor: TEXT,
+    borderRadius: 16,
+    paddingVertical: 17,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  btnPrimaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', ...textBase },
+  btnSecondary: {
+    backgroundColor: CARD,
+    borderRadius: 16,
+    paddingVertical: 17,
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: BORDER,
+  },
+  btnSecondaryText: { color: TEXT, fontSize: 16, fontWeight: '700', ...textBase },
+  rowTrail: { fontSize: 16, fontWeight: '700', color: MUTED, marginRight: 8, ...textBase },
+  rowSubtitle: { fontSize: 13, color: MUTED, marginTop: 4, ...textBase },
+});
+
+function MenuRow({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof FontAwesome>['name'];
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity onPress={onPress} style={styles.row} activeOpacity={0.72}>
+      <View style={styles.rowIcon}>
+        <FontAwesome name={icon} size={18} color={TEXT} />
+      </View>
+      <Text style={styles.rowTitle}>{label}</Text>
+      <FontAwesome name="chevron-right" size={12} color={MUTED} />
+    </TouchableOpacity>
+  );
+}
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user, logout, loading: authLoading } = useAuth();
   const { balance, ledger, refresh, loading: loyaltyLoading } = useLoyaltyContext();
   const [refreshing, setRefreshing] = useState(false);
+  const [orderCount, setOrderCount] = useState<number | null>(null);
+
+  const headerPadTop = Math.max(insets.top + 8, 48);
+
+  const loadOrderCount = useCallback(async () => {
+    if (!user) {
+      setOrderCount(null);
+      return;
+    }
+    try {
+      const res = await getMyOrders({ first: 50 });
+      setOrderCount(res.orders?.length ?? 0);
+    } catch (e) {
+      logger.warn('[account] order count failed', e);
+      setOrderCount(0);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadOrderCount();
+  }, [loadOrderCount]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadOrderCount();
+    }, [loadOrderCount])
+  );
 
   const onRefresh = async () => {
     if (user) {
       setRefreshing(true);
-      await refresh();
+      await Promise.all([refresh(), loadOrderCount()]);
       setRefreshing(false);
     }
   };
 
   if (authLoading) {
     return (
-      <View className="flex-1 justify-center items-center" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
-        <Text className="text-gray-500">Loading...</Text>
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={TEXT} />
+        <Text style={{ marginTop: 12, fontSize: 15, color: MUTED, ...textBase }}>Loading account…</Text>
       </View>
     );
   }
 
-  // Unauthenticated layout — simple login/signup options only
   if (!user) {
     return (
-      <View className="flex-1 bg-white">
-        <ScrollView className="flex-1 px-4 pt-12" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-          {/* Welcome Message */}
-          <View className="items-center mb-12">
-            <View className="w-20 h-20 rounded-full bg-purple-100 items-center justify-center mb-4">
-              <FontAwesome name="user-circle" size={40} color="#7C3AED" />
+      <View style={styles.screen}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              flexGrow: 1,
+              justifyContent: 'center',
+              paddingTop: headerPadTop,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={{ alignItems: 'center', marginBottom: 36 }}>
+            <View style={[styles.avatarLg, { width: 80, height: 80, borderRadius: 40, marginBottom: 20 }]}>
+              <FontAwesome name="user-circle" size={44} color={TEXT} />
             </View>
-            <Text className="text-2xl font-bold text-gray-900 mb-2">Welcome to FaceShine</Text>
-            <Text className="text-base text-gray-600 text-center px-4">
-              Sign in to access your account, track orders, earn rewards, and more
+            <Text style={styles.guestTitle}>Welcome</Text>
+            <Text style={styles.guestSub}>
+              Sign in to track orders, save favorites, and earn rewards.
             </Text>
           </View>
 
-          {/* Sign In Button */}
-          <TouchableOpacity
-            onPress={() => router.push('/login')}
-            className="bg-purple-600 rounded-xl py-4 px-6 mb-4 items-center shadow-sm"
-            activeOpacity={0.85}
-          >
-            <Text className="text-white font-semibold text-lg">Sign In</Text>
+          <TouchableOpacity onPress={() => router.push('/login')} style={styles.btnPrimary} activeOpacity={0.88}>
+            <Text style={styles.btnPrimaryText}>Sign in</Text>
           </TouchableOpacity>
 
-          {/* Create Account Button */}
-          <TouchableOpacity
-            onPress={() => router.push('/signup')}
-            className="bg-white border-2 border-purple-600 rounded-xl py-4 px-6 mb-6 items-center"
-            activeOpacity={0.85}
-          >
-            <Text className="text-purple-600 font-semibold text-lg">Create Account</Text>
+          <TouchableOpacity onPress={() => router.push('/signup')} style={styles.btnSecondary} activeOpacity={0.88}>
+            <Text style={styles.btnSecondaryText}>Create account</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
     );
   }
 
-  // Authenticated layout (kept minimal)
   return (
-    <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
+    <View style={styles.screen}>
       <ScrollView
-        className="flex-1 px-4 pt-6"
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
+        contentContainerStyle={[styles.scrollContent, { paddingTop: headerPadTop }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={TEXT} />}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* User Info Card */}
-        <View className="bg-white border border-gray-200 rounded-lg p-4 mb-4 shadow-sm">
-          <View className="flex-row items-center mb-3">
-            <View className="w-12 h-12 rounded-full bg-purple-100 items-center justify-center">
-              <FontAwesome name="user" size={20} color="#7C3AED" />
+        <View style={styles.heroCard}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={styles.avatarLg}>
+              <FontAwesome name="user" size={22} color={TEXT} />
             </View>
-            <View className="ml-3 flex-1">
-              <Text className="text-lg font-semibold text-gray-900">
-                {user?.name || 'User'}
+            <View style={{ marginLeft: 16, flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 20,
+                  fontWeight: '800',
+                  color: TEXT,
+                  letterSpacing: -0.3,
+                  ...textBase,
+                }}
+                numberOfLines={1}
+              >
+                {user?.name || 'Member'}
               </Text>
-              <Text className="text-sm text-gray-600 mt-1">
+              <Text style={{ fontSize: 14, color: MUTED, marginTop: 4, ...textBase }} numberOfLines={2}>
                 {user?.email || ''}
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Loyalty card with real points */}
-        <View className="rounded-3xl overflow-hidden mb-6">
-          <LinearGradient colors={["#A78BFA", "#C4B5FD"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 20 }}>
-            <Text className="text-white/90 text-base">Glow Points</Text>
-            <Text className="text-white text-4xl font-extrabold mt-1">{loyaltyLoading ? '...' : balance?.balance || 0}</Text>
-            <Text className="text-white/90 mt-3">{balance?.tier?.name || 'Level'}</Text>
-          </LinearGradient>
+        <View style={styles.pointsCard}>
+          <Text style={styles.pointsLabel}>GLOW POINTS</Text>
+          <Text style={styles.pointsValue}>{loyaltyLoading ? '…' : balance?.balance ?? 0}</Text>
+          <Text style={styles.pointsTier}>{balance?.tier?.name || 'Member'}</Text>
         </View>
 
-        {/* Account Menu */}
-        <View className="mb-6">
-          <Text className="text-lg font-semibold text-gray-900 mb-3">Account</Text>
-
-          <TouchableOpacity onPress={() => router.push('/(tabs)/orders')} className="bg-white border border-gray-200 rounded-lg p-4 flex-row items-center shadow-sm mb-3">
-            <View className="w-10 h-10 rounded-lg bg-blue-100 items-center justify-center">
-              <FontAwesome name="shopping-bag" size={18} color="#3B82F6" />
-            </View>
-            <Text className="ml-3 text-gray-900 font-medium flex-1">My Orders</Text>
-            <FontAwesome name="chevron-right" size={14} color="#9CA3AF" />
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={() => router.push('/(tabs)/rewards')} className="bg-white border border-gray-200 rounded-lg p-4 flex-row items-center shadow-sm mb-3">
-            <View className="w-10 h-10 rounded-lg bg-purple-100 items-center justify-center">
-              <FontAwesome name="star" size={18} color="#8B5CF6" />
-            </View>
-            <Text className="ml-3 text-gray-900 font-medium flex-1">Rewards & Points</Text>
-            <FontAwesome name="chevron-right" size={14} color="#9CA3AF" />
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={() => router.push('/(tabs)/wishlist')} className="bg-white border border-gray-200 rounded-lg p-4 flex-row items-center shadow-sm mb-3">
-            <View className="w-10 h-10 rounded-lg bg-pink-100 items-center justify-center">
-              <FontAwesome name="heart" size={18} color="#EC4899" />
-            </View>
-            <Text className="ml-3 text-gray-900 font-medium flex-1">Wishlist</Text>
-            <FontAwesome name="chevron-right" size={14} color="#9CA3AF" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={async () => {
-              try {
-                const Notifications = await import('expo-notifications');
-                const { status } = await Notifications.getPermissionsAsync();
-                if (status !== 'granted') {
-                  const { status: newStatus } = await Notifications.requestPermissionsAsync();
-                  if (newStatus === 'granted') {
-                    Alert.alert('Success', 'Push notifications enabled!');
-                  } else {
-                    Alert.alert('Permission Denied', 'Please enable notifications in your device settings.');
-                  }
-                } else {
-                  Alert.alert('Already Enabled', 'Push notifications are already enabled.');
-                }
-              } catch (error) {
-                Alert.alert('Error', 'Unable to check notification permissions. Push notifications may not be available in Expo Go.');
-              }
-            }}
-            className="bg-white border border-gray-200 rounded-lg p-4 flex-row items-center shadow-sm mb-3"
-            activeOpacity={0.7}
-          >
-            <View className="w-10 h-10 rounded-lg bg-gray-100 items-center justify-center">
-              <FontAwesome name="bell" size={18} color="#6B7280" />
-            </View>
-            <Text className="ml-3 text-gray-900 font-medium flex-1">Notifications</Text>
-            <FontAwesome name="chevron-right" size={14} color="#9CA3AF" />
-          </TouchableOpacity>
-        </View>
-
-        {/* Logout */}
-        <TouchableOpacity onPress={logout} className="bg-white border border-red-200 rounded-lg p-4 flex-row items-center shadow-sm mb-8">
-          <View className="w-10 h-10 rounded-lg bg-red-100 items-center justify-center">
-            <FontAwesome name="sign-out" size={18} color="#EF4444" />
+        <Text style={styles.sectionLabel}>Account</Text>
+        <TouchableOpacity
+          onPress={() =>
+            router.push({ pathname: '/(tabs)/orders', params: { from: 'two' } })
+          }
+          style={styles.row}
+          activeOpacity={0.72}
+        >
+          <View style={styles.rowIcon}>
+            <FontAwesome name="shopping-bag" size={18} color={TEXT} />
           </View>
-          <Text className="ml-3 text-red-600 font-medium flex-1">Logout</Text>
-          <FontAwesome name="chevron-right" size={14} color="#EF4444" />
+          <Text style={styles.rowTitle}>My orders</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {orderCount === null ? (
+              <ActivityIndicator size="small" color={MUTED} style={{ marginRight: 8 }} />
+            ) : (
+              <Text style={styles.rowTrail}>{orderCount === 0 ? '0' : String(orderCount)}</Text>
+            )}
+            <FontAwesome name="chevron-right" size={12} color={MUTED} />
+          </View>
         </TouchableOpacity>
 
-        {/* Recent activity (optional) */}
-        {ledger.length > 0 && (
-          <View className="mt-8">
-            <Text className="text-lg font-semibold text-gray-900 mb-4">Recent Activity</Text>
-            <View className="bg-white border border-gray-200 rounded-lg shadow-sm">
+        <TouchableOpacity
+          onPress={() =>
+            Alert.alert(
+              'Rewards',
+              "We're working on this page — it's not ready yet. Check back soon."
+            )
+          }
+          style={styles.row}
+          activeOpacity={0.72}
+        >
+          <View style={styles.rowIcon}>
+            <FontAwesome name="star" size={18} color={TEXT} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 14, justifyContent: 'center' }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: TEXT, ...textBase }}>Rewards</Text>
+            <Text style={styles.rowSubtitle}>Coming soon</Text>
+          </View>
+          <FontAwesome name="chevron-right" size={12} color={MUTED} />
+        </TouchableOpacity>
+
+        <MenuRow icon="heart" label="Wishlist" onPress={() => router.push('/(tabs)/wishlist')} />
+
+        <TouchableOpacity
+          onPress={async () => {
+            try {
+              const Notifications = await import('expo-notifications');
+              let { status } = await Notifications.getPermissionsAsync();
+              if (status !== 'granted') {
+                const req = await Notifications.requestPermissionsAsync();
+                status = req.status;
+              }
+              if (status !== 'granted') {
+                Alert.alert(
+                  'Permission needed',
+                  'Turn on notifications in your device settings if you want alerts from FaceShine.'
+                );
+                return;
+              }
+
+              const result = await enablePushRegistration();
+              if (result) {
+                Alert.alert(
+                  'Notifications on',
+                  "You're set up to receive updates on this device."
+                );
+              } else if (Constants.appOwnership === 'expo') {
+                Alert.alert(
+                  'Limited in Expo Go',
+                  'Permission is on, but push only works in a development or store build. Install the full app to receive pushes.'
+                );
+              } else {
+                Alert.alert(
+                  "Couldn't register",
+                  'Notifications are allowed, but this device could not be registered. Try again on a physical phone with the latest app build.'
+                );
+              }
+            } catch (e) {
+              logger.warn('[account] notifications', e);
+              Alert.alert('Error', 'Something went wrong. Please try again.');
+            }
+          }}
+          style={styles.row}
+          activeOpacity={0.72}
+        >
+          <View style={styles.rowIcon}>
+            <FontAwesome name="bell" size={18} color={TEXT} />
+          </View>
+          <Text style={styles.rowTitle}>Notifications</Text>
+          <FontAwesome name="chevron-right" size={12} color={MUTED} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => router.push('/settings')}
+          style={styles.row}
+          activeOpacity={0.72}
+        >
+          <View style={styles.rowIcon}>
+            <FontAwesome name="cog" size={18} color={TEXT} />
+          </View>
+          <Text style={styles.rowTitle}>Settings</Text>
+          <FontAwesome name="chevron-right" size={12} color={MUTED} />
+        </TouchableOpacity>
+
+        <Text style={styles.sectionLabel}>Session</Text>
+        <TouchableOpacity
+          onPress={logout}
+          style={[styles.row, { borderColor: 'rgba(239, 68, 68, 0.35)', marginBottom: 24 }]}
+          activeOpacity={0.72}
+        >
+          <View style={[styles.rowIcon, { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}>
+            <FontAwesome name="sign-out" size={18} color="#DC2626" />
+          </View>
+          <Text style={[styles.rowTitle, { color: '#DC2626' }]}>Log out</Text>
+          <FontAwesome name="chevron-right" size={12} color="#DC2626" />
+        </TouchableOpacity>
+
+        {ledger.length > 0 ? (
+          <View style={{ marginBottom: 24 }}>
+            <Text style={styles.sectionLabel}>Recent activity</Text>
+            <View style={styles.activityCard}>
               {ledger.slice(0, 5).map((item, index) => (
-                <View key={item.id} className={`p-4 ${index < 4 ? 'border-b border-gray-100' : ''}`}>
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-1">
-                      <Text className="text-gray-900 font-medium">{item.reason}</Text>
-                      <Text className="text-gray-500 text-sm">{new Date(item.createdAt).toLocaleDateString()}</Text>
+                <View
+                  key={item.id}
+                  style={[
+                    styles.activityRow,
+                    index === Math.min(ledger.length, 5) - 1 && { borderBottomWidth: 0 },
+                  ]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <View style={{ flex: 1, paddingRight: 12 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '600', color: TEXT, ...textBase }}>{item.reason}</Text>
+                      <Text style={{ fontSize: 13, color: MUTED, marginTop: 4, ...textBase }}>
+                        {new Date(item.createdAt).toLocaleDateString()}
+                      </Text>
                     </View>
-                    <Text className={`font-semibold ${item.delta > 0 ? 'text-green-600' : 'text-red-600'}`}>{item.delta > 0 ? '+' : ''}{item.delta} pts</Text>
+                    <Text
+                      style={{
+                        fontSize: 15,
+                        fontWeight: '700',
+                        color: item.delta > 0 ? '#059669' : '#DC2626',
+                        ...textBase,
+                      }}
+                    >
+                      {item.delta > 0 ? '+' : ''}
+                      {item.delta} pts
+                    </Text>
                   </View>
                 </View>
               ))}
             </View>
           </View>
-        )}
+        ) : null}
       </ScrollView>
     </View>
   );

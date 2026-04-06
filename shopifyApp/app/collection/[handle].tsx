@@ -10,6 +10,9 @@ import {
     TextInput,
     Pressable,
     StyleSheet,
+    Keyboard,
+    Platform,
+    Dimensions,
 } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -95,13 +98,21 @@ const collectionStyles = StyleSheet.create({
         backgroundColor: '#FFFFFF',
         borderTopLeftRadius: 22,
         borderTopRightRadius: 22,
-        height: '82%',
         overflow: 'hidden',
+        flexDirection: 'column',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: -4 },
         shadowOpacity: 0.1,
         shadowRadius: 16,
         elevation: 24,
+    },
+    modalBodyScroll: {
+        flex: 1,
+        minHeight: 0,
+    },
+    modalFilterRow: {
+        flexDirection: 'row',
+        minHeight: 280,
     },
     modalHandle: {
         alignSelf: 'center',
@@ -192,8 +203,31 @@ export default function CollectionScreen() {
     const [priceRange, setPriceRange] = useState([0, 1000]);
     const [maxPrice, setMaxPrice] = useState(1000);
     const [sortBy, setSortBy] = useState('featured');
+    /** Pixel max height when keyboard is open — sheet stays fully above keyboard. */
+    const [filterSheetMaxPx, setFilterSheetMaxPx] = useState<number | null>(null);
     const { cart, addToCart } = useCart();
     const { addToWishlist, isInWishlist } = useWishlist();
+
+    useEffect(() => {
+        if (!showFilters) {
+            setFilterSheetMaxPx(null);
+            return;
+        }
+        const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+        const showSub = Keyboard.addListener(showEvent, (e) => {
+            const topGap = Math.max(insets.top, 12) + 8;
+            const winH = Dimensions.get('window').height;
+            // Space above keyboard (avoid marginBottom + tall % height — that pushed the sheet off-screen).
+            const usable = winH - e.endCoordinates.height - topGap - insets.bottom;
+            setFilterSheetMaxPx(Math.max(280, Math.floor(usable)));
+        });
+        const hideSub = Keyboard.addListener(hideEvent, () => setFilterSheetMaxPx(null));
+        return () => {
+            showSub.remove();
+            hideSub.remove();
+        };
+    }, [showFilters, insets.top]);
 
     const collectionFiltersActive = useMemo(() => {
         return (
@@ -598,101 +632,135 @@ export default function CollectionScreen() {
                 visible={showFilters}
                 animationType="slide"
                 transparent
-                onRequestClose={() => setShowFilters(false)}
+                onRequestClose={() => {
+                    Keyboard.dismiss();
+                    setShowFilters(false);
+                }}
             >
                 <View style={collectionStyles.modalRoot}>
                     <Pressable
                         style={collectionStyles.modalBackdrop}
-                        onPress={() => setShowFilters(false)}
+                        onPress={() => {
+                            Keyboard.dismiss();
+                            setShowFilters(false);
+                        }}
                     />
-                    <View style={collectionStyles.modalSheet}>
-                        <View style={collectionStyles.modalHandle} />
+                    <View style={{ width: '100%' }}>
                         <View
-                            style={{
-                                flexDirection: 'row',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                paddingHorizontal: 20,
-                                paddingBottom: 14,
-                                borderBottomWidth: StyleSheet.hairlineWidth,
-                                borderBottomColor: '#E5E7EB',
-                            }}
+                            style={[
+                                collectionStyles.modalSheet,
+                                filterSheetMaxPx != null
+                                    ? {
+                                          height: filterSheetMaxPx,
+                                          maxHeight: filterSheetMaxPx,
+                                      }
+                                    : {
+                                          height: '82%',
+                                          maxHeight: '88%',
+                                      },
+                            ]}
                         >
-                            <Text style={{ fontSize: 20, fontWeight: '800', color: COL_TEXT, letterSpacing: -0.3 }}>
-                                Filters
-                            </Text>
-                            <Pressable
-                                onPress={() => setShowFilters(false)}
-                                hitSlop={{ top: 24, bottom: 24, left: 24, right: 24 }}
-                                android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: true, radius: 36 }}
-                                style={({ pressed }) => [
-                                    collectionStyles.modalCloseBtn,
-                                    { opacity: pressed ? 0.75 : 1 },
-                                ]}
-                                accessibilityRole="button"
-                                accessibilityLabel="Close"
+                            <View style={collectionStyles.modalHandle} />
+                            <View
+                                style={{
+                                    flexDirection: 'row',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    paddingHorizontal: 20,
+                                    paddingBottom: 14,
+                                    borderBottomWidth: StyleSheet.hairlineWidth,
+                                    borderBottomColor: '#E5E7EB',
+                                }}
                             >
-                                <Ionicons name="close" size={30} color={COL_TEXT} />
-                            </Pressable>
-                        </View>
-
-                        <View style={collectionStyles.searchRow}>
-                            <View style={collectionStyles.searchIconBox}>
-                                <Ionicons name="search" size={20} color={COL_MUTED} />
+                                <Text style={{ fontSize: 20, fontWeight: '800', color: COL_TEXT, letterSpacing: -0.3 }}>
+                                    Filters
+                                </Text>
+                                <Pressable
+                                    onPress={() => {
+                                        Keyboard.dismiss();
+                                        setShowFilters(false);
+                                    }}
+                                    hitSlop={{ top: 24, bottom: 24, left: 24, right: 24 }}
+                                    android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: true, radius: 36 }}
+                                    style={({ pressed }) => [
+                                        collectionStyles.modalCloseBtn,
+                                        { opacity: pressed ? 0.75 : 1 },
+                                    ]}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Close"
+                                >
+                                    <Ionicons name="close" size={30} color={COL_TEXT} />
+                                </Pressable>
                             </View>
-                            <TextInput
-                                style={{ flex: 1, fontSize: 16, color: COL_TEXT, paddingVertical: 0 }}
-                                placeholder="Search by title"
-                                placeholderTextColor="#9CA3AF"
-                                underlineColorAndroid="transparent"
-                                value={searchQuery}
-                                onChangeText={(text) => {
-                                    setSearchQuery(text);
-                                    generateSearchSuggestions(text);
-                                }}
-                                onFocus={() => {
-                                    if (searchQuery.length > 0) {
-                                        generateSearchSuggestions(searchQuery);
-                                    }
-                                }}
-                                onBlur={() => {
-                                    setTimeout(() => setShowSuggestions(false), 200);
-                                }}
-                            />
-                        </View>
 
-                        {/* Search Suggestions */}
-                        {showSuggestions && searchSuggestions.length > 0 && (
-                            <View style={{
-                                backgroundColor: 'white',
-                                marginHorizontal: 20,
-                                marginBottom: 10,
-                                borderRadius: 8,
-                                borderWidth: 1,
-                                borderColor: '#E5E7EB',
-                                maxHeight: 200,
-                                zIndex: 1000
-                            }}>
-                                {searchSuggestions.map((suggestion, index) => (
-                                    <TouchableOpacity
-                                        key={index}
-                                        onPress={() => {
-                                            setSearchQuery(suggestion);
-                                            setShowSuggestions(false);
+                            <ScrollView
+                                style={collectionStyles.modalBodyScroll}
+                                contentContainerStyle={{ paddingBottom: 12 }}
+                                keyboardShouldPersistTaps="handled"
+                                nestedScrollEnabled
+                                showsVerticalScrollIndicator={false}
+                                keyboardDismissMode="on-drag"
+                            >
+                                <View style={collectionStyles.searchRow}>
+                                    <View style={collectionStyles.searchIconBox}>
+                                        <Ionicons name="search" size={20} color={COL_MUTED} />
+                                    </View>
+                                    <TextInput
+                                        style={{ flex: 1, fontSize: 16, color: COL_TEXT, paddingVertical: 0 }}
+                                        placeholder="Search by title"
+                                        placeholderTextColor="#9CA3AF"
+                                        underlineColorAndroid="transparent"
+                                        value={searchQuery}
+                                        onChangeText={(text) => {
+                                            setSearchQuery(text);
+                                            generateSearchSuggestions(text);
                                         }}
+                                        onFocus={() => {
+                                            if (searchQuery.length > 0) {
+                                                generateSearchSuggestions(searchQuery);
+                                            }
+                                        }}
+                                        onBlur={() => {
+                                            setTimeout(() => setShowSuggestions(false), 200);
+                                        }}
+                                        returnKeyType="search"
+                                    />
+                                </View>
+
+                                {showSuggestions && searchSuggestions.length > 0 && (
+                                    <View
                                         style={{
-                                            padding: 12,
-                                            borderBottomWidth: index < searchSuggestions.length - 1 ? 1 : 0,
-                                            borderBottomColor: '#F3F4F6'
+                                            backgroundColor: 'white',
+                                            marginHorizontal: 20,
+                                            marginBottom: 10,
+                                            borderRadius: 8,
+                                            borderWidth: 1,
+                                            borderColor: '#E5E7EB',
+                                            maxHeight: 200,
+                                            zIndex: 1000,
                                         }}
                                     >
-                                        <Text style={{ fontSize: 14, color: '#000' }}>{suggestion}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        )}
+                                        {searchSuggestions.map((suggestion, index) => (
+                                            <TouchableOpacity
+                                                key={index}
+                                                onPress={() => {
+                                                    setSearchQuery(suggestion);
+                                                    setShowSuggestions(false);
+                                                }}
+                                                style={{
+                                                    padding: 12,
+                                                    borderBottomWidth:
+                                                        index < searchSuggestions.length - 1 ? 1 : 0,
+                                                    borderBottomColor: '#F3F4F6',
+                                                }}
+                                            >
+                                                <Text style={{ fontSize: 14, color: '#000' }}>{suggestion}</Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                )}
 
-                        <View style={{ flex: 1, flexDirection: 'row' }}>
+                                <View style={collectionStyles.modalFilterRow}>
                             {/* Left Side - Filter Categories */}
                             <View style={{
                                 width: 148,
@@ -909,16 +977,23 @@ export default function CollectionScreen() {
                                 )}
                             </View>
                         </View>
+                            </ScrollView>
 
-                        {/* Bottom Buttons */}
-                        <View style={{
-                            flexDirection: 'row',
-                            padding: 20,
-                            borderTopWidth: 1,
-                            borderTopColor: '#E5E7EB'
-                        }}>
+                        {/* Bottom Buttons — outside scroll so it stays visible above keyboard */}
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                paddingHorizontal: 20,
+                                paddingTop: 16,
+                                paddingBottom: Math.max(insets.bottom, 16),
+                                borderTopWidth: 1,
+                                borderTopColor: '#E5E7EB',
+                                backgroundColor: '#FFFFFF',
+                            }}
+                        >
                             <TouchableOpacity
                                 onPress={() => {
+                                    Keyboard.dismiss();
                                     setSelectedBrands([]);
                                     setPriceRange([0, 1000]);
                                     setSortBy('featured');
@@ -943,6 +1018,7 @@ export default function CollectionScreen() {
                             </TouchableOpacity>
                             <TouchableOpacity
                                 onPress={() => {
+                                    Keyboard.dismiss();
                                     applyFilters();
                                     setShowFilters(false);
                                 }}
@@ -964,6 +1040,7 @@ export default function CollectionScreen() {
                                 </Text>
                             </TouchableOpacity>
                         </View>
+                    </View>
                     </View>
                 </View>
             </Modal>

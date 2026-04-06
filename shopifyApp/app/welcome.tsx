@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { View, Text, Image, Animated, Pressable } from 'react-native';
+import { View, Text, Image, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
@@ -61,29 +61,7 @@ export default function WelcomeScreen() {
             <Text style={{ fontSize: 28, fontWeight: 'bold', color: '#111', marginBottom: 8 }}>
                 basket.
             </Text>
-            <Text style={{ fontSize: 16, color: '#666', marginBottom: 28 }}>Your beauty shopping companion</Text>
-
-            <View style={{ width: '85%', gap: 12 }}>
-                <Pressable onPress={() => router.push('/login')} style={({ pressed }) => ({
-                    backgroundColor: '#111827',
-                    opacity: pressed ? 0.85 : 1,
-                    borderRadius: 14,
-                    paddingVertical: 18,
-                    alignItems: 'center',
-                })}>
-                    <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700' }}>Log in</Text>
-                </Pressable>
-
-                <Pressable onPress={() => router.push('/signup')} style={({ pressed }) => ({
-                    backgroundColor: '#16A34A',
-                    opacity: pressed ? 0.9 : 1,
-                    borderRadius: 14,
-                    paddingVertical: 18,
-                    alignItems: 'center',
-                })}>
-                    <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700' }}>Create account</Text>
-                </Pressable>
-            </View>
+            <Text style={{ fontSize: 16, color: '#666' }}>Your beauty shopping companion</Text>
         </Animated.View>
     );
 }
