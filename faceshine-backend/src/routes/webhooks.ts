@@ -6,13 +6,26 @@ import type { Prisma } from "@prisma/client";
 
 const r = Router();
 
+function isProduction(): boolean {
+    return process.env.NODE_ENV === "production";
+}
+
+/** Non-production only: skip HMAC for local webhook testing. */
+function skipHmacDevOnly(): boolean {
+    return !isProduction() && process.env.SKIP_HMAC === "1";
+}
+
+/** Non-production only: accept unpaid test payloads and inject test points. */
+function allowNonpaidDevOnly(): boolean {
+    return !isProduction() && process.env.ALLOW_NONPAID === "1";
+}
+
 /**
  * Verify Shopify HMAC (uses RAW body).
- * Dev overrides:
- *  - SKIP_HMAC=1  → always true (testing only)
+ * SKIP_HMAC=1 is honored only when NODE_ENV is not production.
  */
 function verifyShopifyHmac(req: Request): boolean {
-    if (process.env.SKIP_HMAC === "1") return true; // DEV ONLY
+    if (skipHmacDevOnly()) return true;
     const secret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
     const hmacHeader = req.get("X-Shopify-Hmac-Sha256") || "";
     if (!hmacHeader || !secret) return false;
@@ -66,8 +79,10 @@ r.post("/", async (req: Request, res: Response) => {
 
         // Require "paid" unless explicitly allowed for tests
         const status = String(order.financial_status || "").toLowerCase();
-        console.log("💡 Env ALLOW_NONPAID =", process.env.ALLOW_NONPAID);
-        if (status !== "paid" && process.env.ALLOW_NONPAID !== "1") {
+        if (!isProduction()) {
+            console.log("💡 Env ALLOW_NONPAID =", process.env.ALLOW_NONPAID);
+        }
+        if (status !== "paid" && !allowNonpaidDevOnly()) {
             console.log("⚠️ Skipping, status not paid");
             return res.status(200).send("ignored: not paid");
         }
@@ -198,7 +213,7 @@ r.post("/", async (req: Request, res: Response) => {
         let points = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
 
         // In test mode, ensure we insert something (Shopify test payloads have zero totals)
-        if (points <= 0 && process.env.ALLOW_NONPAID === "1") points = 10;
+        if (points <= 0 && allowNonpaidDevOnly()) points = 10;
 
         console.log("💵 amount=", amount, "→ points=", points);
 

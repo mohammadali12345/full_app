@@ -92,9 +92,14 @@ app.get("/health", (_req, res) => {
         time: new Date().toISOString(),
     });
 });
-// Sensitive diagnostics — off unless ENABLE_DEBUG_ROUTES=1 (never set on Render production)
-if (process.env.ENABLE_DEBUG_ROUTES === "1") {
-    console.warn("[app] ENABLE_DEBUG_ROUTES=1 — /debug/* routes are exposed");
+// Sensitive diagnostics — local/staging only; never mounted when NODE_ENV=production
+const allowDebugRoutes = process.env.ENABLE_DEBUG_ROUTES === "1" &&
+    process.env.NODE_ENV !== "production";
+if (process.env.ENABLE_DEBUG_ROUTES === "1" && process.env.NODE_ENV === "production") {
+    console.warn("[app] ENABLE_DEBUG_ROUTES is set but ignored in production — /debug/* disabled");
+}
+if (allowDebugRoutes) {
+    console.warn("[app] ENABLE_DEBUG_ROUTES=1 — /debug/* routes are exposed (non-production only)");
     app.get("/debug/env", (_req, res) => {
         res.json({
             SHOPIFY_STORE_DOMAIN: process.env.SHOPIFY_STORE_DOMAIN ? "SET" : "MISSING",

@@ -46,10 +46,11 @@ dotenv.config({ path: node_path_1.default.resolve(process.cwd(), ".env"), overri
 const app_1 = __importDefault(require("./app"));
 if (process.env.NODE_ENV === "production") {
     if (process.env.SKIP_HMAC === "1") {
-        console.error("[security] SKIP_HMAC=1 in production — Shopify webhooks are not verified. Remove it on Render.");
+        console.error("[security] FATAL: SKIP_HMAC=1 is not allowed in production. Webhooks always verify HMAC; remove this env var on your host.");
+        process.exit(1);
     }
     if (process.env.ALLOW_NONPAID === "1") {
-        console.warn("[security] ALLOW_NONPAID=1 in production — unpaid orders may award loyalty. Remove for real stores.");
+        console.warn("[security] ALLOW_NONPAID=1 has no effect in production (webhooks ignore it). Remove it to avoid confusion.");
     }
 }
 const PORT = parseInt(process.env.PORT || '4000', 10);

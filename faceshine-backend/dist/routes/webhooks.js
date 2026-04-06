@@ -8,14 +8,24 @@ const express_1 = require("express");
 const node_crypto_1 = __importDefault(require("node:crypto"));
 const prisma_1 = require("../lib/prisma");
 const r = (0, express_1.Router)();
+function isProduction() {
+    return process.env.NODE_ENV === "production";
+}
+/** Non-production only: skip HMAC for local webhook testing. */
+function skipHmacDevOnly() {
+    return !isProduction() && process.env.SKIP_HMAC === "1";
+}
+/** Non-production only: accept unpaid test payloads and inject test points. */
+function allowNonpaidDevOnly() {
+    return !isProduction() && process.env.ALLOW_NONPAID === "1";
+}
 /**
  * Verify Shopify HMAC (uses RAW body).
- * Dev overrides:
- *  - SKIP_HMAC=1  → always true (testing only)
+ * SKIP_HMAC=1 is honored only when NODE_ENV is not production.
  */
 function verifyShopifyHmac(req) {
-    if (process.env.SKIP_HMAC === "1")
-        return true; // DEV ONLY
+    if (skipHmacDevOnly())
+        return true;
     const secret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
     const hmacHeader = req.get("X-Shopify-Hmac-Sha256") || "";
     if (!hmacHeader || !secret)
@@ -65,8 +75,10 @@ r.post("/", async (req, res) => {
         });
         // Require "paid" unless explicitly allowed for tests
         const status = String(order.financial_status || "").toLowerCase();
-        console.log("💡 Env ALLOW_NONPAID =", process.env.ALLOW_NONPAID);
-        if (status !== "paid" && process.env.ALLOW_NONPAID !== "1") {
+        if (!isProduction()) {
+            console.log("💡 Env ALLOW_NONPAID =", process.env.ALLOW_NONPAID);
+        }
+        if (status !== "paid" && !allowNonpaidDevOnly()) {
             console.log("⚠️ Skipping, status not paid");
             return res.status(200).send("ignored: not paid");
         }
@@ -176,7 +188,7 @@ r.post("/", async (req, res) => {
         const amount = parseFloat(candidates[0] ?? "0");
         let points = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
         // In test mode, ensure we insert something (Shopify test payloads have zero totals)
-        if (points <= 0 && process.env.ALLOW_NONPAID === "1")
+        if (points <= 0 && allowNonpaidDevOnly())
             points = 10;
         console.log("💵 amount=", amount, "→ points=", points);
         if (points > 0) {

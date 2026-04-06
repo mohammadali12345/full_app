@@ -3,7 +3,7 @@
 **Purpose:** Ordered checklist to move from ~**74%** engineering readiness toward a **100%** launch bar (MVP store submission + production backend).  
 **Not a guarantee** of App Store / Play approval — use this as your execution plan and tick items off as you go.
 
-**Last updated:** 2026-04-06
+**Last updated:** 2026-04-06 (Phase 1 code hardening: webhooks + `.env.example`)
 
 ---
 
@@ -41,18 +41,21 @@
 
 ### Step 1.2 — Tighten CORS
 
-- [ ] Replace `origin: '*'` with an explicit list: your **admin** web origin(s) and any **web** app origins you actually use.
-- [ ] Mobile apps often call the API without browser CORS; confirm your clients still work after the change.
-- [ ] Deploy and smoke-test login, wishlist, cart, checkout from the app.
+- [x] **Code:** `faceshine-backend/src/app.ts` uses **`CORS_ORIGINS`** (comma-separated). If unset in **production**, browser `Origin` requests are **rejected**; mobile (no `Origin`) still works.
+- [ ] **Hosting:** Set `CORS_ORIGINS` on Render to your live **admin** URL(s), e.g. `https://your-admin.example.com` (and `http://localhost:5173` only if you need local admin against prod — usually avoid).
+- [ ] Deploy and smoke-test **admin** in the browser + **mobile** login, wishlist, cart, checkout.
 
 ### Step 1.3 — Production environment flags
 
-- [ ] On Render (or your host), confirm **`SKIP_HMAC`**, **`ALLOW_NONPAID`**, and similar dev flags are **unset** or **0** in production.
-- [ ] Confirm Shopify webhooks use **HMAC verification** on a real test order.
+- [x] **Code:** `SKIP_HMAC` and `ALLOW_NONPAID` apply **only when `NODE_ENV` is not `production`**. In production, webhooks **always** verify HMAC and **ignore** unpaid test bypass.
+- [x] **Code:** If `NODE_ENV=production` and `SKIP_HMAC=1`, the process **exits** on startup (forces you to remove it on the host).
+- [ ] **Hosting:** Remove **`SKIP_HMAC`**, **`ALLOW_NONPAID`**, **`ENABLE_DEBUG_ROUTES`** from production env (or leave unset).
+- [ ] Confirm Shopify webhooks with **HMAC** on a real test order after deploy.
 
 ### Step 1.4 — Secrets
 
-- [ ] Ensure **no** secrets are committed; only **host dashboard** / EAS secrets hold production values.
+- [x] **Template:** `faceshine-backend/.env.example` lists variables (no real secrets).
+- [ ] Ensure **`.env`** is never committed (already in `faceshine-backend/.gitignore`).
 - [ ] Rotate any token that ever appeared in logs or chat.
 
 ---
