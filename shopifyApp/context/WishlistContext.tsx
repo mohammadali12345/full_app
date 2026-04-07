@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, useRef } from 'react';
 import { addToWishlist as addToWishlistAPI, removeFromWishlist as removeFromWishlistAPI, getWishlist, checkWishlistStatus, syncWishlist } from '@/api/wishlist';
 import { useAuth } from '@/hooks/useAuth';
 import { storage, KEYS } from '@/utils/storage';
@@ -30,6 +30,8 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
     const [loading, setLoading] = useState(false);
     const { user, logout } = useAuth();
+    const refreshInFlightRef = useRef(false);
+    const lastRefreshUserRef = useRef<string | null>(null);
 
     // Load local wishlist on mount
     useEffect(() => {
@@ -57,8 +59,11 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const refreshWishlist = async () => {
+        if (refreshInFlightRef.current) return;
+        refreshInFlightRef.current = true;
         if (!user) {
             await loadLocalWishlist();
+            refreshInFlightRef.current = false;
             return;
         }
 
@@ -91,7 +96,7 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
 
                         // Clear local wishlist after successful sync
                         await storage.del(KEYS.LOCAL_WISHLIST);
-                        logger.log('Successfully synced local wishlist to server');
+                        logger.debug('Successfully synced local wishlist to server');
                     } catch (syncError: any) {
                         // Only log if it's not an auth error (user might have logged out)
                         if (syncError?.status !== 401) {
@@ -134,10 +139,14 @@ export const WishlistProvider = ({ children }: { children: ReactNode }) => {
             }
         } finally {
             setLoading(false);
+            refreshInFlightRef.current = false;
         }
     };
 
     useEffect(() => {
+        const userKey = user?.id ?? null;
+        if (lastRefreshUserRef.current === userKey) return;
+        lastRefreshUserRef.current = userKey;
         refreshWishlist();
     }, [user]);
 

@@ -4,10 +4,11 @@
 import { captureMessage } from './sentry';
 
 const isDev = __DEV__;
+const verboseDev = isDev && process.env.EXPO_PUBLIC_DEBUG_LOGS === '1';
 
 export const logger = {
     log: (...args: any[]) => {
-        if (isDev) {
+        if (verboseDev) {
             console.log(...args);
         }
     },
@@ -37,13 +38,13 @@ export const logger = {
     },
 
     info: (...args: any[]) => {
-        if (isDev) {
+        if (verboseDev) {
             console.info(...args);
         }
     },
 
     debug: (...args: any[]) => {
-        if (isDev) {
+        if (verboseDev) {
             console.debug(...args);
         }
     },

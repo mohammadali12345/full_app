@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -184,12 +184,16 @@ export default function ProfileScreen() {
   const { balance, ledger, refresh, loading: loyaltyLoading } = useLoyaltyContext();
   const [refreshing, setRefreshing] = useState(false);
   const [orderCount, setOrderCount] = useState<number | null>(null);
+  const orderCountInFlightRef = React.useRef(false);
 
   const headerPadTop = Math.max(insets.top + 8, 48);
 
   const loadOrderCount = useCallback(async () => {
+    if (orderCountInFlightRef.current) return;
+    orderCountInFlightRef.current = true;
     if (!user) {
       setOrderCount(null);
+      orderCountInFlightRef.current = false;
       return;
     }
     try {
@@ -198,12 +202,10 @@ export default function ProfileScreen() {
     } catch (e) {
       logger.warn('[account] order count failed', e);
       setOrderCount(0);
+    } finally {
+      orderCountInFlightRef.current = false;
     }
   }, [user]);
-
-  useEffect(() => {
-    loadOrderCount();
-  }, [loadOrderCount]);
 
   useFocusEffect(
     useCallback(() => {

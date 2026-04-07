@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -72,7 +72,7 @@ export default function HomeScreen() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
-  const { user, loading: authLoading } = useAuth();
+  const { loading: authLoading } = useAuth();
   const { cart, addToCart } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
 
@@ -80,11 +80,14 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState('Home');
   const [banners, setBanners] = useState<any[]>([]);
 
-  const [productsPerCollection, setProductsPerCollection] = useState(3); // Keep at 3 - standard for mobile apps
+  const [productsPerCollection, setProductsPerCollection] = useState(4); // Temporary test: 4 products per collection
+  const initialLoadStartedRef = useRef(false);
+  const collectionsRequestInFlightRef = useRef(false);
 
   // Progressive loading: banners first (fast), then categories, then products
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || initialLoadStartedRef.current) return;
+    initialLoadStartedRef.current = true;
 
     const loadData = async () => {
       setLoading(true);
@@ -93,7 +96,7 @@ export default function HomeScreen() {
         await fetchBanners();
 
         // Step 2: Load categories (needed for navigation) - load 6 collections initially for homepage
-        await fetchCollections(3, 6);
+        await fetchCollections(4, 6);
 
         // Step 3: Load initial products (limited to 12 for faster load)
         await fetchProducts();
@@ -106,7 +109,7 @@ export default function HomeScreen() {
     };
 
     loadData();
-  }, [authLoading, user]);
+  }, [authLoading]);
 
   const fetchProducts = async () => {
     try {
@@ -160,21 +163,18 @@ export default function HomeScreen() {
   };
 
   const fetchCollections = async (productsCount: number = 3, collectionsLimit: number = 6) => {
+    if (collectionsRequestInFlightRef.current) return;
+    collectionsRequestInFlightRef.current = true;
     try {
       // Request with query params - fetch ALL collections to find our specific ones
       const data = await fetchCategoriesApi(productsCount, 250); // Fetch up to 250 to get all collections
-      logger.log(`[fetchCollections] Received data:`, { productsCount, collectionsLimit, dataLength: Array.isArray(data) ? data.length : 'not array' });
+      logger.debug(`[fetchCollections] Received data:`, { productsCount, collectionsLimit, dataLength: Array.isArray(data) ? data.length : 'not array' });
 
       const collectionsData = Array.isArray(data)
         ? data
         : data?.collections?.edges?.map((edge: any) => edge.node) ?? [];
 
-      logger.log(`[fetchCollections] Processed collections:`, collectionsData.length);
-      // Log ALL collections with their handles to find the exact ones
-      const allCollectionInfo = collectionsData.map((c: any) => `${c.title} (handle: ${c.handle})`).join('\n');
-      console.log(`[fetchCollections] ===== ALL COLLECTIONS FROM STORE =====`);
-      console.log(allCollectionInfo);
-      console.log(`[fetchCollections] ======================================`);
+      logger.debug(`[fetchCollections] Processed collections:`, collectionsData.length);
 
       // Define the 6 collections you want to show on homepage (in order)
       // Use collection handles (URL slugs) for reliable matching
@@ -197,7 +197,7 @@ export default function HomeScreen() {
           });
 
           if (found) {
-            logger.log(`[fetchCollections] ✅ Found "${found.title}" (handle: ${found.handle}) → Display as "${displayName}"`);
+            logger.debug(`[fetchCollections] ✅ Found "${found.title}" (handle: ${found.handle}) → Display as "${displayName}"`);
             return {
               ...found,
               displayTitle: displayName
@@ -211,26 +211,25 @@ export default function HomeScreen() {
             });
 
             if (foundByTitle) {
-              logger.log(`[fetchCollections] ✅ Found by title "${foundByTitle.title}" (handle: ${foundByTitle.handle}) → Display as "${displayName}"`);
+              logger.debug(`[fetchCollections] ✅ Found by title "${foundByTitle.title}" (handle: ${foundByTitle.handle}) → Display as "${displayName}"`);
               return {
                 ...foundByTitle,
                 displayTitle: displayName
               };
             }
 
-            logger.log(`[fetchCollections] ❌ Not found: "${displayName}" (searched handles: ${handles.join(', ')})`);
+            logger.debug(`[fetchCollections] ❌ Not found: "${displayName}" (searched handles: ${handles.join(', ')})`);
           }
           return null;
         })
         .filter(Boolean)
         .slice(0, 6);
 
-      logger.log(`[fetchCollections] Filtered to target collections:`, filteredCollections.length);
-      logger.log(`[fetchCollections] Found collections:`, filteredCollections.map((c: any) => `${c.title} (handle: ${c.handle})`));
+      logger.debug(`[fetchCollections] Filtered to target collections:`, filteredCollections.length);
+      logger.debug(`[fetchCollections] Found collections:`, filteredCollections.map((c: any) => `${c.title} (handle: ${c.handle})`));
 
-      // Debug: Log all available collection titles to help identify the correct names
       if (filteredCollections.length < targetCollections.length) {
-        logger.log(`[fetchCollections] Available collections in store:`, collectionsData.slice(0, 20).map((c: any) => `${c.title} (handle: ${c.handle})`));
+        logger.debug(`[fetchCollections] Available collections in store:`, collectionsData.slice(0, 20).map((c: any) => `${c.title} (handle: ${c.handle})`));
       }
 
       // If we didn't find enough target collections, use all available collections (up to 6)
@@ -238,7 +237,7 @@ export default function HomeScreen() {
         ? filteredCollections
         : collectionsData.slice(0, 6);
 
-      logger.log(`[fetchCollections] Using ${collectionsToUse.length} collections`);
+      logger.debug(`[fetchCollections] Using ${collectionsToUse.length} collections`);
 
       // Transform collections: API returns flat `products[]` from /shopify/categories (not GraphQL edges)
       const mapEdgesToProducts = (collection: any, edges: any[]) =>
@@ -327,6 +326,8 @@ export default function HomeScreen() {
       });
     } catch (error) {
       logger.error('Error fetching collections:', error);
+    } finally {
+      collectionsRequestInFlightRef.current = false;
     }
   };
 
@@ -685,7 +686,7 @@ export default function HomeScreen() {
       >
         <View
           style={{
-            paddingTop: Math.max(insets.top, 12) + 4,
+            paddingTop: Math.max(insets.top - 6, 6),
             paddingHorizontal: HOME_PAD,
           }}
         >

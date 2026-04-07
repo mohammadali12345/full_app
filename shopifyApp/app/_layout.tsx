@@ -20,6 +20,7 @@ import { enablePushRegistration } from '@/hooks/usePushNotifications';
 import { logger } from '@/utils/logger';
 import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
 Notifications.setNotificationHandler({
@@ -58,10 +59,11 @@ export default function RootLayout() {
       // Register for push notifications on app start (works for guests too)
       (async () => {
         try {
-          await enablePushRegistration();
-          logger.log('[App] Push notifications registered');
+          const push = await enablePushRegistration();
+          if (push) {
+            logger.log('[App] Push notifications registered');
+          }
         } catch (error) {
-          // Silently fail - user might deny permissions or be on web
           logger.error('[App] Push notification registration failed:', error);
         }
       })();
@@ -88,29 +90,31 @@ function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
-      <ErrorBoundary>
-        <AuthProvider>
-          <CartProvider>
-            <WishlistProvider>
-              <ThemeProvider value={lightTheme}>
-                <OfflineBanner />
-                <Stack
-                  initialRouteName={showWelcome ? 'welcome' : '(tabs)'}
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: APP_SCREEN_BACKGROUND },
-                  }}
-                >
-                  <Stack.Screen name="welcome" />
-                  <Stack.Screen name="login" />
-                  <Stack.Screen name="signup" />
-                  <Stack.Screen name="(tabs)" />
-                </Stack>
-              </ThemeProvider>
-            </WishlistProvider>
-          </CartProvider>
-        </AuthProvider>
-      </ErrorBoundary>
+      <SafeAreaProvider style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
+        <ErrorBoundary>
+          <AuthProvider>
+            <CartProvider>
+              <WishlistProvider>
+                <ThemeProvider value={lightTheme}>
+                  <OfflineBanner />
+                  <Stack
+                    initialRouteName={showWelcome ? 'welcome' : '(tabs)'}
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: APP_SCREEN_BACKGROUND },
+                    }}
+                  >
+                    <Stack.Screen name="welcome" />
+                    <Stack.Screen name="login" />
+                    <Stack.Screen name="signup" />
+                    <Stack.Screen name="(tabs)" />
+                  </Stack>
+                </ThemeProvider>
+              </WishlistProvider>
+            </CartProvider>
+          </AuthProvider>
+        </ErrorBoundary>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

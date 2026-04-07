@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import { registerDevice, unregisterDevice } from "@/api/push";
 import { ENV } from "@/config/env";
 import { storage, KEYS } from "@/utils/storage";
+import { logger } from "@/utils/logger";
 
 function resolveExpoProjectId(): string | undefined {
   const fromExtra = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
@@ -24,12 +25,14 @@ export async function getOrCreateDeviceId(): Promise<string> {
 export async function enablePushRegistration() {
   try {
     if (Constants.appOwnership === "expo") {
-      console.log("[Push] Expo Go does not support push; use a development or production EAS build.");
+      logger.debug(
+        "[Push] Expo Go does not support push; use a dev or production EAS build."
+      );
       return null;
     }
 
     if (!Device.isDevice) {
-      console.log("[Push] Skipping — simulator / non-device");
+      logger.debug("[Push] Skipping — simulator / non-device");
       return null;
     }
 
@@ -39,7 +42,7 @@ export async function enablePushRegistration() {
     if (perm.status !== "granted") {
       const req = await Notifications.requestPermissionsAsync();
       if (req.status !== "granted") {
-        console.log("[Push] Permission not granted — continuing without push");
+        logger.debug("[Push] Permission not granted — continuing without push");
         return null;
       }
     }
@@ -59,9 +62,16 @@ export async function enablePushRegistration() {
     });
 
     return { deviceId, expoToken: token.data };
-  } catch (error: any) {
-    // Gracefully handle errors (e.g., Expo Go doesn't support push notifications)
-    console.log('[Push] Push registration failed (this is OK in Expo Go):', error?.message || error);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const fcm =
+      /FirebaseApp|FCM|fcm-credentials/i.test(msg) ||
+      msg.includes("initializeApp");
+    logger.debug(
+      fcm
+        ? "[Push] Android FCM not configured yet — follow https://docs.expo.dev/push-notifications/fcm-credentials/"
+        : `[Push] Registration skipped: ${msg}`
+    );
     return null;
   }
 }

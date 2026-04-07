@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     View,
     Text,
@@ -61,7 +61,9 @@ export default function CategoriesScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { width: winW } = useWindowDimensions();
-    const { user, loading: authLoading } = useAuth();
+    const { loading: authLoading } = useAuth();
+    const categoriesRequestInFlightRef = useRef(false);
+    const initialLoadDoneRef = useRef(false);
 
     const organizeCollections = (collections: Collection[]): MainCategory[] => {
         const mainCategories: { [key: string]: string[] } = {
@@ -162,7 +164,8 @@ export default function CategoriesScreen() {
     useEffect(() => {
         const loadCategories = async () => {
             try {
-                if (authLoading) return;
+                if (authLoading || initialLoadDoneRef.current || categoriesRequestInFlightRef.current) return;
+                categoriesRequestInFlightRef.current = true;
                 setLoadingState(true);
                 const data = await fetchCategoriesApi(3, 250);
                 const normalized = Array.isArray(data)
@@ -174,17 +177,17 @@ export default function CategoriesScreen() {
                 if (organized.length > 0 && !selectedCategory) {
                     setSelectedCategory(organized[0].title);
                 }
-                logger.log(
-                    `[Categories] Loaded ${normalized.length} collections → ${organized.length} groups`
-                );
+                logger.debug(`[Categories] Loaded ${normalized.length} collections → ${organized.length} groups`);
+                initialLoadDoneRef.current = true;
             } catch (error) {
                 logger.error('Error fetching categories:', error);
             } finally {
                 setLoadingState(false);
+                categoriesRequestInFlightRef.current = false;
             }
         };
         loadCategories();
-    }, [authLoading, user]);
+    }, [authLoading]);
 
     const selectedMain = useMemo(
         () => organizedCategories.find((c) => c.title === selectedCategory),

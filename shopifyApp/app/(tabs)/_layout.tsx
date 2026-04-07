@@ -7,6 +7,7 @@ import React from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Link, Tabs } from 'expo-router';
 import { Pressable, View, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Colors from '@/constants/Colors';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
 import { useWishlist } from '@/context/WishlistContext';
@@ -24,12 +25,13 @@ function TabBarIcon({
   name: React.ComponentProps<typeof FontAwesome>['name'];
   color: string;
 }) {
-  return <FontAwesome size={28} style={{ marginBottom: -3 }} name={name} color={color} />;
+  return <FontAwesome size={26} style={{ marginBottom: 0 }} name={name} color={color} />;
 }
 
 export default function TabLayout() {
   const { wishlist } = useWishlist();
   const { cart } = useCart();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
@@ -42,9 +44,9 @@ export default function TabLayout() {
           backgroundColor: APP_SCREEN_BACKGROUND,
           borderTopColor: '#E5E7EB',
           borderTopWidth: 1,
-          height: 100,
-          paddingBottom: 35,
-          paddingTop: 12,
+          height: 64 + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 10),
+          paddingTop: 8,
         },
         tabBarLabelStyle: {
           fontSize: 12,

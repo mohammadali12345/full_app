@@ -7,19 +7,19 @@ const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN || '';
 let Sentry: any = null;
 try {
     Sentry = require('@sentry/react-native');
-} catch (e) {
-    // Sentry not installed, that's okay
-    console.log('Sentry not installed. Crash reporting disabled.');
+} catch {
+    // Optional dependency — no console noise; initSentry() is a no-op.
 }
 
 export function initSentry() {
     if (!Sentry) {
-        console.log('Sentry package not installed. Skipping initialization.');
         return;
     }
 
     if (!SENTRY_DSN) {
-        console.warn('Sentry DSN not configured. Crash reporting disabled.');
+        if (__DEV__) {
+            console.debug('[Sentry] EXPO_PUBLIC_SENTRY_DSN not set; crash reporting off.');
+        }
         return;
     }
 
@@ -42,7 +42,7 @@ export function initSentry() {
                 return event;
             },
         });
-        console.log('Sentry initialized successfully');
+        if (__DEV__) console.debug('[Sentry] Initialized');
     } catch (error) {
         console.warn('Failed to initialize Sentry:', error);
     }

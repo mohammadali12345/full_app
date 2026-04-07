@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -60,6 +60,8 @@ export default function OrdersScreen() {
     const [orders, setOrders] = useState<Order[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const ordersRequestInFlightRef = useRef(false);
+    const lastLoadedUserRef = useRef<string | null>(null);
 
     useEffect(() => {
         if (!authLoading && !user) {
@@ -68,6 +70,8 @@ export default function OrdersScreen() {
     }, [authLoading, user]);
 
     const fetchOrders = async () => {
+        if (ordersRequestInFlightRef.current) return;
+        ordersRequestInFlightRef.current = true;
         try {
             const response = await getMyOrders({ first: 50 });
             setOrders(response.orders);
@@ -77,13 +81,16 @@ export default function OrdersScreen() {
         } finally {
             setLoading(false);
             setRefreshing(false);
+            ordersRequestInFlightRef.current = false;
         }
     };
 
     useEffect(() => {
-        if (user) {
-            fetchOrders();
-        }
+        const userKey = user?.id ?? null;
+        if (!userKey) return;
+        if (lastLoadedUserRef.current === userKey) return;
+        lastLoadedUserRef.current = userKey;
+        fetchOrders();
     }, [user]);
 
     const onRefresh = () => {
