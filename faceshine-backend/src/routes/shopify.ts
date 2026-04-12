@@ -468,7 +468,9 @@ r.get("/categories", async (req, res) => {
               hasMoreProducts = productsData.collection?.products?.pageInfo?.hasNextPage || false;
               productCursor = productsData.collection?.products?.pageInfo?.endCursor || null;
             } catch (err) {
-              console.error(`Error fetching products for collection ${collection.id}:`, err);
+              console.error("[shopify/categories] collection products page failed", {
+                collectionId: collection.id,
+              });
               break;
             }
           }
@@ -512,11 +514,10 @@ r.get("/categories", async (req, res) => {
       cursor = json.collections?.pageInfo?.endCursor ?? null;
     }
 
-    console.log(`[shopify/categories] Fetched ${allCollections.length} collections`);
-    console.log(`[shopify/categories] Collection titles:`, allCollections.slice(0, 20).map((c: any) => c.title));
+    console.log("[shopify/categories] ok", { count: allCollections.length });
     return res.json(allCollections);
   } catch (e) {
-    console.error("Collections error:", e);
+    console.error("[shopify/categories] failed");
     return upstreamFail(res, e);
   }
 });
@@ -673,7 +674,7 @@ r.get("/collections/all/products", async (req, res) => {
       }
     });
   } catch (e) {
-    console.error("All products error:", e);
+    console.error("[shopify/products] failed");
     return upstreamFail(res, e);
   }
 });
@@ -715,7 +716,7 @@ r.get("/collections/:handle/products", async (req, res) => {
     }));
     return res.json(items);
   } catch (e) {
-    console.error("Collection products error:", e);
+    console.error("[shopify/categories/:id/products] failed");
     return upstreamFail(res, e);
   }
 });
@@ -790,7 +791,7 @@ r.post("/checkout", async (req, res) => {
       );
 
     if (!lines.length) {
-      console.warn("[shopify.checkout] no valid lines received", items);
+      console.warn("[shopify.checkout] no valid lines", { itemCount: items.length });
       return res
         .status(400)
         .json({ message: "Valid Shopify variant IDs are required." });
@@ -814,11 +815,6 @@ r.post("/checkout", async (req, res) => {
       }
     }`;
 
-    console.log("[shopify.checkout] Creating cart with lines:", JSON.stringify(lines, null, 2));
-    if (userEmail) {
-      console.log("[shopify.checkout] User email for matching:", userEmail);
-    }
-
     const result = await sf<{
       cartCreate: {
         cart?: { id?: string | null; checkoutUrl?: string | null } | null;
@@ -826,11 +822,9 @@ r.post("/checkout", async (req, res) => {
       } | null;
     }>(createCartMutation, { lines, attributes: attributes.length > 0 ? attributes : undefined });
 
-    console.log("[shopify.checkout] cartCreate result:", JSON.stringify(result, null, 2));
-
     const cartCreate = result?.cartCreate;
     if (!cartCreate) {
-      console.error("[shopify.checkout] cartCreate mutation returned no data:", result);
+      console.error("[shopify.checkout] cartCreate empty response");
       return res
         .status(502)
         .json({
@@ -843,7 +837,7 @@ r.post("/checkout", async (req, res) => {
     const errors = cartCreate.userErrors ?? [];
 
     if (errors.length) {
-      console.error("[shopify.checkout] Cart creation errors:", errors);
+      console.error("[shopify.checkout] cartCreate userErrors", { count: errors.length });
       const errorMessages = errors.map(e => e.message).join("; ");
       return res.status(400).json({
         message: "Cart creation failed",
@@ -854,7 +848,7 @@ r.post("/checkout", async (req, res) => {
 
     const checkoutUrl = cartCreate.cart?.checkoutUrl;
     if (!checkoutUrl) {
-      console.error("[shopify.checkout] No checkout URL in response:", JSON.stringify(cartCreate, null, 2));
+      console.error("[shopify.checkout] missing checkoutUrl");
       return res.status(502).json({
         message: "No checkout URL from Shopify",
         hint: "Check if SHOPIFY_STOREFRONT_TOKEN has 'unauthenticated_write_checkouts' scope",
@@ -862,10 +856,10 @@ r.post("/checkout", async (req, res) => {
       });
     }
 
-    console.log("[shopify.checkout] Success! Checkout URL:", checkoutUrl);
+    console.log("[shopify.checkout] ok");
     return res.json({ webUrl: checkoutUrl });
   } catch (e: any) {
-    console.error("[shopify.checkout] Checkout error:", e);
+    console.error("[shopify.checkout] failed");
     const errorMessage = e?.message || String(e);
     const isPermissionError = errorMessage.includes("Access denied") ||
       errorMessage.includes("unauthenticated_write_checkouts") ||

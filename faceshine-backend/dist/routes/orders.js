@@ -79,7 +79,7 @@ r.post("/create", auth_1.auth, async (req, res) => {
         });
     }
     catch (err) {
-        console.error("[/orders/create] error:", err);
+        console.error("[/orders/create] failed");
         res.status(500).json({ error: "Failed to create order" });
     }
 });
@@ -144,12 +144,7 @@ r.get("/my-orders", auth_1.auth, async (req, res) => {
       }
     `;
         const first = parseInt(req.query.first) || 20;
-        console.log("[orders/my-orders] Fetching orders for customer:", user.shopifyCustomer);
         const data = await (0, shopify_1.adminGraphQL)(query, { customerId: user.shopifyCustomer, first });
-        console.log("[orders/my-orders] Shopify response:", {
-            hasCustomer: !!data.customer,
-            ordersCount: data.customer?.orders?.edges?.length || 0,
-        });
         const orders = data.customer?.orders?.edges?.map((edge) => {
             const node = edge.node;
             const currency = node.totalPriceSet?.shopMoney?.currencyCode ?? "USD";
@@ -187,8 +182,8 @@ r.get("/my-orders", auth_1.auth, async (req, res) => {
         }) ?? [];
         res.json({ orders });
     }
-    catch (err) {
-        console.error("[/orders/my-orders] error:", err);
+    catch (_err) {
+        console.error("[/orders/my-orders] failed");
         res.status(500).json({ error: "Failed to fetch orders" });
     }
 });
@@ -325,7 +320,7 @@ r.get("/:id", auth_1.auth, async (req, res) => {
         });
     }
     catch (err) {
-        console.error("[/orders/:id] error:", err);
+        console.error("[/orders/:id] failed");
         res.status(500).json({ error: "Failed to fetch order" });
     }
 });

@@ -86,7 +86,7 @@ r.post("/create", auth, async (req: Request, res: Response) => {
       webUrl: data.checkoutCreate.checkout.webUrl
     });
   } catch (err) {
-    console.error("[/orders/create] error:", err);
+    console.error("[/orders/create] failed");
     res.status(500).json({ error: "Failed to create order" });
   }
 });
@@ -158,14 +158,7 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
 
     const first = parseInt(req.query.first as string) || 20;
 
-    console.log("[orders/my-orders] Fetching orders for customer:", user.shopifyCustomer);
-
     const data = await adminGraphQL(query, { customerId: user.shopifyCustomer, first });
-
-    console.log("[orders/my-orders] Shopify response:", {
-      hasCustomer: !!data.customer,
-      ordersCount: data.customer?.orders?.edges?.length || 0,
-    });
 
     const orders =
       data.customer?.orders?.edges?.map((edge: any) => {
@@ -205,8 +198,8 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
       }) ?? [];
 
     res.json({ orders });
-  } catch (err) {
-    console.error("[/orders/my-orders] error:", err);
+  } catch (_err) {
+    console.error("[/orders/my-orders] failed");
     res.status(500).json({ error: "Failed to fetch orders" });
   }
 });
@@ -352,7 +345,7 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
       }),
     });
   } catch (err) {
-    console.error("[/orders/:id] error:", err);
+    console.error("[/orders/:id] failed");
     res.status(500).json({ error: "Failed to fetch order" });
   }
 });

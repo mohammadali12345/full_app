@@ -85,8 +85,7 @@ r.get("/", async (req: Request, res: Response) => {
       pageInfo: data.products.pageInfo
     });
   } catch (err) {
-    console.error("[/products] error:", err);
-    console.error("Error details:", err instanceof Error ? err.message : err);
+    console.error("[/products] failed");
     res.status(500).json({
       error: "Failed to fetch products",
       details: err instanceof Error ? err.message : "Unknown error"
@@ -178,7 +177,7 @@ r.get("/:id", async (req: Request, res: Response) => {
       options: data.product.options
     });
   } catch (err) {
-    console.error("[/products/:id] error:", err);
+    console.error("[/products/:id] failed");
     res.status(500).json({ error: "Failed to fetch product" });
   }
 });
@@ -259,7 +258,7 @@ r.get("/search/:query", async (req: Request, res: Response) => {
       pageInfo: data.products.pageInfo
     });
   } catch (err) {
-    console.error("[/products/search/:query] error:", err);
+    console.error("[/products/search] failed");
     res.status(500).json({ error: "Failed to search products" });
   }
 });

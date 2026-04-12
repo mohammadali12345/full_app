@@ -30,7 +30,7 @@ async function adminGraphQL<T = any>(
 
     if (!res.ok) {
         const errorText = await res.text();
-        console.error("Shopify Admin API error response:", errorText);
+        console.error("Shopify Admin API HTTP error", { status: res.status, bodyLength: errorText.length });
         throw new Error(`Shopify Admin API error ${res.status}: ${errorText}`);
     }
 
@@ -131,7 +131,7 @@ r.post("/products/sync", auth, adminOnly, async (req, res) => {
 
         res.json({ imported });
     } catch (err) {
-        console.error("[/admin/products/sync] error:", err);
+        console.error("[/admin/products/sync] failed");
         res.status(500).json({ error: "Failed to sync products from Shopify" });
     }
 });
@@ -241,7 +241,7 @@ r.get("/products", auth, adminOnly, async (req, res) => {
 
         res.json(products);
     } catch (err) {
-        console.error("[/admin/products] error:", err);
+        console.error("[/admin/products] failed");
         res.status(500).json({ error: "Failed to fetch products" });
     }
 });
@@ -262,7 +262,7 @@ r.get("/users", auth, adminOnly, async (_req, res) => {
 
         res.json(users);
     } catch (err) {
-        console.error("[/admin/users] error:", err);
+        console.error("[/admin/users] failed");
         res.status(500).json({ error: "Failed to fetch users" });
     }
 });
@@ -323,7 +323,7 @@ r.delete("/users/:userId", auth, adminOnly, async (req, res) => {
         });
         res.json({ ok: true });
     } catch (err) {
-        console.error("[/admin/users/:userId] delete error:", err);
+        console.error("[/admin/users/:userId] delete failed");
         res.status(500).json({ error: "Failed to delete user" });
     }
 });
@@ -529,7 +529,7 @@ r.post("/orders/:id/cancel", auth, adminOnly, async (req, res) => {
 
         res.json({ ok: true });
     } catch (error) {
-        console.error("[/admin/orders/:id/cancel] error:", error);
+        console.error("[/admin/orders/:id/cancel] failed");
         res.status(500).json({ error: "Failed to cancel order" });
     }
 });

@@ -51,10 +51,10 @@ r.post('/register', optionalAuth, async (req, res) => {
       }
     });
 
-    console.log(`[devices/register] Device registered: ${platform}, userId: ${userId}, guest: ${!uid}`);
+    console.log('[devices/register] ok', { platform, guest: !uid });
     res.json({ ...token, isGuest: !uid });
-  } catch (error) {
-    console.error('[devices/register] Error:', error);
+  } catch (_error) {
+    console.error('[devices/register] failed');
     res.status(500).json({ error: 'Failed to register device' });
   }
 });
@@ -66,10 +66,10 @@ r.post('/unregister', async (req, res) => {
 
   try {
     await prisma.deviceToken.deleteMany({ where: { expoToken } });
-    console.log(`[devices/unregister] Device unregistered: ${expoToken.substring(0, 20)}...`);
+    console.log('[devices/unregister] ok');
     res.json({ ok: true });
-  } catch (error) {
-    console.error('[devices/unregister] Error:', error);
+  } catch (_error) {
+    console.error('[devices/unregister] failed');
     res.status(500).json({ error: 'Failed to unregister device' });
   }
 });

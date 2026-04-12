@@ -70,12 +70,6 @@ const allowDebugRoutes =
     process.env.ENABLE_DEBUG_ROUTES === "1" &&
     process.env.NODE_ENV !== "production";
 
-if (process.env.ENABLE_DEBUG_ROUTES === "1" && process.env.NODE_ENV === "production") {
-    console.warn(
-        "[app] ENABLE_DEBUG_ROUTES is set but ignored in production — /debug/* disabled"
-    );
-}
-
 if (allowDebugRoutes) {
     console.warn("[app] ENABLE_DEBUG_ROUTES=1 — /debug/* routes are exposed (non-production only)");
 

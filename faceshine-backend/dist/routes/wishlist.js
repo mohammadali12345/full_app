@@ -83,7 +83,7 @@ r.get("/", auth_1.auth, async (req, res) => {
                 }
             }
             catch (err) {
-                console.error(`Failed to fetch product ${item.productGid}:`, err);
+                console.error("[wishlist] product fetch failed", { productGid: item.productGid });
             }
             // Return cached data if Shopify fetch fails
             return {
@@ -98,7 +98,7 @@ r.get("/", auth_1.auth, async (req, res) => {
         res.json({ wishlist: productsWithDetails });
     }
     catch (err) {
-        console.error("[/wishlist] error:", err);
+        console.error("[/wishlist] failed");
         res.status(500).json({ error: "Failed to fetch wishlist" });
     }
 });
@@ -163,7 +163,7 @@ r.post("/add", auth_1.auth, async (req, res) => {
                 }
             }
             catch (err) {
-                console.error(`Failed to fetch product details for ${productGid}:`, err);
+                console.error("[wishlist/add] product details failed", { productGid });
             }
         }
         const wishlistItem = await prisma_1.prisma.wishlistItem.create({
@@ -181,7 +181,7 @@ r.post("/add", auth_1.auth, async (req, res) => {
         });
     }
     catch (err) {
-        console.error("[/wishlist/add] error:", err);
+        console.error("[/wishlist/add] failed");
         res.status(500).json({ error: "Failed to add item to wishlist" });
     }
 });
@@ -206,7 +206,7 @@ r.post("/remove", auth_1.auth, async (req, res) => {
         res.json({ message: "Item removed from wishlist" });
     }
     catch (err) {
-        console.error("[/wishlist/remove POST] error:", err);
+        console.error("[/wishlist/remove POST] failed");
         res.status(500).json({ error: "Failed to remove item from wishlist" });
     }
 });
@@ -233,7 +233,7 @@ r.delete("/remove/:productGid", auth_1.auth, async (req, res) => {
         res.json({ message: "Item removed from wishlist" });
     }
     catch (err) {
-        console.error("[/wishlist/remove/:productGid] error:", err);
+        console.error("[/wishlist/remove/:productGid] failed");
         res.status(500).json({ error: "Failed to remove item from wishlist" });
     }
 });
@@ -259,7 +259,7 @@ r.get("/check/:productGid", auth_1.auth, async (req, res) => {
         res.json({ inWishlist: !!item });
     }
     catch (err) {
-        console.error("[/wishlist/check/:productGid] error:", err);
+        console.error("[/wishlist/check/:productGid] failed");
         res.status(500).json({ error: "Failed to check wishlist status" });
     }
 });
@@ -333,7 +333,7 @@ r.post("/sync", auth_1.auth, async (req, res) => {
                         }
                     }
                     catch (err) {
-                        console.error(`Failed to fetch product details for ${item.productGid}:`, err);
+                        console.error("[wishlist/sync] product details failed", { productGid: item.productGid });
                     }
                 }
                 const wishlistItem = await prisma_1.prisma.wishlistItem.create({
@@ -348,7 +348,7 @@ r.post("/sync", auth_1.auth, async (req, res) => {
                 syncedItems.push(wishlistItem);
             }
             catch (err) {
-                console.error(`Failed to sync item ${item.productGid}:`, err);
+                console.error("[wishlist/sync] item sync failed", { productGid: item.productGid });
                 errors.push({ productGid: item.productGid, error: err.message || "Failed to sync" });
             }
         }
@@ -359,7 +359,7 @@ r.post("/sync", auth_1.auth, async (req, res) => {
         });
     }
     catch (err) {
-        console.error("[/wishlist/sync] error:", err);
+        console.error("[/wishlist/sync] failed");
         res.status(500).json({ error: "Failed to sync wishlist" });
     }
 });

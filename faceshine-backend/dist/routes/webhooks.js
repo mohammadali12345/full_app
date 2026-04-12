@@ -54,32 +54,21 @@ function verifyShopifyHmac(req) {
  */
 r.post("/", async (req, res) => {
     try {
-        console.log("🔥 Incoming webhook");
-        console.log("📋 Webhook headers:", {
-            hmac: req.get("X-Shopify-Hmac-Sha256") ? "present" : "missing",
-            topic: req.get("X-Shopify-Topic"),
-            shop: req.get("X-Shopify-Shop-Domain"),
-        });
+        const topic = req.get("X-Shopify-Topic") || "unknown";
+        console.log("[webhook] received", { topic });
         if (!verifyShopifyHmac(req)) {
-            console.log("❌ Invalid HMAC - Check SHOPIFY_WEBHOOK_SECRET is set correctly");
+            console.warn("[webhook] invalid HMAC");
             return res.status(401).send("Invalid HMAC");
         }
         const order = JSON.parse(req.body.toString("utf8"));
-        console.log("🧾 Order received:", {
-            orderId: order.id,
-            orderNumber: order.order_number,
-            email: order.email || order.contact_email || order.customer?.email,
-            customerId: order.customer?.id,
-            financialStatus: order.financial_status,
-            totalPrice: order.total_price,
+        console.log("[webhook] order", {
+            id: order.id,
+            financial_status: order.financial_status,
         });
         // Require "paid" unless explicitly allowed for tests
         const status = String(order.financial_status || "").toLowerCase();
-        if (!isProduction()) {
-            console.log("💡 Env ALLOW_NONPAID =", process.env.ALLOW_NONPAID);
-        }
         if (status !== "paid" && !allowNonpaidDevOnly()) {
-            console.log("⚠️ Skipping, status not paid");
+            console.log("[webhook] skipped (not paid)");
             return res.status(200).send("ignored: not paid");
         }
         // Identify the customer
@@ -96,11 +85,6 @@ r.post("/", async (req, res) => {
         // Check for app user email in cart attributes (if user was logged in during checkout)
         const cartAttributes = order.cart_attributes || order.note_attributes || [];
         const appUserEmail = cartAttributes.find((attr) => attr?.name === "_app_user_email" || attr?.key === "_app_user_email")?.value;
-        console.log("🔍 Matching user:", {
-            checkoutEmail: email,
-            appUserEmail: appUserEmail || "none",
-            shopifyCustomer: shopifyCustomer || "none",
-        });
         // Find user by priority:
         // 1. shopifyCustomer ID (most reliable)
         // 2. App user email from cart attributes (if user was logged in)
@@ -111,7 +95,7 @@ r.post("/", async (req, res) => {
                 where: { shopifyCustomer },
             });
             if (user) {
-                console.log("✅ Matched by shopifyCustomer ID");
+                console.log("[webhook] user matched", { method: "shopifyCustomer" });
             }
         }
         if (!user && appUserEmail) {
@@ -119,14 +103,14 @@ r.post("/", async (req, res) => {
                 where: { email: appUserEmail.toLowerCase() },
             });
             if (user) {
-                console.log("✅ Matched by app user email from cart");
+                console.log("[webhook] user matched", { method: "cart_email" });
                 // Link shopifyCustomer if not already linked
                 if (shopifyCustomer && !user.shopifyCustomer) {
                     user = await prisma_1.prisma.user.update({
                         where: { id: user.id },
                         data: { shopifyCustomer },
                     });
-                    console.log("🔗 Linked shopifyCustomer to user");
+                    console.log("[webhook] linked shopifyCustomer");
                 }
             }
         }
@@ -140,20 +124,20 @@ r.post("/", async (req, res) => {
                 },
             });
             if (user) {
-                console.log("✅ Matched by checkout email");
+                console.log("[webhook] user matched", { method: "checkout_email" });
                 // Link shopifyCustomer if not already linked
                 if (shopifyCustomer && !user.shopifyCustomer) {
                     user = await prisma_1.prisma.user.update({
                         where: { id: user.id },
                         data: { shopifyCustomer },
                     });
-                    console.log("🔗 Linked shopifyCustomer to user");
+                    console.log("[webhook] linked shopifyCustomer");
                 }
             }
         }
-        console.log("🔍 Found user:", !!user, user ? `(${user.email})` : "");
+        console.log("[webhook] user resolved", { found: Boolean(user) });
         if (!user && email) {
-            console.log("🆕 Creating user…");
+            console.log("[webhook] creating user");
             user = await prisma_1.prisma.user.create({
                 data: {
                     email,
@@ -170,7 +154,7 @@ r.post("/", async (req, res) => {
             });
         }
         if (!user) {
-            console.log("❌ No user matched");
+            console.log("[webhook] no user matched");
             return res.status(200).send("No user matched");
         }
         // ---- robust amount → points
@@ -190,7 +174,7 @@ r.post("/", async (req, res) => {
         // In test mode, ensure we insert something (Shopify test payloads have zero totals)
         if (points <= 0 && allowNonpaidDevOnly())
             points = 10;
-        console.log("💵 amount=", amount, "→ points=", points);
+        console.log("[webhook] loyalty", { points });
         if (points > 0) {
             const meta = {
                 order_id: order.id,
@@ -206,15 +190,15 @@ r.post("/", async (req, res) => {
                     meta,
                 },
             });
-            console.log(`🏅 Added ${points} points to ${user.email}`);
+            console.log("[webhook] loyalty ok", { userId: user.id, points });
         }
         else {
-            console.log("ℹ️ Points computed as 0 — no insert");
+            console.log("[webhook] loyalty skipped (zero points)");
         }
         return res.status(200).send("ok");
     }
     catch (e) {
-        console.error("orders-paid error:", e);
+        console.error("[webhook] orders-paid failed");
         return res.status(500).send("error");
     }
 });

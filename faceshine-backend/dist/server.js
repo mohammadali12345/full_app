@@ -44,14 +44,9 @@ const node_path_1 = __importDefault(require("node:path"));
 // Don't override existing env vars (Railway's vars take precedence)
 dotenv.config({ path: node_path_1.default.resolve(process.cwd(), ".env"), override: false });
 const app_1 = __importDefault(require("./app"));
-if (process.env.NODE_ENV === "production") {
-    if (process.env.SKIP_HMAC === "1") {
-        console.warn("[security] SKIP_HMAC=1 is set on the host but is ignored in production (webhooks always verify HMAC). Remove SKIP_HMAC from Render to avoid confusion.");
-        delete process.env.SKIP_HMAC;
-    }
-    if (process.env.ALLOW_NONPAID === "1") {
-        console.warn("[security] ALLOW_NONPAID=1 has no effect in production (webhooks ignore it). Remove it to avoid confusion.");
-    }
+if (process.env.NODE_ENV === "production" && process.env.SKIP_HMAC === "1") {
+    // Dev-only flag; strip so webhook code never sees it on the host.
+    delete process.env.SKIP_HMAC;
 }
 const PORT = parseInt(process.env.PORT || "4000", 10);
 app_1.default.listen(PORT, "0.0.0.0", () => {

@@ -28,7 +28,7 @@ export async function adminGraphQL<T = any>(
 
     if (!res.ok) {
         const errorText = await res.text();
-        console.error("Shopify Admin API error response:", errorText);
+        console.error("Shopify Admin API HTTP error", { status: res.status, bodyLength: errorText.length });
         throw new Error(`Shopify Admin API error ${res.status}: ${errorText}`);
     }
 
@@ -63,7 +63,7 @@ export async function sf<T = any>(
 
     if (!res.ok) {
         const errorText = await res.text();
-        console.error("Shopify error response:", errorText);
+        console.error("Shopify Storefront HTTP error", { status: res.status, bodyLength: errorText.length });
         throw new Error(`Shopify error ${res.status}: ${errorText}`);
     }
 
