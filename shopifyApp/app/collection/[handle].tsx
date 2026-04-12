@@ -520,7 +520,7 @@ export default function CollectionScreen() {
                 <View className="relative mb-3">
                     <Image
                         source={{ uri: item.image }}
-                        className="w-full h-40 rounded-xl"
+                        style={{ width: '100%', height: 160, borderRadius: 12 }}
                         resizeMode="cover"
                     />
                     {/* Out of Stock Label */}

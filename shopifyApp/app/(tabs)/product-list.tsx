@@ -440,7 +440,7 @@ export default function ProductListScreen() {
                   <TouchableOpacity activeOpacity={0.92} onPress={() => openProductDetails(item)}>
                     <Image
                       source={{ uri: image }}
-                      className="w-full h-32 rounded-lg mb-2"
+                      style={{ width: '100%', height: 128, borderRadius: 8, marginBottom: 8 }}
                       resizeMode="cover"
                     />
                   </TouchableOpacity>

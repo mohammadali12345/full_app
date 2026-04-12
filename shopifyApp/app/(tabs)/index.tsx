@@ -583,9 +583,8 @@ export default function HomeScreen() {
               <View className="relative mb-3">
                 <Image
                   source={{ uri: product.image }}
-                  className="w-full h-40 rounded-xl"
+                  style={{ width: '100%', height: 160, borderRadius: 12 }}
                   resizeMode="cover"
-                // Removed console.logs for better performance
                 />
                 {/* Out of Stock Label */}
                 {!product.availableForSale && (
@@ -857,9 +856,8 @@ export default function HomeScreen() {
                     <View className="relative mb-3">
                       <Image
                         source={{ uri: product.image }}
-                        className="w-full h-40 rounded-xl"
+                        style={{ width: '100%', height: 160, borderRadius: 12 }}
                         resizeMode="cover"
-                      // Removed console.logs for better performance
                       />
                       <TouchableOpacity
                         onPress={(e) => {

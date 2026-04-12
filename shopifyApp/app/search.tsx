@@ -451,7 +451,7 @@ export default function SearchScreen() {
                                             <View className="relative mb-3">
                                                 <Image
                                                     source={{ uri: product.image }}
-                                                    className="w-full h-32 rounded-xl"
+                                                    style={{ width: '100%', height: 128, borderRadius: 12 }}
                                                     resizeMode="cover"
                                                     onError={(error) => {
                                                         logger.debug('Image load error for product:', product.id);
@@ -552,7 +552,7 @@ export default function SearchScreen() {
                                                         ? category.tileSource
                                                         : { uri: category.image || 'https://via.placeholder.com/200' }
                                                 }
-                                                className="w-full h-full"
+                                                style={{ width: 128, height: 128 }}
                                                 resizeMode="cover"
                                             />
                                             <View
@@ -592,7 +592,7 @@ export default function SearchScreen() {
                                         <View className="flex-row">
                                             <Image
                                                 source={{ uri: item.image }}
-                                                className="w-20 h-20 rounded-xl mr-4"
+                                                style={{ width: 80, height: 80, borderRadius: 12, marginRight: 16 }}
                                                 resizeMode="cover"
                                             />
                                             <View className="flex-1">

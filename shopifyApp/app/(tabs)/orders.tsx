@@ -243,7 +243,7 @@ export default function OrdersScreen() {
                                                     {item.variant.image ? (
                                                         <Image
                                                             source={{ uri: item.variant.image }}
-                                                            className="w-full h-full rounded-lg"
+                                                            style={{ width: 48, height: 48, borderRadius: 8 }}
                                                             resizeMode="cover"
                                                         />
                                                     ) : (

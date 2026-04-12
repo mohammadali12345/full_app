@@ -338,7 +338,7 @@ export default function CartScreen() {
                                 {/* Product Image */}
                                 <Image
                                     source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
-                                    className="w-20 h-20 rounded-xl mr-4"
+                                    style={{ width: 80, height: 80, borderRadius: 12, marginRight: 16 }}
                                     resizeMode="cover"
                                     accessibilityLabel={`${item.title} product image`}
                                 />
