@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
+import { validateBody } from "../middleware/validateBody";
+import { wishlistUpsertBody } from "../validation/bodies";
 
 const r = Router();
 
@@ -65,15 +67,29 @@ r.get("/wishlist", auth, async (req, res) => {
     res.json(items);
 });
 
-r.post("/wishlist", auth, async (req, res) => {
+r.post("/wishlist", auth, validateBody(wishlistUpsertBody), async (req, res) => {
     // @ts-ignore
     const userId = req.userId as string;
-    const { productGid, title, imageUrl, price } = req.body;
-    if (!productGid) return res.status(400).json({ error: "productGid required" });
+    const { productGid, title, imageUrl, price } = req.body as {
+        productGid: string;
+        title?: string;
+        imageUrl?: string;
+        price?: string;
+    };
     const item = await prisma.wishlistItem.upsert({
         where: { userId_productGid: { userId, productGid } },
-        update: { title, imageUrl, price },
-        create: { userId, productGid, title, imageUrl, price },
+        update: {
+            ...(title !== undefined ? { title } : {}),
+            ...(imageUrl !== undefined ? { imageUrl } : {}),
+            ...(price !== undefined ? { price } : {}),
+        },
+        create: {
+            userId,
+            productGid,
+            title: title ?? null,
+            imageUrl: imageUrl ?? null,
+            price: price ?? null,
+        },
     });
     res.json(item);
 });

@@ -1,7 +1,7 @@
 import { apiFetch } from "./http";
 import { endpoints } from "@/config/endpoints";
 import { Session, Tokens, AuthUser } from "@/types/auth";
-import { storage, KEYS } from "@/utils/storage";
+import { storage, KEYS, clearAuthSessionStorage } from "@/utils/storage";
 import { meUserToAuthUser, type MeUser } from "@/api/users";
 import { unregisterDevice } from "@/api/push";
 
@@ -63,7 +63,7 @@ export async function logout() {
   } catch {
     /* offline / expired token */
   }
-  await storage.clearAll();
+  await clearAuthSessionStorage();
 }
 
 export async function getStoredSession(): Promise<{

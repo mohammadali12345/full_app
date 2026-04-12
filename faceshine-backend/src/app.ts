@@ -16,6 +16,7 @@ import ordersRoutes from "./routes/orders";
 import wishlistRoutes from "./routes/wishlist";
 import { optionalAuth } from "./middleware/optionalAuth";
 import { rateLimit } from "./middleware/rateLimit";
+import { IS_PRODUCTION, devInfo, safeWarn } from "./lib/runtimeGuard";
 
 const app = express();
 
@@ -24,18 +25,16 @@ app.use(helmet());
 /** Comma-separated list, e.g. https://admin.yoursite.com,http://localhost:5173 */
 function buildCorsOrigin(): CorsOptions["origin"] {
   const raw = process.env.CORS_ORIGINS?.trim();
-  const isProd = process.env.NODE_ENV === "production";
 
   if (!raw) {
-    if (isProd) {
-      console.warn(
-        "[cors] CORS_ORIGINS not set — browsers with an Origin header will be blocked. Set CORS_ORIGINS to your admin URL(s). Mobile apps (no Origin) still work."
-      );
+    if (IS_PRODUCTION) {
+      safeWarn("[cors] CORS_ORIGINS not set — browser Origins rejected (non-browser clients unchanged)");
       return (origin, cb) => {
         if (!origin) return cb(null, true);
         cb(new Error("Not allowed by CORS"));
       };
     }
+    devInfo("[cors] CORS_ORIGINS not set — allowing all origins (development only)");
     return true;
   }
 

@@ -118,7 +118,7 @@ const cs = StyleSheet.create({
 
 export default function CartScreen() {
     const router = useRouter();
-    const { cart, updateQuantity, removeFromCart } = useCart();
+    const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
     const { user } = useAuth();
     const [checkoutLoading, setCheckoutLoading] = useState(false);
     const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
@@ -254,7 +254,7 @@ export default function CartScreen() {
             currentUrl.includes('order_confirmation')) {
             setCheckoutUrl(null);
             // Clear cart after successful checkout
-            cart.forEach(item => removeFromCart(item.id));
+            clearCart();
             Alert.alert(
                 'Order Placed! 🎉',
                 'Thank you for your purchase. Your order has been confirmed.',
@@ -414,9 +414,9 @@ export default function CartScreen() {
                     <EmptyCart onShop={() => router.push('/(tabs)/categories')} />
                 ) : (
                     cart.map((item) => (
-                        <View key={item.id} style={cs.card}>
+                        <View key={item.variantId} style={cs.card}>
                             <TouchableOpacity
-                                onPress={() => removeFromCart(item.id)}
+                                onPress={() => removeFromCart(item.variantId)}
                                 style={cs.removeBtn}
                                 accessibilityLabel={`Remove ${item.title} from cart`}
                                 accessibilityRole="button"
@@ -448,7 +448,7 @@ export default function CartScreen() {
                             <View style={cs.qtyRow}>
                                 <View style={cs.qtyBox}>
                                     <TouchableOpacity
-                                        onPress={() => updateQuantity(item.id, -1)}
+                                        onPress={() => updateQuantity(item.variantId, -1)}
                                         style={cs.qtyBtn}
                                         accessibilityLabel="Decrease quantity"
                                         accessibilityRole="button"
@@ -459,7 +459,7 @@ export default function CartScreen() {
                                         {item.quantity}
                                     </Text>
                                     <TouchableOpacity
-                                        onPress={() => updateQuantity(item.id, 1)}
+                                        onPress={() => updateQuantity(item.variantId, 1)}
                                         style={cs.qtyBtn}
                                         accessibilityLabel="Increase quantity"
                                         accessibilityRole="button"

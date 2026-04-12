@@ -4,6 +4,9 @@ import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { sendPush, type ExpoPushTicket } from "../lib/push";
 import { sf } from "../lib/shopify";
+import { validateBody } from "../middleware/validateBody";
+import { adminPushBroadcastBody } from "../validation/bodies";
+import { devInfo } from "../lib/runtimeGuard";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -376,9 +379,8 @@ r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
 });
 
 /** Push: broadcast to all registered devices */
-r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
-    const { title, body, data } = req.body as { title?: string; body?: string; data?: any };
-    if (!title || !body) return res.status(400).json({ error: "title and body required" });
+r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody), async (req, res) => {
+    const { title, body, data } = req.body as { title: string; body: string; data?: Record<string, unknown> };
 
     const tokens = await prisma.deviceToken.findMany({
         where: {
@@ -390,11 +392,11 @@ r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
     });
     const expoTokens = tokens.map((t) => t.expoToken);
     if (expoTokens.length === 0) {
-        console.log("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
+        devInfo("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
         return res.json({ sent: 0, message: "No devices registered" });
     }
 
-    console.log(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
+    devInfo(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
 
     const chunkSize = 90;
     const results: any[] = [];
@@ -424,7 +426,7 @@ r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
         }
     }
 
-    console.log(
+    devInfo(
         `[admin.push/broadcast] done: ${successCount} delivered, ${errorCount} failed (check response.results for Expo ticket errors)`
     );
 

@@ -1,5 +1,8 @@
 import { Router, type Response } from "express";
 import { sf } from "../lib/shopify";
+import { validateBody } from "../middleware/validateBody";
+import { collectionFiltersBody, shopifyCheckoutBody } from "../validation/bodies";
+import { devInfo, safeError } from "../lib/runtimeGuard";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -468,9 +471,7 @@ r.get("/categories", async (req, res) => {
               hasMoreProducts = productsData.collection?.products?.pageInfo?.hasNextPage || false;
               productCursor = productsData.collection?.products?.pageInfo?.endCursor || null;
             } catch (err) {
-              console.error("[shopify/categories] collection products page failed", {
-                collectionId: collection.id,
-              });
+              safeError("[shopify/categories] collection products page failed", err);
               break;
             }
           }
@@ -514,10 +515,10 @@ r.get("/categories", async (req, res) => {
       cursor = json.collections?.pageInfo?.endCursor ?? null;
     }
 
-    console.log("[shopify/categories] ok", { count: allCollections.length });
+    devInfo("[shopify/categories] ok", { count: allCollections.length });
     return res.json(allCollections);
   } catch (e) {
-    console.error("[shopify/categories] failed");
+    safeError("[shopify/categories] failed", e);
     return upstreamFail(res, e);
   }
 });
@@ -674,7 +675,7 @@ r.get("/collections/all/products", async (req, res) => {
       }
     });
   } catch (e) {
-    console.error("[shopify/products] failed");
+    safeError("[shopify/products] failed", e);
     return upstreamFail(res, e);
   }
 });
@@ -716,14 +717,19 @@ r.get("/collections/:handle/products", async (req, res) => {
     }));
     return res.json(items);
   } catch (e) {
-    console.error("[shopify/categories/:id/products] failed");
+    safeError("[shopify/collections/:handle/products] failed", e);
     return upstreamFail(res, e);
   }
 });
 
-r.post("/collections/:handle/filters", async (req, res) => {
+r.post("/collections/:handle/filters", validateBody(collectionFiltersBody), async (req, res) => {
   const { handle } = req.params;
-  const { priceRange = [0, 999999], category, tags = [], rating = 0 } = req.body || {};
+  const { priceRange, category, tags, rating } = req.body as {
+    priceRange: [number, number];
+    category?: string;
+    tags: string[];
+    rating: number;
+  };
   const q = `query($handle: String!) {
     collectionByHandle(handle: $handle) {
       products(first: 100) {
@@ -767,16 +773,11 @@ r.post("/collections/:handle/filters", async (req, res) => {
   }
 });
 
-r.post("/checkout", async (req, res) => {
-  const items = (req.body?.items ?? []) as {
-    variantId: string;
-    quantity: number;
-  }[];
-  const userEmail = (req.body?.userEmail ?? null) as string | null; // Optional: logged-in user's email
-
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ message: "items[] required" });
-  }
+r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
+  const { items, userEmail } = req.body as {
+    items: { variantId: string; quantity: number }[];
+    userEmail: string | null;
+  };
 
   try {
     const lines = items
@@ -791,7 +792,7 @@ r.post("/checkout", async (req, res) => {
       );
 
     if (!lines.length) {
-      console.warn("[shopify.checkout] no valid lines", { itemCount: items.length });
+      devInfo("[shopify.checkout] no valid lines", { itemCount: items.length });
       return res
         .status(400)
         .json({ message: "Valid Shopify variant IDs are required." });
@@ -824,7 +825,7 @@ r.post("/checkout", async (req, res) => {
 
     const cartCreate = result?.cartCreate;
     if (!cartCreate) {
-      console.error("[shopify.checkout] cartCreate empty response");
+      safeError("[shopify.checkout] cartCreate empty response");
       return res
         .status(502)
         .json({
@@ -837,7 +838,7 @@ r.post("/checkout", async (req, res) => {
     const errors = cartCreate.userErrors ?? [];
 
     if (errors.length) {
-      console.error("[shopify.checkout] cartCreate userErrors", { count: errors.length });
+      safeError("[shopify.checkout] cartCreate userErrors", new Error(String(errors.length)));
       const errorMessages = errors.map(e => e.message).join("; ");
       return res.status(400).json({
         message: "Cart creation failed",
@@ -848,7 +849,7 @@ r.post("/checkout", async (req, res) => {
 
     const checkoutUrl = cartCreate.cart?.checkoutUrl;
     if (!checkoutUrl) {
-      console.error("[shopify.checkout] missing checkoutUrl");
+      safeError("[shopify.checkout] missing checkoutUrl");
       return res.status(502).json({
         message: "No checkout URL from Shopify",
         hint: "Check if SHOPIFY_STOREFRONT_TOKEN has 'unauthenticated_write_checkouts' scope",
@@ -856,10 +857,10 @@ r.post("/checkout", async (req, res) => {
       });
     }
 
-    console.log("[shopify.checkout] ok");
+    devInfo("[shopify.checkout] ok");
     return res.json({ webUrl: checkoutUrl });
   } catch (e: any) {
-    console.error("[shopify.checkout] failed");
+    safeError("[shopify.checkout] failed", e);
     const errorMessage = e?.message || String(e);
     const isPermissionError = errorMessage.includes("Access denied") ||
       errorMessage.includes("unauthenticated_write_checkouts") ||

@@ -2,13 +2,19 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminGraphQL, sf } from "../lib/shopify";
+import { validateBody } from "../middleware/validateBody";
+import { orderCreateBody } from "../validation/bodies";
 
 const r = Router();
 
 // Create order in Shopify
-r.post("/create", auth, async (req: Request, res: Response) => {
+r.post("/create", auth, validateBody(orderCreateBody), async (req: Request, res: Response) => {
   try {
-    const { lineItems, shippingAddress, billingAddress } = req.body;
+    const { lineItems, shippingAddress, billingAddress } = req.body as {
+      lineItems: { variantId: string; quantity: number }[];
+      shippingAddress?: Record<string, unknown> | null;
+      billingAddress?: Record<string, unknown> | null;
+    };
     const userId = req.userId;
 
     if (!userId) {

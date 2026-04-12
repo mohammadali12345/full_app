@@ -122,59 +122,63 @@ function ProductCard({ id, title, price, variantId, imageUrl, onAdd, showWishlis
             onPress={handlePress}
             activeOpacity={0.7}
             style={{
-                width: 160,
-                height: 250,
-                backgroundColor: '#f9f9f9', // light gray card
-                borderRadius: 12,
+                width: 140,
+                height: 216,
+                backgroundColor: '#f9f9f9',
+                borderRadius: 10,
                 shadowColor: '#000',
-                shadowOpacity: 0.1,
-                shadowRadius: 4,
-                marginRight: 12,
-                padding: 8,
+                shadowOpacity: 0.08,
+                shadowRadius: 3,
+                marginRight: 10,
+                padding: 6,
                 justifyContent: 'space-between',
                 borderWidth: 1,
-                borderColor: '#e5e5e5',
+                borderColor: '#e8e8e8',
             }}
             accessibilityLabel={`View ${title}`}
             accessibilityRole="button"
         >
             <Image
                 source={{ uri: imageUrl }}
-                style={{ width: '100%', height: 120, borderRadius: 8 }}
+                style={{ width: '100%', height: 96, borderRadius: 7 }}
                 accessibilityLabel={`${title} product image`}
             />
             <Text
                 numberOfLines={2}
-                style={{ fontSize: 14, fontWeight: '500', marginTop: 8, color: '#111' }}
+                style={{ fontSize: 12, fontWeight: '600', marginTop: 6, color: '#111', lineHeight: 16 }}
                 accessibilityLabel={`Product: ${title}`}
             >
                 {title}
             </Text>
             <View
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}
             >
-                <Text style={{ color: '#111', fontWeight: '600', fontSize: 14 }} accessibilityLabel={`Price: ${price}`}>{price}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ color: '#111', fontWeight: '700', fontSize: 13 }} accessibilityLabel={`Price: ${price}`}>{price}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     {showWishlistButton && (
                         <Pressable
                             onPress={handleWishlistToggle}
                             disabled={wishlistLoading}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                             accessibilityLabel={isInWishlist(id) ? 'Remove from wishlist' : 'Add to wishlist'}
                             accessibilityRole="button"
+                            style={{ padding: 4 }}
                         >
                             <FontAwesome
                                 name={isInWishlist(id) ? "heart" : "heart-o"}
-                                size={16}
+                                size={17}
                                 color={isInWishlist(id) ? "#EF4444" : "#111"}
                             />
                         </Pressable>
                     )}
                     <Pressable
                         onPress={(e) => { e.stopPropagation(); handleAdd(); }}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         accessibilityLabel="Add to cart"
                         accessibilityRole="button"
+                        style={{ padding: 4 }}
                     >
-                        <FontAwesome name="shopping-cart" size={16} color="#111" />
+                        <FontAwesome name="shopping-cart" size={17} color="#111" />
                     </Pressable>
                 </View>
             </View>

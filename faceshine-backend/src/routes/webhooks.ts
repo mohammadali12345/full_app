@@ -3,6 +3,7 @@ import express, { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { prisma } from "../lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { devInfo, safeError } from "../lib/runtimeGuard";
 
 const r = Router();
 
@@ -56,15 +57,15 @@ function verifyShopifyHmac(req: Request): boolean {
 r.post("/", async (req: Request, res: Response) => {
     try {
         const topic = req.get("X-Shopify-Topic") || "unknown";
-        console.log("[webhook] received", { topic });
+        devInfo("[webhook] received", topic);
 
         if (!verifyShopifyHmac(req)) {
-            console.warn("[webhook] invalid HMAC");
+            safeError("[webhook] invalid HMAC");
             return res.status(401).send("Invalid HMAC");
         }
 
         const order = JSON.parse((req.body as Buffer).toString("utf8"));
-        console.log("[webhook] order", {
+        devInfo("[webhook] order", {
             id: order.id,
             financial_status: order.financial_status,
         });
@@ -72,7 +73,7 @@ r.post("/", async (req: Request, res: Response) => {
         // Require "paid" unless explicitly allowed for tests
         const status = String(order.financial_status || "").toLowerCase();
         if (status !== "paid" && !allowNonpaidDevOnly()) {
-            console.log("[webhook] skipped (not paid)");
+            devInfo("[webhook] skipped (not paid)");
             return res.status(200).send("ignored: not paid");
         }
 
@@ -110,7 +111,7 @@ r.post("/", async (req: Request, res: Response) => {
                 where: { shopifyCustomer },
             });
             if (user) {
-                console.log("[webhook] user matched", { method: "shopifyCustomer" });
+                devInfo("[webhook] user matched", { method: "shopifyCustomer" });
             }
         }
 
@@ -119,14 +120,14 @@ r.post("/", async (req: Request, res: Response) => {
                 where: { email: appUserEmail.toLowerCase() },
             });
             if (user) {
-                console.log("[webhook] user matched", { method: "cart_email" });
+                devInfo("[webhook] user matched", { method: "cart_email" });
                 // Link shopifyCustomer if not already linked
                 if (shopifyCustomer && !user.shopifyCustomer) {
                     user = await prisma.user.update({
                         where: { id: user.id },
                         data: { shopifyCustomer },
                     });
-                    console.log("[webhook] linked shopifyCustomer");
+                    devInfo("[webhook] linked shopifyCustomer");
                 }
             }
         }
@@ -141,22 +142,22 @@ r.post("/", async (req: Request, res: Response) => {
                 },
             });
             if (user) {
-                console.log("[webhook] user matched", { method: "checkout_email" });
+                devInfo("[webhook] user matched", { method: "checkout_email" });
                 // Link shopifyCustomer if not already linked
                 if (shopifyCustomer && !user.shopifyCustomer) {
                     user = await prisma.user.update({
                         where: { id: user.id },
                         data: { shopifyCustomer },
                     });
-                    console.log("[webhook] linked shopifyCustomer");
+                    devInfo("[webhook] linked shopifyCustomer");
                 }
             }
         }
 
-        console.log("[webhook] user resolved", { found: Boolean(user) });
+        devInfo("[webhook] user resolved", { found: Boolean(user) });
 
         if (!user && email) {
-            console.log("[webhook] creating user");
+            devInfo("[webhook] creating user");
             user = await prisma.user.create({
                 data: {
                     email,
@@ -173,7 +174,7 @@ r.post("/", async (req: Request, res: Response) => {
         }
 
         if (!user) {
-            console.log("[webhook] no user matched");
+            devInfo("[webhook] no user matched");
             return res.status(200).send("No user matched");
         }
 
@@ -198,7 +199,7 @@ r.post("/", async (req: Request, res: Response) => {
         // In test mode, ensure we insert something (Shopify test payloads have zero totals)
         if (points <= 0 && allowNonpaidDevOnly()) points = 10;
 
-        console.log("[webhook] loyalty", { points });
+        devInfo("[webhook] loyalty", { points });
 
         if (points > 0) {
             const meta: Prisma.InputJsonValue = {
@@ -215,14 +216,14 @@ r.post("/", async (req: Request, res: Response) => {
                     meta,
                 },
             });
-            console.log("[webhook] loyalty ok", { userId: user.id, points });
+            devInfo("[webhook] loyalty ok", { userId: user.id, points });
         } else {
-            console.log("[webhook] loyalty skipped (zero points)");
+            devInfo("[webhook] loyalty skipped (zero points)");
         }
 
         return res.status(200).send("ok");
     } catch (e) {
-        console.error("[webhook] orders-paid failed");
+        safeError("[webhook] orders-paid failed", e);
         return res.status(500).send("error");
     }
 });

@@ -13,6 +13,7 @@ import { FontAwesome } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import type { AuthUser } from '@/types/auth';
 import { getMyOrders, Order } from '@/api/orders';
 import { logger } from '@/utils/logger';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
@@ -51,6 +52,15 @@ function isTabBackName(s: string): s is TabBackName {
     return (TAB_BACK_ROUTES as readonly string[]).includes(s);
 }
 
+/** True when the app user is tied to a Shopify customer GID (orders webhooks / my-orders can match). */
+function hasShopifyCustomerLink(user: AuthUser | null | undefined): boolean {
+    if (!user) return false;
+    const sc = typeof user.shopifyCustomer === 'string' ? user.shopifyCustomer.trim() : '';
+    if (sc.length > 0) return true;
+    const sid = typeof user.shopifyCustomerId === 'string' ? user.shopifyCustomerId.trim() : '';
+    return sid.length > 0;
+}
+
 export default function OrdersScreen() {
     const router = useRouter();
     const fromParam = useLocalSearchParams<{ from?: string | string[] }>().from;
@@ -61,7 +71,7 @@ export default function OrdersScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const ordersRequestInFlightRef = useRef(false);
-    const lastLoadedUserRef = useRef<string | null>(null);
+    const lastLoadedKeyRef = useRef<string | null>(null);
 
     useEffect(() => {
         if (!authLoading && !user) {
@@ -86,14 +96,26 @@ export default function OrdersScreen() {
     };
 
     useEffect(() => {
-        const userKey = user?.id ?? null;
-        if (!userKey) return;
-        if (lastLoadedUserRef.current === userKey) return;
-        lastLoadedUserRef.current = userKey;
+        if (authLoading || !user?.id) return;
+
+        const linked = hasShopifyCustomerLink(user);
+        const loadKey = `${user.id}:${linked ? '1' : '0'}`;
+        if (lastLoadedKeyRef.current === loadKey) return;
+        lastLoadedKeyRef.current = loadKey;
+
+        if (!linked) {
+            setOrders([]);
+            setLoading(false);
+            setRefreshing(false);
+            return;
+        }
+
+        setLoading(true);
         fetchOrders();
-    }, [user]);
+    }, [authLoading, user]);
 
     const onRefresh = () => {
+        if (!user || !hasShopifyCustomerLink(user)) return;
         setRefreshing(true);
         fetchOrders();
     };
@@ -158,6 +180,8 @@ export default function OrdersScreen() {
         return null;
     }
 
+    const isStoreLinked = hasShopifyCustomerLink(user);
+
     return (
         <View style={styles.screen}>
             <View style={[styles.header, { paddingTop: headerPadTop }]}>
@@ -165,7 +189,9 @@ export default function OrdersScreen() {
                 <Text style={styles.headerTitle} numberOfLines={1}>
                     My orders
                 </Text>
-                <Text style={styles.headerMeta}>{orders.length} orders</Text>
+                <Text style={styles.headerMeta}>
+                    {isStoreLinked ? `${orders.length} orders` : ''}
+                </Text>
             </View>
             <ScrollView
                 style={{ flex: 1 }}
@@ -176,7 +202,41 @@ export default function OrdersScreen() {
                 showsVerticalScrollIndicator={false}
             >
 
-                {orders.length === 0 ? (
+                {!isStoreLinked ? (
+                    <View
+                        style={{
+                            paddingVertical: 32,
+                            paddingHorizontal: 8,
+                            alignItems: 'center',
+                        }}
+                    >
+                        <FontAwesome name="link" size={56} color="#D1D5DB" />
+                        <Text
+                            style={{
+                                fontSize: 18,
+                                fontWeight: '700',
+                                color: TEXT,
+                                textAlign: 'center',
+                                marginTop: 20,
+                                marginBottom: 12,
+                            }}
+                        >
+                            Your account is not linked to store orders yet
+                        </Text>
+                        <Text
+                            style={{
+                                fontSize: 15,
+                                color: MUTED,
+                                textAlign: 'center',
+                                lineHeight: 22,
+                                maxWidth: 320,
+                            }}
+                        >
+                            Sign in with the same email you use at checkout, or contact support to link your
+                            store account.
+                        </Text>
+                    </View>
+                ) : orders.length === 0 ? (
                     <View className="flex-1 justify-center items-center py-20">
                         <FontAwesome name="shopping-bag" size={64} color="#D1D5DB" />
                         <Text className="text-xl font-semibold text-gray-500 mt-4 mb-2">

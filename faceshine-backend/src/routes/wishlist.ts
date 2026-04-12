@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { sf } from "../lib/shopify";
+import { validateBody } from "../middleware/validateBody";
+import { wishlistRemoveBody, wishlistSyncBody, wishlistUpsertBody } from "../validation/bodies";
 
 const r = Router();
 
@@ -108,17 +110,18 @@ r.get("/", auth, async (req: Request, res: Response) => {
 });
 
 // Add item to wishlist
-r.post("/add", auth, async (req: Request, res: Response) => {
+r.post("/add", auth, validateBody(wishlistUpsertBody), async (req: Request, res: Response) => {
   try {
     const userId = req.userId;
-    const { productGid, title, imageUrl, price } = req.body;
+    const { productGid, title, imageUrl, price } = req.body as {
+      productGid: string;
+      title?: string;
+      imageUrl?: string;
+      price?: string;
+    };
 
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
-    }
-
-    if (!productGid || typeof productGid !== "string") {
-      return res.status(400).json({ error: "Product ID is required" });
     }
 
     const canonicalGid = normalizeProductGid(productGid);
@@ -184,9 +187,9 @@ r.post("/add", auth, async (req: Request, res: Response) => {
       data: {
         userId,
         productGid: canonicalGid,
-        title: productTitle,
-        imageUrl: productImageUrl,
-        price: productPrice
+        title: productTitle ?? null,
+        imageUrl: productImageUrl ?? null,
+        price: productPrice ?? null,
       }
     });
 
@@ -201,18 +204,14 @@ r.post("/add", auth, async (req: Request, res: Response) => {
 });
 
 // Remove by JSON body (avoids path-encoding issues with gid://… in some clients/proxies)
-r.post("/remove", auth, async (req: Request, res: Response) => {
+r.post("/remove", auth, validateBody(wishlistRemoveBody), async (req: Request, res: Response) => {
   try {
     const userId = req.userId;
-    const raw = req.body?.productGid;
-    const productGid = typeof raw === "string" ? normalizeProductGid(raw) : "";
+    const { productGid: rawGid } = req.body as { productGid: string };
+    const productGid = normalizeProductGid(rawGid);
 
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
-    }
-
-    if (!productGid) {
-      return res.status(400).json({ error: "Product ID is required" });
     }
 
     const deletedItem = await prisma.wishlistItem.deleteMany({
@@ -293,28 +292,21 @@ r.get("/check/:productGid", auth, async (req: Request, res: Response) => {
 });
 
 // Bulk sync local wishlist items to server (for guest-to-user merge)
-r.post("/sync", auth, async (req: Request, res: Response) => {
+r.post("/sync", auth, validateBody(wishlistSyncBody), async (req: Request, res: Response) => {
   try {
     const userId = req.userId;
-    const { items } = req.body as { items: Array<{ productGid: string; title?: string; imageUrl?: string; price?: string }> };
+    const { items } = req.body as {
+      items: Array<{ productGid: string; title?: string; imageUrl?: string; price?: string }>;
+    };
 
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
-    }
-
-    if (!Array.isArray(items)) {
-      return res.status(400).json({ error: "items array is required" });
     }
 
     const syncedItems = [];
     const errors = [];
 
     for (const item of items) {
-      if (!item.productGid) {
-        errors.push({ productGid: item.productGid, error: "Product ID is required" });
-        continue;
-      }
-
       const canonicalGid = normalizeProductGid(item.productGid);
 
       try {

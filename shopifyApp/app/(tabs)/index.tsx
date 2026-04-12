@@ -562,8 +562,10 @@ export default function HomeScreen() {
 
 
   /** Tailwind `className` is unreliable on Android release; use fixed card width so text never bleeds into the next item. */
-  const HOME_CARD_W = 192;
-  const HOME_CARD_INNER = HOME_CARD_W - 32;
+  const HOME_CARD_W = 168;
+  const HOME_CARD_PAD = 24;
+  const HOME_CARD_INNER = HOME_CARD_W - HOME_CARD_PAD;
+  const HOME_CARD_IMAGE_H = 124;
 
   // Render collection section
   const renderCollection = (collection: any) => (
@@ -589,7 +591,7 @@ export default function HomeScreen() {
               <View style={homeStyles.productImageWrap}>
                 <Image
                   source={{ uri: product.image }}
-                  style={{ width: HOME_CARD_INNER, height: 160, borderRadius: 12 }}
+                  style={{ width: HOME_CARD_INNER, height: HOME_CARD_IMAGE_H, borderRadius: 10 }}
                   resizeMode="cover"
                 />
                 {!product.availableForSale && (
@@ -859,7 +861,7 @@ export default function HomeScreen() {
                     <View style={homeStyles.productImageWrap}>
                       <Image
                         source={{ uri: product.image }}
-                        style={{ width: HOME_CARD_INNER, height: 160, borderRadius: 12 }}
+                        style={{ width: HOME_CARD_INNER, height: HOME_CARD_IMAGE_H, borderRadius: 10 }}
                         resizeMode="cover"
                       />
                       <TouchableOpacity
@@ -1027,14 +1029,14 @@ const homeStyles = StyleSheet.create({
   },
   /** Horizontal product card (Android release: explicit width — NativeWind `w-48` often fails). */
   productCarouselItem: {
-    width: 192,
-    marginRight: 16,
+    width: 168,
+    marginRight: 12,
   },
   productCardBox: {
-    width: 192,
+    width: 168,
     backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 14,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#F3F4F6',
     ...Platform.select({
@@ -1048,10 +1050,10 @@ const homeStyles = StyleSheet.create({
     }),
   },
   productImageWrap: {
-    width: 160,
+    width: 144,
     alignSelf: 'center',
     position: 'relative',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   productOosPill: {
     position: 'absolute',
@@ -1088,28 +1090,31 @@ const homeStyles = StyleSheet.create({
     }),
   },
   productCardTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     color: '#111',
-    marginBottom: 6,
+    marginBottom: 4,
     alignSelf: 'stretch',
+    lineHeight: 17,
   },
   productCardPrice: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: '#111',
   },
   productFeaturedCta: {
-    marginTop: 12,
+    marginTop: 8,
     backgroundColor: '#111',
     borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
     alignItems: 'center',
+    minHeight: 40,
+    justifyContent: 'center',
   },
   productFeaturedCtaText: {
     color: '#fff',
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: 13,
   },
 });

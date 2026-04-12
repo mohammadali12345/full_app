@@ -444,14 +444,15 @@ export default function SearchScreen() {
                                 keyExtractor={(item) => item.id}
                                 renderItem={({ item: product }) => (
                                     <TouchableOpacity
-                                        className="mr-4 w-48"
+                                        className="mr-3"
+                                        style={{ width: 152 }}
                                         onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: product.id, from: 'search', returnTo: pathname } })}
                                     >
-                                        <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-                                            <View className="relative mb-3">
+                                        <View className="bg-white rounded-xl shadow-sm border border-gray-100 p-3">
+                                            <View className="relative mb-2">
                                                 <Image
                                                     source={{ uri: product.image }}
-                                                    style={{ width: '100%', height: 128, borderRadius: 12 }}
+                                                    style={{ width: '100%', height: 104, borderRadius: 10 }}
                                                     resizeMode="cover"
                                                     onError={(error) => {
                                                         logger.debug('Image load error for product:', product.id);
@@ -492,10 +493,10 @@ export default function SearchScreen() {
                                                 </View>
                                             </View>
 
-                                            <Text className="text-sm font-medium text-black mb-1" numberOfLines={2}>
+                                            <Text className="text-xs font-semibold text-black mb-1" numberOfLines={2}>
                                                 {product.title}
                                             </Text>
-                                            <Text className="text-lg font-bold text-black">{product.price}</Text>
+                                            <Text className="text-base font-bold text-black">{product.price}</Text>
                                         </View>
                                     </TouchableOpacity>
                                 )}

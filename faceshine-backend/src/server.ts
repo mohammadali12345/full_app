@@ -8,9 +8,10 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env"), override: false });
 
 import app from "./app";
 
-if (process.env.NODE_ENV === "production" && process.env.SKIP_HMAC === "1") {
-    // Dev-only flag; strip so webhook code never sees it on the host.
+/** Never honor dev-only webhook overrides in production (even if misconfigured in the host UI). */
+if (process.env.NODE_ENV === "production") {
     delete process.env.SKIP_HMAC;
+    delete process.env.ALLOW_NONPAID;
 }
 
 const PORT = parseInt(process.env.PORT || "4000", 10);

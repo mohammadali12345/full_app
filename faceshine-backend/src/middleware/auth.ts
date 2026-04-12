@@ -10,6 +10,7 @@ export async function auth(req: Request, res: Response, next: NextFunction) {
     try {
         const token = hdr.slice(7);
         const { sub, jti } = verify(token);
+        // Logout deletes this row; missing session rejects the JWT even before expiry.
         const session = await prisma.session.findUnique({ where: { jwtId: jti } });
         if (!session || session.userId !== sub) return res.status(401).json({ error: 'Invalid session' });
 
@@ -34,6 +35,7 @@ export async function optionalAuth(req: Request, res: Response, next: NextFuncti
         const token = hdr.slice(7);
         const { sub, jti } = verify(token);
         const session = await prisma.session.findUnique({ where: { jwtId: jti } });
+        // No row after logout → do not attach userId (guest), even if JWT not expired yet.
 
         // If valid session, set userId; otherwise proceed without it
         if (session && session.userId === sub) {

@@ -5,39 +5,39 @@ import { FontAwesome } from '@expo/vector-icons';
 const PDP_TEXT = '#111827';
 
 const styles = StyleSheet.create({
-    cardWrap: { marginRight: 12, width: 150 },
+    cardWrap: { marginRight: 10, width: 136 },
     card: {
         backgroundColor: 'white',
-        borderRadius: 12,
-        padding: 12,
+        borderRadius: 10,
+        padding: 8,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.08,
+        shadowRadius: 3,
+        elevation: 2,
     },
-    imgWrap: { position: 'relative', marginBottom: 8 },
-    img: { width: '100%', height: 120, borderRadius: 8 },
+    imgWrap: { position: 'relative', marginBottom: 6 },
+    img: { width: '100%', height: 100, borderRadius: 7 },
     overlayBtn: {
         position: 'absolute',
-        width: 30,
-        height: 30,
-        borderRadius: 15,
+        width: 32,
+        height: 32,
+        borderRadius: 16,
         backgroundColor: 'rgba(255,255,255,0.92)',
         justifyContent: 'center',
         alignItems: 'center',
     },
     title: {
-        fontSize: 13,
-        fontWeight: '500',
+        fontSize: 12,
+        fontWeight: '600',
         color: PDP_TEXT,
-        marginBottom: 4,
-        lineHeight: 18,
+        marginBottom: 3,
+        lineHeight: 16,
         ...Platform.select({ android: { includeFontPadding: false } }),
     },
     price: {
-        fontSize: 15,
-        fontWeight: '600',
+        fontSize: 14,
+        fontWeight: '700',
         color: PDP_TEXT,
         ...Platform.select({ android: { includeFontPadding: false } }),
     },
@@ -76,27 +76,27 @@ function PdpRelatedCardInner({ item, wishlisted, onOpen, onWishlist, onAddToCart
                     <Image source={{ uri: item.imageUrl }} style={styles.img} resizeMode="cover" />
                     <TouchableOpacity
                         onPress={() => onWishlist(item.id)}
-                        style={[styles.overlayBtn, { top: 8, left: 8 }]}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={[styles.overlayBtn, { top: 6, left: 6 }]}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         activeOpacity={0.75}
                         accessibilityRole="button"
                         accessibilityLabel="Wishlist"
                     >
                         <FontAwesome
                             name={wishlisted ? 'heart' : 'heart-o'}
-                            size={14}
+                            size={15}
                             color={wishlisted ? '#EF4444' : PDP_TEXT}
                         />
                     </TouchableOpacity>
                     <TouchableOpacity
                         onPress={() => onAddToCart(item)}
-                        style={[styles.overlayBtn, { top: 8, right: 8 }]}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={[styles.overlayBtn, { top: 6, right: 6 }]}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         activeOpacity={0.75}
                         accessibilityRole="button"
                         accessibilityLabel="Add to cart"
                     >
-                        <FontAwesome name="shopping-bag" size={14} color={PDP_TEXT} />
+                        <FontAwesome name="shopping-bag" size={15} color={PDP_TEXT} />
                     </TouchableOpacity>
                 </View>
                 <Text style={styles.title} numberOfLines={2}>

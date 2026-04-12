@@ -18,4 +18,15 @@ export const KEYS = {
   USER: "user",
   DEVICE_ID: "deviceId",
   LOCAL_WISHLIST: "localWishlist",
+  /** JSON array of `CartItem` for guest/local cart persistence */
+  CART: "cart",
 };
+
+/**
+ * Removes only auth/session keys (`faceshine:tokens`, `faceshine:user`).
+ * Preserves cart, wishlist, device id, and other cached UI data.
+ * Logout still calls `unregisterDevice` separately, which clears the Expo push token key when needed.
+ */
+export async function clearAuthSessionStorage(): Promise<void> {
+  await Promise.all([storage.del(KEYS.TOKENS), storage.del(KEYS.USER)]);
+}

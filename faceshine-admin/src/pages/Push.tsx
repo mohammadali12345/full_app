@@ -27,18 +27,9 @@ interface NotificationTemplate {
   priority?: 'high' | 'normal' | 'low';
 }
 
-interface PushStats {
-  totalSent: number;
-  totalDelivered: number;
-  totalOpened: number;
-  openRate: number;
-  deliveryRate: number;
-}
-
 export default function Push() {
   const [notifications, setNotifications] = useState<PushNotification[]>([]);
   const [templates, setTemplates] = useState<NotificationTemplate[]>([]);
-  const [stats, setStats] = useState<PushStats | null>(null);
   const [loading, setLoading] = useState(true);
 
   // New notification form
@@ -48,14 +39,12 @@ export default function Push() {
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [category, setCategory] = useState<'promotion' | 'order' | 'loyalty' | 'general' | 'abandoned_cart' | 'back_in_stock' | 'flash_sale' | 'birthday' | 'anniversary' | 'review_request'>('general');
   const [priority, setPriority] = useState<'high' | 'normal' | 'low'>('normal');
-  const [scheduleTime, setScheduleTime] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [actionUrl, setActionUrl] = useState("");
 
   useEffect(() => {
     loadNotifications();
     loadTemplates();
-    loadStats();
   }, []);
 
   const loadNotifications = async () => {
@@ -66,21 +55,6 @@ export default function Push() {
       console.error("Failed to load notifications:", error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const loadStats = async () => {
-    try {
-      // Mock stats - replace with actual API call
-      setStats({
-        totalSent: 1250,
-        totalDelivered: 1180,
-        totalOpened: 425,
-        openRate: 36.0,
-        deliveryRate: 94.4
-      });
-    } catch (error) {
-      console.error("Failed to load stats:", error);
     }
   };
 
@@ -298,70 +272,17 @@ export default function Push() {
       setTargetUsers('all');
       setCategory('general');
       setPriority('normal');
-      setScheduleTime("");
       setImageUrl("");
       setActionUrl("");
       setSelectedTemplate("");
 
-      // Reload notifications and stats
       await loadNotifications();
-      await loadStats();
 
       alert("Notification sent successfully!");
     } catch (error) {
       console.error("Failed to send notification:", error);
       alert("Failed to send notification");
     }
-  };
-
-  const scheduleNotification = async () => {
-    if (!title || !message || !scheduleTime) {
-      alert("Please fill in title, message, and schedule time");
-      return;
-    }
-
-    const scheduleDate = new Date(scheduleTime);
-    const now = new Date();
-
-    if (scheduleDate <= now) {
-      alert("Schedule time must be in the future");
-      return;
-    }
-
-    // For now, just show a confirmation and store in localStorage
-    // In the future, this would connect to a real scheduling system
-    const scheduledNotification = {
-      id: Date.now().toString(),
-      title,
-      body: message,
-      scheduledFor: scheduleDate.toISOString(),
-      data: {
-        category,
-        priority,
-        actionUrl,
-        imageUrl,
-        audience: targetUsers
-      },
-      status: 'scheduled'
-    };
-
-    // Store in localStorage for now
-    const existingScheduled = JSON.parse(localStorage.getItem('scheduledNotifications') || '[]');
-    existingScheduled.push(scheduledNotification);
-    localStorage.setItem('scheduledNotifications', JSON.stringify(existingScheduled));
-
-    // Reset form
-    setTitle("");
-    setMessage("");
-    setTargetUsers('all');
-    setCategory('general');
-    setPriority('normal');
-    setScheduleTime("");
-    setImageUrl("");
-    setActionUrl("");
-    setSelectedTemplate("");
-
-    alert(`Notification scheduled for ${scheduleDate.toLocaleString()}!\n\nNote: This is a demo version. In production, this would be stored in the database and sent automatically at the scheduled time.`);
   };
 
   const useTemplate = (template: NotificationTemplate) => {
@@ -421,83 +342,14 @@ export default function Push() {
         </div>
       </div>
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <motion.div
-          className="bg-white rounded-lg border border-gray-200 p-6"
-          whileHover={{ y: -2 }}
-          transition={{ type: "spring", stiffness: 320, damping: 22 }}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Total Sent</p>
-              <p className="text-2xl font-semibold text-gray-900">{stats?.totalSent || 0}</p>
-            </div>
-            <div className="bg-blue-100 p-3 rounded-lg">
-              <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-              </svg>
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div
-          className="bg-white rounded-lg border border-gray-200 p-6"
-          whileHover={{ y: -2 }}
-          transition={{ type: "spring", stiffness: 320, damping: 22 }}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Delivered</p>
-              <p className="text-2xl font-semibold text-green-600">{stats?.totalDelivered || 0}</p>
-            </div>
-            <div className="bg-green-100 p-3 rounded-lg">
-              <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <p className="text-sm text-green-600 mt-2">{stats?.deliveryRate || 0}% delivery rate</p>
-        </motion.div>
-
-        <motion.div
-          className="bg-white rounded-lg border border-gray-200 p-6"
-          whileHover={{ y: -2 }}
-          transition={{ type: "spring", stiffness: 320, damping: 22 }}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Opened</p>
-              <p className="text-2xl font-semibold text-purple-600">{stats?.totalOpened || 0}</p>
-            </div>
-            <div className="bg-purple-100 p-3 rounded-lg">
-              <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-            </div>
-          </div>
-          <p className="text-sm text-purple-600 mt-2">{stats?.openRate || 0}% open rate</p>
-        </motion.div>
-
-        <motion.div
-          className="bg-white rounded-lg border border-gray-200 p-6"
-          whileHover={{ y: -2 }}
-          transition={{ type: "spring", stiffness: 320, damping: 22 }}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Active Campaigns</p>
-              <p className="text-2xl font-semibold text-orange-600">3</p>
-            </div>
-            <div className="bg-orange-100 p-3 rounded-lg">
-              <svg className="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-            </div>
-          </div>
-          <p className="text-sm text-orange-600 mt-2">Running now</p>
-        </motion.div>
+      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-950">
+        <p className="font-medium text-amber-900 mb-1">Analytics and history</p>
+        <p className="text-amber-900/90">
+          Open and delivery rates are not tracked in the admin yet. Each broadcast returns{" "}
+          <code className="text-xs bg-white/80 px-1 rounded border border-amber-200">sent</code> and{" "}
+          <code className="text-xs bg-white/80 px-1 rounded border border-amber-200">failed</code> in the API response.
+          Campaign history requires a future backend store; the table below stays empty until then.
+        </p>
       </div>
 
       {/* Enhanced Send New Notification */}
@@ -566,7 +418,7 @@ export default function Push() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Target Audience</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Audience tag (metadata)</label>
                 <select
                   value={targetUsers}
                   onChange={(e) => setTargetUsers(e.target.value as any)}
@@ -579,6 +431,9 @@ export default function Push() {
                   <option value="inactive">Inactive Users</option>
                   <option value="new_users">New Users</option>
                 </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  Broadcasts go to every opted-in device. This value is only attached to the push payload for the app; it does not filter recipients yet.
+                </p>
               </div>
 
               <div>
@@ -619,16 +474,8 @@ export default function Push() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Schedule Time (Optional)</label>
-              <input
-                type="datetime-local"
-                value={scheduleTime}
-                onChange={(e) => setScheduleTime(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                min={new Date().toISOString().slice(0, 16)}
-              />
-              <p className="text-xs text-gray-500 mt-1">Leave empty to send immediately</p>
+            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+              Scheduled sends are not supported; use <span className="font-medium text-gray-800">Send now</span> only.
             </div>
 
             <div className="flex items-center gap-4">
@@ -641,17 +488,6 @@ export default function Push() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                 </svg>
                 Send Now
-              </button>
-
-              <button
-                onClick={scheduleNotification}
-                disabled={!title || !message || !scheduleTime}
-                className="bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 px-6 py-2 rounded-lg text-sm font-medium text-white transition-colors flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                Schedule
               </button>
             </div>
           </div>
@@ -696,9 +532,8 @@ export default function Push() {
       {/* Enhanced Notification History */}
       <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-gray-900">Campaign History</h3>
-          </div>
+          <h3 className="text-lg font-semibold text-gray-900">Campaign history</h3>
+          <p className="text-xs text-gray-500 mt-1">Not persisted yet — API returns an empty list.</p>
         </div>
 
         <div className="overflow-x-auto">
@@ -773,8 +608,12 @@ export default function Push() {
                       <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                       </svg>
-                      <div className="text-lg font-medium text-gray-900">No campaigns yet</div>
-                      <div className="text-sm text-gray-500">Create your first push notification campaign above.</div>
+                      <div className="text-lg font-medium text-gray-900">No saved campaigns</div>
+                      <div className="text-sm text-gray-500 max-w-md mx-auto">
+                        History is not stored on the server yet. Send a broadcast above; use the response{" "}
+                        <code className="text-xs bg-gray-100 px-1 rounded">sent</code> /{" "}
+                        <code className="text-xs bg-gray-100 px-1 rounded">failed</code> counts for that run.
+                      </div>
                     </div>
                   </td>
                 </tr>

@@ -55,7 +55,7 @@ export default function ProductCarousel({ title, sectionHandle, onAdd }: Product
                     contentContainerStyle={{ paddingHorizontal: 16 }}
                 >
                     {products.map((product) => (
-                        <View key={product.id} style={{ marginRight: 12 }}>
+                        <View key={product.id}>
                             <ProductCard
                                 id={product.id}
                                 title={product.title}

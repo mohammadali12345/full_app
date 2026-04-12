@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { auth, optionalAuth } from '../middleware/auth';
 import { sendPush } from '../lib/push';
+import { validateBody } from '../middleware/validateBody';
+import { deviceRegisterBody, deviceUnregisterBody } from '../validation/bodies';
+import { devInfo, safeError } from '../lib/runtimeGuard';
 
 const r = Router();
 
@@ -24,14 +27,10 @@ async function getOrCreateGuestUser() {
 }
 
 // Register device - works for both authenticated and guest users
-r.post('/register', optionalAuth, async (req, res) => {
+r.post('/register', optionalAuth, validateBody(deviceRegisterBody), async (req, res) => {
   // @ts-ignore
   const uid = req.userId as string | undefined; // Optional - can be undefined for guests
-  const { expoToken, platform } = req.body;
-
-  if (!expoToken || !platform) {
-    return res.status(400).json({ error: 'expoToken and platform required' });
-  }
+  const { expoToken, platform } = req.body as { expoToken: string; platform: string };
 
   try {
     // If user is logged in, use their userId
@@ -51,25 +50,24 @@ r.post('/register', optionalAuth, async (req, res) => {
       }
     });
 
-    console.log('[devices/register] ok', { platform, guest: !uid });
+    devInfo('[devices/register] ok', { platform, guest: !uid });
     res.json({ ...token, isGuest: !uid });
   } catch (_error) {
-    console.error('[devices/register] failed');
+    safeError('[devices/register] failed', _error);
     res.status(500).json({ error: 'Failed to register device' });
   }
 });
 
 // Unregister device - works without auth (anyone can unregister their device)
-r.post('/unregister', async (req, res) => {
-  const { expoToken } = req.body as { expoToken?: string };
-  if (!expoToken) return res.status(400).json({ error: 'expoToken required' });
+r.post('/unregister', validateBody(deviceUnregisterBody), async (req, res) => {
+  const { expoToken } = req.body as { expoToken: string };
 
   try {
     await prisma.deviceToken.deleteMany({ where: { expoToken } });
-    console.log('[devices/unregister] ok');
+    devInfo('[devices/unregister] ok');
     res.json({ ok: true });
   } catch (_error) {
-    console.error('[devices/unregister] failed');
+    safeError('[devices/unregister] failed', _error);
     res.status(500).json({ error: 'Failed to unregister device' });
   }
 });

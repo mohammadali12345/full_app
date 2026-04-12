@@ -108,7 +108,13 @@ const plStyles = StyleSheet.create({
     minWidth: 0,
     paddingHorizontal: 4,
   },
-  scroll: { flex: 1, backgroundColor: APP_SCREEN_BACKGROUND, paddingHorizontal: 16, paddingTop: 16 },
+  scroll: {
+    flex: 1,
+    backgroundColor: APP_SCREEN_BACKGROUND,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 28,
+  },
   modalRoot: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -236,43 +242,44 @@ const plStyles = StyleSheet.create({
   productGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     width: '100%',
   },
   productGridCard: {
-    marginBottom: 16,
     backgroundColor: '#fff',
     borderRadius: 12,
-    padding: 8,
+    padding: 10,
     borderWidth: 1,
     borderColor: '#E5E7EB',
     overflow: 'hidden',
   },
   productGridTitle: {
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: 13,
     color: PL_TEXT,
     textAlign: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
     width: '100%',
   },
   productGridPrice: {
     textAlign: 'center',
     color: PL_MUTED,
-    fontSize: 14,
-    marginBottom: 10,
+    fontSize: 13,
+    marginBottom: 6,
     width: '100%',
   },
   productGridAddBtn: {
     backgroundColor: '#111',
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 9,
+    borderRadius: 9,
     alignItems: 'center',
+    minHeight: 40,
+    justifyContent: 'center',
   },
   productGridAddBtnText: {
     color: '#fff',
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: 13,
   },
 });
 
@@ -298,12 +305,13 @@ export default function ProductListScreen() {
 
   const filterSheetActive = useMemo(() => filtersAreActive(filters), [filters]);
 
-  /** Two-column width: NativeWind `w-[48%]` often fails on Android release → explicit px width. */
+  /** Horizontal padding on scroll (×2) + COL_GUTTER between the two columns. */
+  const SCROLL_H_PAD = 20;
+  const COL_GUTTER = 16;
   const gridCardWidth = useMemo(() => {
     const w = Dimensions.get('window').width;
-    const inner = w - 32;
-    const gap = 8;
-    return Math.max(140, Math.floor((inner - gap) / 2));
+    const inner = w - SCROLL_H_PAD * 2;
+    return Math.max(128, Math.floor((inner - COL_GUTTER) / 2));
   }, []);
 
   useEffect(() => {
@@ -480,7 +488,14 @@ export default function ProductListScreen() {
             return (
               <View
                 key={item.id || index}
-                style={[plStyles.productGridCard, { width: gridCardWidth }]}
+                style={[
+                  plStyles.productGridCard,
+                  {
+                    width: gridCardWidth,
+                    marginRight: index % 2 === 0 ? COL_GUTTER : 0,
+                    marginBottom: 20,
+                  },
+                ]}
               >
                 {/* Heart outside image press target; high z-index + persist taps so ScrollView does not steal the press. */}
                 <View
@@ -491,10 +506,10 @@ export default function ProductListScreen() {
                     <Image
                       source={{ uri: image }}
                       style={{
-                        width: gridCardWidth - 16,
-                        height: 128,
+                        width: gridCardWidth - 20,
+                        height: 102,
                         borderRadius: 8,
-                        marginBottom: 8,
+                        marginBottom: 6,
                         alignSelf: 'center',
                       }}
                       resizeMode="cover"
@@ -509,13 +524,13 @@ export default function ProductListScreen() {
                     accessibilityLabel={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
                     style={{
                       position: 'absolute',
-                      top: 6,
-                      right: 6,
+                      top: 4,
+                      right: 4,
                       zIndex: 20,
                       elevation: 12,
                       backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                      borderRadius: 22,
-                      padding: 10,
+                      borderRadius: 20,
+                      padding: 8,
                       shadowColor: '#000',
                       shadowOpacity: 0.12,
                       shadowRadius: 4,

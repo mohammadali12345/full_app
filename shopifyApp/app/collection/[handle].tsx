@@ -161,8 +161,8 @@ const collectionStyles = StyleSheet.create({
     },
     gridCard: {
         backgroundColor: '#fff',
-        borderRadius: 16,
-        padding: 16,
+        borderRadius: 12,
+        padding: 10,
         borderWidth: 1,
         borderColor: '#F3F4F6',
         ...Platform.select({
@@ -205,13 +205,14 @@ const collectionStyles = StyleSheet.create({
         }),
     },
     gridTitle: {
-        fontSize: 14,
+        fontSize: 13,
         fontWeight: '600',
         color: COL_TEXT,
-        marginBottom: 6,
+        marginBottom: 4,
         maxWidth: '100%',
+        lineHeight: 17,
     },
-    gridPrice: { fontSize: 18, fontWeight: '800', color: COL_TEXT },
+    gridPrice: { fontSize: 16, fontWeight: '800', color: COL_TEXT },
 });
 
 // Product interface
@@ -553,19 +554,20 @@ export default function CollectionScreen() {
         return cart.some(item => item.id === productId);
     };
 
+    const SCROLL_GRID_PAD = 20;
+    const COL_GUTTER = 16;
     const gridColWidth = useMemo(() => {
         const w = Dimensions.get('window').width;
-        const inner = w - 32;
-        const gap = 8;
-        return Math.max(140, Math.floor((inner - gap) / 2));
+        const inner = w - SCROLL_GRID_PAD * 2;
+        return Math.max(128, Math.floor((inner - COL_GUTTER) / 2));
     }, []);
 
-    /** Image width inside padded card (`gridCard` has padding 16). */
-    const innerImg = Math.max(96, gridColWidth - 32);
+    /** Image width inside padded card (`gridCard` horizontal padding × 2). */
+    const innerImg = Math.max(96, gridColWidth - 20);
 
     const renderProduct = ({ item }: { item: Product }) => (
         <TouchableOpacity
-            style={{ width: gridColWidth, paddingBottom: 8 }}
+            style={{ width: gridColWidth }}
             activeOpacity={0.88}
             onPress={() => {
                 const collectionHandle = Array.isArray(handle) ? handle[0] : handle;
@@ -581,10 +583,10 @@ export default function CollectionScreen() {
             }}
         >
             <View style={collectionStyles.gridCard}>
-                <View style={{ width: innerImg, alignSelf: 'center', position: 'relative', marginBottom: 12 }}>
+                <View style={{ width: innerImg, alignSelf: 'center', position: 'relative', marginBottom: 8 }}>
                     <Image
                         source={{ uri: item.image }}
-                        style={{ width: innerImg, height: 160, borderRadius: 12 }}
+                        style={{ width: innerImg, height: 108, borderRadius: 10 }}
                         resizeMode="cover"
                     />
                     {!item.availableForSale && (
@@ -684,7 +686,16 @@ export default function CollectionScreen() {
                 renderItem={renderProduct}
                 keyExtractor={(item) => item.id}
                 numColumns={2}
-                contentContainerStyle={{ padding: 16 }}
+                columnWrapperStyle={{
+                    justifyContent: 'space-between',
+                    marginBottom: 20,
+                    paddingHorizontal: 0,
+                }}
+                contentContainerStyle={{
+                    paddingHorizontal: SCROLL_GRID_PAD,
+                    paddingTop: 8,
+                    paddingBottom: 32,
+                }}
                 showsVerticalScrollIndicator={false}
             />
 

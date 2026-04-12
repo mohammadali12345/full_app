@@ -3,6 +3,8 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
+import { validateBody } from "../middleware/validateBody";
+import { loyaltyAddBody, loyaltyRedeemBody } from "../validation/bodies";
 
 const r = Router();
 
@@ -46,13 +48,13 @@ r.get("/balance", auth, async (req, res) => {
 });
 
 // add points (admin or system)
-r.post("/add", auth, adminOnly, async (req, res) => {
+r.post("/add", auth, adminOnly, validateBody(loyaltyAddBody), async (req, res) => {
     const { userId, delta, reason, meta } = req.body as {
-        userId: string; delta: number; reason: string; meta?: unknown;
+        userId: string;
+        delta: number;
+        reason: string;
+        meta?: unknown;
     };
-    if (!userId || typeof delta !== "number" || !reason) {
-        return res.status(400).json({ error: "userId, delta, reason required" });
-    }
     const entry = await prisma.loyaltyPoint.create({
         data: { userId, delta, reason, meta: meta as any },
     });
@@ -114,10 +116,9 @@ r.get("/ledger", auth, async (req, res) => {
 });
 
 // redeem points (current user)
-r.post("/redeem", auth, async (req, res) => {
+r.post("/redeem", auth, validateBody(loyaltyRedeemBody), async (req, res) => {
     const uid = (req as any).userId as string;
     const { amount } = req.body as { amount: number };
-    if (!amount || amount <= 0) return res.status(400).json({ error: "amount > 0 required" });
 
     const agg = await prisma.loyaltyPoint.aggregate({
         where: { userId: uid },
