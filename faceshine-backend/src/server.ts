@@ -22,7 +22,13 @@ if (process.env.NODE_ENV === "production") {
     }
 }
 
-const PORT = parseInt(process.env.PORT || '4000', 10);
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`✅ FaceShine backend running on http://localhost:${PORT}`);
+const PORT = parseInt(process.env.PORT || "4000", 10);
+app.listen(PORT, "0.0.0.0", () => {
+    if (process.env.NODE_ENV === "production") {
+        console.log(
+            `✅ FaceShine backend listening on 0.0.0.0:${PORT} (use your public HTTPS URL; Render maps traffic to this port)`
+        );
+    } else {
+        console.log(`✅ FaceShine backend running on http://localhost:${PORT}`);
+    }
 });

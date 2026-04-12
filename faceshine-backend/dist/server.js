@@ -53,8 +53,13 @@ if (process.env.NODE_ENV === "production") {
         console.warn("[security] ALLOW_NONPAID=1 has no effect in production (webhooks ignore it). Remove it to avoid confusion.");
     }
 }
-const PORT = parseInt(process.env.PORT || '4000', 10);
-app_1.default.listen(PORT, '0.0.0.0', () => {
-    console.log(`✅ FaceShine backend running on http://localhost:${PORT}`);
+const PORT = parseInt(process.env.PORT || "4000", 10);
+app_1.default.listen(PORT, "0.0.0.0", () => {
+    if (process.env.NODE_ENV === "production") {
+        console.log(`✅ FaceShine backend listening on 0.0.0.0:${PORT} (use your public HTTPS URL; Render maps traffic to this port)`);
+    }
+    else {
+        console.log(`✅ FaceShine backend running on http://localhost:${PORT}`);
+    }
 });
 //# sourceMappingURL=server.js.map
