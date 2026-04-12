@@ -6,7 +6,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
-import '../global.css';
 
 // Simple user type; replace with real user data when auth is wired
 type User = { name?: string; email?: string; points?: number; level?: string } | null;

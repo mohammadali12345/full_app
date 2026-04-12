@@ -14,8 +14,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 
-// ❌ Remove this on native; it only affects web CSS
-// import "../../global.css";
+// Tailwind/global.css is imported once in app/_layout.tsx (NativeWind v4).
 
 // Simple icon wrapper
 function TabBarIcon({

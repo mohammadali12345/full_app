@@ -1,4 +1,5 @@
-// import 'nativewind/tailwind.css';
+/** NativeWind v4: load Tailwind once at root so every screen’s `className` is consistent (not only after visiting Profile). */
+import '../global.css';
 
 import 'react-native-reanimated';
 import 'react-native-gesture-handler';
