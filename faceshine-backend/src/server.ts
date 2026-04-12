@@ -10,10 +10,10 @@ import app from "./app";
 
 if (process.env.NODE_ENV === "production") {
     if (process.env.SKIP_HMAC === "1") {
-        console.error(
-            "[security] FATAL: SKIP_HMAC=1 is not allowed in production. Webhooks always verify HMAC; remove this env var on your host."
+        console.warn(
+            "[security] SKIP_HMAC=1 is set on the host but is ignored in production (webhooks always verify HMAC). Remove SKIP_HMAC from Render to avoid confusion."
         );
-        process.exit(1);
+        delete process.env.SKIP_HMAC;
     }
     if (process.env.ALLOW_NONPAID === "1") {
         console.warn(

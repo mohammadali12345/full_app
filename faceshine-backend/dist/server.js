@@ -46,8 +46,8 @@ dotenv.config({ path: node_path_1.default.resolve(process.cwd(), ".env"), overri
 const app_1 = __importDefault(require("./app"));
 if (process.env.NODE_ENV === "production") {
     if (process.env.SKIP_HMAC === "1") {
-        console.error("[security] FATAL: SKIP_HMAC=1 is not allowed in production. Webhooks always verify HMAC; remove this env var on your host.");
-        process.exit(1);
+        console.warn("[security] SKIP_HMAC=1 is set on the host but is ignored in production (webhooks always verify HMAC). Remove SKIP_HMAC from Render to avoid confusion.");
+        delete process.env.SKIP_HMAC;
     }
     if (process.env.ALLOW_NONPAID === "1") {
         console.warn("[security] ALLOW_NONPAID=1 has no effect in production (webhooks ignore it). Remove it to avoid confusion.");
