@@ -1,0 +1,13 @@
+# Deploy with root / base directory = faceshine-admin (monorepo).
+# In Netlify: Site settings → Build & deploy → set "Base directory" to faceshine-admin.
+# Set environment variable VITE_API_URL = https://faceshine.onrender.com (no trailing slash).
+
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+# SPA: React Router — all paths serve index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

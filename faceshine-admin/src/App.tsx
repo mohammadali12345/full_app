@@ -21,6 +21,7 @@ import Push from "./pages/Push";
 import Analytics from "./pages/Analytics";
 import SettingsPage from "./pages/Settings";
 import Collections from "./pages/Collections";
+import { TOKEN_KEY } from "./api/client";
 
 // -------------------
 // Layout with sidebar - Clean Design
@@ -30,7 +31,7 @@ function Layout() {
   const location = useLocation();
 
   const logout = () => {
-    localStorage.removeItem("token");
+    localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem("role");
     nav("/login", { replace: true });
   };

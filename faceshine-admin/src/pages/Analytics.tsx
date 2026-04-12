@@ -262,15 +262,6 @@ export default function Analytics() {
 
 /* ---------------- helpers & small components ---------------- */
 
-function Stat({ label, value }: { label: string; value: string | number }) {
-    return (
-        <div className="card text-center rounded-[1.25rem]">
-            <div className="text-2xl font-semibold">{value}</div>
-            <div className="muted text-sm">{label}</div>
-        </div>
-    );
-}
-
 // 7-point moving average (simple)
 function movingAverage(data: Point[], windowSize: number): Point[] {
     if (windowSize <= 1 || data.length < windowSize) return [];
