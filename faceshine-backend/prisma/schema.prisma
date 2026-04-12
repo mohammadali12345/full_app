@@ -19,6 +19,8 @@ model User {
   name            String?
   passwordHash    String?  // optional if you allow email/pass in addition to Shopify
   role            Role     @default(USER)
+  /// When false, admin push broadcast skips this user’s devices (see DeviceToken → User).
+  pushNotificationsEnabled Boolean @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   sessions        Session[]

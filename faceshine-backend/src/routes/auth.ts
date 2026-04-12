@@ -28,6 +28,7 @@ const selectUserSafe = {
     name: true,
     role: true,
     shopifyCustomer: true,
+    pushNotificationsEnabled: true,
     createdAt: true,
     updatedAt: true,
 } as const;

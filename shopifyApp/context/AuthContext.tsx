@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Session, AuthUser, Tokens } from "@/types/auth";
 import { getStoredSession, logout as logoutApi, loginWithShopify } from "@/api/auth";
-import { enablePushRegistration } from "@/hooks/usePushNotifications";
 import { logger } from "@/utils/logger";
+import { getCurrentUser, meUserToAuthUser } from "@/api/users";
+import { storage, KEYS } from "@/utils/storage";
 
 type Ctx = {
   user: AuthUser | null;
@@ -10,10 +11,20 @@ type Ctx = {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   loading: boolean;
+  /** Loads `/users/me` and updates local session (push preference, etc.). */
+  refreshUser: () => Promise<AuthUser | null>;
+  /** Persists user to memory + AsyncStorage without a round-trip. */
+  applyAuthUser: (u: AuthUser) => void;
 };
 
 const AuthContext = createContext<Ctx>({
-  user: null, tokens: null, login: async () => { }, logout: async () => { }, loading: true,
+  user: null,
+  tokens: null,
+  login: async () => {},
+  logout: async () => {},
+  loading: true,
+  refreshUser: async () => null,
+  applyAuthUser: () => {},
 });
 
 export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -21,10 +32,37 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   const [tokens, setTokens] = useState<Tokens | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const applyAuthUser = useCallback((u: AuthUser) => {
+    setUser(u);
+    void storage.set(KEYS.USER, JSON.stringify(u));
+  }, []);
+
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
+    const raw = await storage.get(KEYS.TOKENS);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { accessToken?: string };
+      if (!parsed?.accessToken) return null;
+    } catch {
+      return null;
+    }
+    try {
+      const { user: me } = await getCurrentUser();
+      const authUser = meUserToAuthUser(me);
+      applyAuthUser(authUser);
+      return authUser;
+    } catch (e) {
+      logger.warn("[Auth] refreshUser failed", e);
+      return null;
+    }
+  }, [applyAuthUser]);
+
   useEffect(() => {
     (async () => {
       const s = await getStoredSession();
-      setUser(s.user); setTokens(s.tokens); setLoading(false);
+      setUser(s.user);
+      setTokens(s.tokens);
+      setLoading(false);
     })();
   }, []);
 
@@ -32,18 +70,10 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
     setLoading(true);
     try {
       const session = await loginWithShopify({ email, password });
-      setUser(session.user); setTokens(session.tokens);
-
-      // Re-register push notifications with user account (links device to user)
-      try {
-        await enablePushRegistration();
-        logger.log('[Auth] Push notifications re-registered after login');
-      } catch (error) {
-        // Silently fail - push registration is optional
-        logger.error('[Auth] Push notification re-registration failed:', error);
-      }
+      setUser(session.user);
+      setTokens(session.tokens);
+      // Push registration is handled by `PushBootstrap` using server preference.
     } catch (error) {
-      // Re-throw the error so the login form can handle it
       throw error;
     } finally {
       setLoading(false);
@@ -64,7 +94,9 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ user, tokens, login, logout, loading }}>
+    <AuthContext.Provider
+      value={{ user, tokens, login, logout, loading, refreshUser, applyAuthUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

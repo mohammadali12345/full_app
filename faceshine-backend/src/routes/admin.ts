@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
-import { sendPush } from "../lib/push";
+import { sendPush, type ExpoPushTicket } from "../lib/push";
 import { sf } from "../lib/shopify";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
@@ -380,8 +380,15 @@ r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
     const { title, body, data } = req.body as { title?: string; body?: string; data?: any };
     if (!title || !body) return res.status(400).json({ error: "title and body required" });
 
-    const tokens = await prisma.deviceToken.findMany({ select: { expoToken: true } });
-    const expoTokens = tokens.map(t => t.expoToken);
+    const tokens = await prisma.deviceToken.findMany({
+        where: {
+            user: {
+                pushNotificationsEnabled: true,
+            },
+        },
+        select: { expoToken: true },
+    });
+    const expoTokens = tokens.map((t) => t.expoToken);
     if (expoTokens.length === 0) {
         console.log("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
         return res.json({ sent: 0, message: "No devices registered" });
@@ -399,14 +406,27 @@ r.post("/push/broadcast", auth, adminOnly, async (req, res) => {
         try {
             const resPush = await sendPush(batch, { title, body, data });
             results.push(resPush);
-            successCount += batch.length;
+            const tickets: ExpoPushTicket[] = Array.isArray(resPush.data) ? resPush.data : [];
+            if (tickets.length === 0) {
+                errorCount += batch.length;
+            } else {
+                for (const t of tickets) {
+                    if (t.status === "ok") successCount++;
+                    else errorCount++;
+                }
+                if (tickets.length < batch.length) {
+                    errorCount += batch.length - tickets.length;
+                }
+            }
         } catch (e) {
             results.push({ error: (e as Error).message, batchSize: batch.length });
             errorCount += batch.length;
         }
     }
 
-    console.log(`[admin.push/broadcast] Sent to ${successCount} devices, ${errorCount} failed`);
+    console.log(
+        `[admin.push/broadcast] done: ${successCount} delivered, ${errorCount} failed (check response.results for Expo ticket errors)`
+    );
 
     res.json({
         sent: successCount,

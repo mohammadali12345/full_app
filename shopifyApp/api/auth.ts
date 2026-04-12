@@ -2,6 +2,8 @@ import { apiFetch } from "./http";
 import { endpoints } from "@/config/endpoints";
 import { Session, Tokens, AuthUser } from "@/types/auth";
 import { storage, KEYS } from "@/utils/storage";
+import { meUserToAuthUser, type MeUser } from "@/api/users";
+import { unregisterDevice } from "@/api/push";
 
 export async function loginWithShopify(params: {
   email: string; password: string;
@@ -13,13 +15,14 @@ export async function loginWithShopify(params: {
   });
 
   // Transform backend response to match expected Session format
+  const user = meUserToAuthUser(response.user as MeUser);
   const session: Session = {
-    user: response.user,
-    tokens: { accessToken: response.token }
+    user,
+    tokens: { accessToken: response.token },
   };
 
   await storage.set(KEYS.TOKENS, JSON.stringify(session.tokens));
-  await storage.set(KEYS.USER, JSON.stringify(session.user));
+  await storage.set(KEYS.USER, JSON.stringify(user));
   return session;
 }
 
@@ -30,13 +33,14 @@ export async function signup(params: { email: string; password: string; name?: s
   });
 
   // Transform backend response to match expected Session format
+  const user = meUserToAuthUser(response.user as MeUser);
   const session: Session = {
-    user: response.user,
-    tokens: { accessToken: response.token }
+    user,
+    tokens: { accessToken: response.token },
   };
 
   await storage.set(KEYS.TOKENS, JSON.stringify(session.tokens));
-  await storage.set(KEYS.USER, JSON.stringify(session.user));
+  await storage.set(KEYS.USER, JSON.stringify(user));
   return session;
 }
 
@@ -49,7 +53,16 @@ export async function refreshTokens() {
 }
 
 export async function logout() {
-  try { await apiFetch<void>(endpoints.auth.logout, { method: "POST" }); } catch { }
+  try {
+    await unregisterDevice("");
+  } catch {
+    /* best-effort before session cleared */
+  }
+  try {
+    await apiFetch<void>(endpoints.auth.logout, { method: "POST" });
+  } catch {
+    /* offline / expired token */
+  }
   await storage.clearAll();
 }
 

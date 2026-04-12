@@ -8,20 +8,25 @@ export const registerDevice = (dto: DeviceRegistration) =>
     body: JSON.stringify(dto),
   });
 
-export const unregisterDevice = async (deviceId: string) => {
-  // Get the expo token from storage to unregister
-  // Note: Backend expects expoToken, not deviceId
+/** Removes device token on server; no-op if no stored Expo token (e.g. after clear or Expo Go). */
+export const unregisterDevice = async (_deviceId: string) => {
   const { storage } = await import("@/utils/storage");
-  const expoToken = await storage.get("EXPO_TOKEN"); // Using direct key since it's not in KEYS
+  const expoToken = await storage.get("EXPO_TOKEN");
 
   if (!expoToken) {
-    throw new Error("No expo token found to unregister");
+    return;
   }
 
-  return apiFetch<void>(endpoints.push.unregister, {
-    method: "POST",
-    body: JSON.stringify({ expoToken }),
-  });
+  try {
+    await apiFetch<void>(endpoints.push.unregister, {
+      method: "POST",
+      body: JSON.stringify({ expoToken }),
+    });
+  } catch {
+    // Best-effort: still allow logout / toggle OFF to proceed
+  }
+
+  await storage.del("EXPO_TOKEN");
 };
 
 // Note: registerDevice works without authentication (guest registration supported)

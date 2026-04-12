@@ -18,8 +18,8 @@ import { useColorScheme } from '@/components/useColorScheme';
 import { initSentry } from '@/utils/sentry';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import OfflineBanner from '@/components/OfflineBanner';
-import { enablePushRegistration } from '@/hooks/usePushNotifications';
-import { logger } from '@/utils/logger';
+import { PushBootstrap } from '@/components/PushBootstrap';
+import { NotificationNavigationBridge } from '@/components/NotificationNavigationBridge';
 import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -57,18 +57,6 @@ export default function RootLayout() {
     if (loaded) {
       SplashScreen.hideAsync();
       setTimeout(() => setShowWelcome(false), 3000); // Wait 3 sec then move to tabs
-
-      // Register for push notifications on app start (works for guests too)
-      (async () => {
-        try {
-          const push = await enablePushRegistration();
-          if (push) {
-            logger.log('[App] Push notifications registered');
-          }
-        } catch (error) {
-          logger.error('[App] Push notification registration failed:', error);
-        }
-      })();
     }
   }, [loaded]);
 
@@ -95,6 +83,8 @@ function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
       <SafeAreaProvider style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
         <ErrorBoundary>
           <AuthProvider>
+            <PushBootstrap />
+            <NotificationNavigationBridge />
             <CartProvider>
               <WishlistProvider>
                 <ThemeProvider value={lightTheme}>
@@ -109,6 +99,7 @@ function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
                     <Stack.Screen name="welcome" />
                     <Stack.Screen name="login" />
                     <Stack.Screen name="signup" />
+                    <Stack.Screen name="notification-detail" />
                     <Stack.Screen name="(tabs)" />
                   </Stack>
                 </ThemeProvider>

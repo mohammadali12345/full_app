@@ -295,14 +295,28 @@ r.post("/push/broadcast", auth_1.auth, adminOnly_1.adminOnly, async (req, res) =
         try {
             const resPush = await (0, push_1.sendPush)(batch, { title, body, data });
             results.push(resPush);
-            successCount += batch.length;
+            const tickets = Array.isArray(resPush.data) ? resPush.data : [];
+            if (tickets.length === 0) {
+                errorCount += batch.length;
+            }
+            else {
+                for (const t of tickets) {
+                    if (t.status === "ok")
+                        successCount++;
+                    else
+                        errorCount++;
+                }
+                if (tickets.length < batch.length) {
+                    errorCount += batch.length - tickets.length;
+                }
+            }
         }
         catch (e) {
             results.push({ error: e.message, batchSize: batch.length });
             errorCount += batch.length;
         }
     }
-    console.log(`[admin.push/broadcast] Sent to ${successCount} devices, ${errorCount} failed`);
+    console.log(`[admin.push/broadcast] done: ${successCount} delivered, ${errorCount} failed (check response.results for Expo ticket errors)`);
     res.json({
         sent: successCount,
         failed: errorCount,

@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
+import { PushNotificationsToggle } from '@/components/PushNotificationsToggle';
 import { ENV } from '@/config/env';
 import { HeaderBackButton } from '@/components/HeaderBackButton';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
@@ -135,43 +136,7 @@ export default function SettingsScreen() {
                 {user ? (
                     <>
                         <Text style={styles.sectionLabel}>Preferences</Text>
-                        <TouchableOpacity
-                            onPress={async () => {
-                                try {
-                                    const Notifications = await import('expo-notifications');
-                                    const { status } = await Notifications.getPermissionsAsync();
-                                    if (status !== 'granted') {
-                                        const { status: newStatus } =
-                                            await Notifications.requestPermissionsAsync();
-                                        if (newStatus === 'granted') {
-                                            Alert.alert('Success', 'Push notifications enabled!');
-                                        } else {
-                                            Alert.alert(
-                                                'Permission denied',
-                                                'Enable notifications in device settings.'
-                                            );
-                                        }
-                                    } else {
-                                        Alert.alert('Already enabled', 'Push notifications are on.');
-                                    }
-                                } catch {
-                                    Alert.alert(
-                                        'Unavailable',
-                                        'Notifications may be limited in Expo Go.'
-                                    );
-                                }
-                            }}
-                            style={styles.row}
-                            activeOpacity={0.72}
-                        >
-                            <View style={styles.rowLeft}>
-                                <View style={styles.iconBox}>
-                                    <FontAwesome name="bell" size={18} color={TEXT} />
-                                </View>
-                                <Text style={styles.rowTitle}>Notifications</Text>
-                            </View>
-                            <FontAwesome name="chevron-right" size={12} color={MUTED} />
-                        </TouchableOpacity>
+                        <PushNotificationsToggle />
 
                         <TouchableOpacity
                             onPress={logout}

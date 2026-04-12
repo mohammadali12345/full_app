@@ -19,8 +19,7 @@ import { useLoyaltyContext } from '@/context/LoyaltyContext';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 import { getMyOrders } from '@/api/orders';
 import { logger } from '@/utils/logger';
-import Constants from 'expo-constants';
-import { enablePushRegistration } from '@/hooks/usePushNotifications';
+import { PushNotificationsToggle } from '@/components/PushNotificationsToggle';
 
 const TEXT = '#111827';
 const MUTED = '#6B7280';
@@ -350,54 +349,8 @@ export default function ProfileScreen() {
 
         <MenuRow icon="heart" label="Wishlist" onPress={() => router.push('/(tabs)/wishlist')} />
 
-        <TouchableOpacity
-          onPress={async () => {
-            try {
-              const Notifications = await import('expo-notifications');
-              let { status } = await Notifications.getPermissionsAsync();
-              if (status !== 'granted') {
-                const req = await Notifications.requestPermissionsAsync();
-                status = req.status;
-              }
-              if (status !== 'granted') {
-                Alert.alert(
-                  'Permission needed',
-                  'Turn on notifications in your device settings if you want alerts from FaceShine.'
-                );
-                return;
-              }
-
-              const result = await enablePushRegistration();
-              if (result) {
-                Alert.alert(
-                  'Notifications on',
-                  "You're set up to receive updates on this device."
-                );
-              } else if (Constants.appOwnership === 'expo') {
-                Alert.alert(
-                  'Limited in Expo Go',
-                  'Permission is on, but push only works in a development or store build. Install the full app to receive pushes.'
-                );
-              } else {
-                Alert.alert(
-                  "Couldn't register",
-                  'Notifications are allowed, but this device could not be registered. Try again on a physical phone with the latest app build.'
-                );
-              }
-            } catch (e) {
-              logger.warn('[account] notifications', e);
-              Alert.alert('Error', 'Something went wrong. Please try again.');
-            }
-          }}
-          style={styles.row}
-          activeOpacity={0.72}
-        >
-          <View style={styles.rowIcon}>
-            <FontAwesome name="bell" size={18} color={TEXT} />
-          </View>
-          <Text style={styles.rowTitle}>Notifications</Text>
-          <FontAwesome name="chevron-right" size={12} color={MUTED} />
-        </TouchableOpacity>
+        <Text style={[styles.sectionLabel, { marginTop: 4 }]}>Notifications</Text>
+        <PushNotificationsToggle />
 
         <TouchableOpacity
           onPress={() => router.push('/settings')}

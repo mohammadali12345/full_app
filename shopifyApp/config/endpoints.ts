@@ -15,6 +15,10 @@ export const endpoints = {
     register: "/devices/register",
     unregister: "/devices/unregister",
   },
+  users: {
+    me: "/users/me",
+    notifications: "/users/me/notifications",
+  },
   products: {
     list: "/products",
     search: (query: string) => `/products/search/${encodeURIComponent(query)}`,

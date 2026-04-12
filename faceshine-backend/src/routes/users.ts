@@ -1,8 +1,61 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 
 const r = Router();
+
+const selectUserPublic = {
+    id: true,
+    email: true,
+    name: true,
+    role: true,
+    shopifyCustomer: true,
+    pushNotificationsEnabled: true,
+    createdAt: true,
+    updatedAt: true,
+} as const;
+
+/** Current user (for app sync of notification preference, etc.). */
+r.get("/me", auth, async (req: Request, res: Response) => {
+    const userId = req.userId;
+    if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+    }
+    try {
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: selectUserPublic,
+        });
+        if (!user) {
+            return res.status(404).json({ error: "User not found" });
+        }
+        return res.json({ user });
+    } catch {
+        return res.status(500).json({ error: "Failed to load user" });
+    }
+});
+
+/** Authenticated user: update push notification preference (admin broadcast respects this). */
+r.patch("/me/notifications", auth, async (req: Request, res: Response) => {
+    const userId = req.userId;
+    if (!userId) {
+        return res.status(401).json({ error: "Unauthorized" });
+    }
+    const raw = (req.body as { pushNotificationsEnabled?: unknown })?.pushNotificationsEnabled;
+    if (typeof raw !== "boolean") {
+        return res.status(400).json({ error: "pushNotificationsEnabled (boolean) required" });
+    }
+    try {
+        const user = await prisma.user.update({
+            where: { id: userId },
+            data: { pushNotificationsEnabled: raw },
+            select: selectUserPublic,
+        });
+        return res.json({ user });
+    } catch {
+        return res.status(500).json({ error: "Failed to update notification preference" });
+    }
+});
 
 // Wishlist CRUD
 r.get("/wishlist", auth, async (req, res) => {

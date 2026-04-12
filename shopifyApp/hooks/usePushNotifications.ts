@@ -22,6 +22,22 @@ export async function getOrCreateDeviceId(): Promise<string> {
   return id;
 }
 
+/**
+ * Registers with Expo + backend when allowed.
+ * Logged-in users with server preference `false` skip registration (no device row / no pushes).
+ * Guests (`isLoggedIn: false`) always attempt registration when OS allows.
+ */
+export async function runPushRegistrationIfAllowed(options: {
+  isLoggedIn: boolean;
+  pushNotificationsEnabled: boolean | null;
+}): Promise<{ deviceId: string; expoToken: string } | null> {
+  if (options.isLoggedIn && options.pushNotificationsEnabled === false) {
+    logger.debug("[Push] User opted out on server — skipping device registration");
+    return null;
+  }
+  return enablePushRegistration();
+}
+
 export async function enablePushRegistration() {
   try {
     if (Constants.appOwnership === "expo") {
