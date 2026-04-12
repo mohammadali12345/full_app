@@ -159,6 +159,59 @@ const collectionStyles = StyleSheet.create({
     filterNavRow: {
         minHeight: 58,
     },
+    gridCard: {
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        padding: 16,
+        borderWidth: 1,
+        borderColor: '#F3F4F6',
+        ...Platform.select({
+            ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.06,
+                shadowRadius: 4,
+            },
+            android: { elevation: 2 },
+        }),
+    },
+    gridOos: {
+        position: 'absolute',
+        top: 8,
+        left: 8,
+        right: 8,
+        backgroundColor: '#111',
+        paddingVertical: 4,
+        borderRadius: 999,
+        alignItems: 'center',
+    },
+    gridOosText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+    gridIconBtn: {
+        position: 'absolute',
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#fff',
+        alignItems: 'center',
+        justifyContent: 'center',
+        ...Platform.select({
+            ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.12,
+                shadowRadius: 2,
+            },
+            android: { elevation: 4 },
+        }),
+    },
+    gridTitle: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: COL_TEXT,
+        marginBottom: 6,
+        maxWidth: '100%',
+    },
+    gridPrice: { fontSize: 18, fontWeight: '800', color: COL_TEXT },
 });
 
 // Product interface
@@ -500,9 +553,20 @@ export default function CollectionScreen() {
         return cart.some(item => item.id === productId);
     };
 
+    const gridColWidth = useMemo(() => {
+        const w = Dimensions.get('window').width;
+        const inner = w - 32;
+        const gap = 8;
+        return Math.max(140, Math.floor((inner - gap) / 2));
+    }, []);
+
+    /** Image width inside padded card (`gridCard` has padding 16). */
+    const innerImg = Math.max(96, gridColWidth - 32);
+
     const renderProduct = ({ item }: { item: Product }) => (
         <TouchableOpacity
-            className="w-1/2 p-2"
+            style={{ width: gridColWidth, paddingBottom: 8 }}
+            activeOpacity={0.88}
             onPress={() => {
                 const collectionHandle = Array.isArray(handle) ? handle[0] : handle;
                 router.push({
@@ -516,26 +580,24 @@ export default function CollectionScreen() {
                 });
             }}
         >
-            <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-                <View className="relative mb-3">
+            <View style={collectionStyles.gridCard}>
+                <View style={{ width: innerImg, alignSelf: 'center', position: 'relative', marginBottom: 12 }}>
                     <Image
                         source={{ uri: item.image }}
-                        style={{ width: '100%', height: 160, borderRadius: 12 }}
+                        style={{ width: innerImg, height: 160, borderRadius: 12 }}
                         resizeMode="cover"
                     />
-                    {/* Out of Stock Label */}
                     {!item.availableForSale && (
-                        <View className="absolute top-2 left-1/2 transform -translate-x-1/2 bg-black rounded-full px-3 py-1">
-                            <Text className="text-white text-xs font-bold">Out of Stock</Text>
+                        <View style={collectionStyles.gridOos}>
+                            <Text style={collectionStyles.gridOosText}>Out of Stock</Text>
                         </View>
                     )}
-                    {/* Heart Icon */}
                     <TouchableOpacity
                         onPress={(e) => {
                             e.stopPropagation();
                             handleWishlist(item);
                         }}
-                        className="absolute top-2 left-2 w-8 h-8 bg-white rounded-full items-center justify-center shadow-sm"
+                        style={[collectionStyles.gridIconBtn, { top: 8, left: 8 }]}
                     >
                         <FontAwesome
                             name={isInWishlist(item.id) ? "heart" : "heart-o"}
@@ -543,21 +605,20 @@ export default function CollectionScreen() {
                             color="#EF4444"
                         />
                     </TouchableOpacity>
-                    {/* Cart Icon */}
                     <TouchableOpacity
                         onPress={(e) => {
                             e.stopPropagation();
                             handleAddToCart(item);
                         }}
-                        className="absolute top-2 right-2 w-8 h-8 bg-white rounded-full items-center justify-center shadow-sm"
+                        style={[collectionStyles.gridIconBtn, { top: 8, right: 8 }]}
                     >
                         <FontAwesome name="shopping-cart" size={16} color="#000" />
                     </TouchableOpacity>
                 </View>
-                <Text className="text-sm font-medium text-black mb-1" numberOfLines={2}>
+                <Text style={collectionStyles.gridTitle} numberOfLines={2}>
                     {item.title}
                 </Text>
-                <Text className="text-lg font-bold text-black">{item.price}</Text>
+                <Text style={collectionStyles.gridPrice}>{item.price}</Text>
             </View>
         </TouchableOpacity>
     );

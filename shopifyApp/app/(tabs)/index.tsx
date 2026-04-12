@@ -8,6 +8,7 @@ import {
   Alert,
   ActivityIndicator,
   StyleSheet,
+  Platform,
 } from 'react-native';
 import { useState, useEffect, useRef } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
@@ -560,6 +561,10 @@ export default function HomeScreen() {
   };
 
 
+  /** Tailwind `className` is unreliable on Android release; use fixed card width so text never bleeds into the next item. */
+  const HOME_CARD_W = 192;
+  const HOME_CARD_INNER = HOME_CARD_W - 32;
+
   // Render collection section
   const renderCollection = (collection: any) => (
     <View key={collection.id} className="px-4 mb-6">
@@ -576,29 +581,28 @@ export default function HomeScreen() {
         {collection.products.slice(0, productsPerCollection).map((product: any) => (
           <TouchableOpacity
             key={product.id}
-            className="mr-4 w-48"
+            style={homeStyles.productCarouselItem}
+            activeOpacity={0.88}
             onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: product.id, from: 'home', returnTo: pathname } })}
           >
-            <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-              <View className="relative mb-3">
+            <View style={homeStyles.productCardBox}>
+              <View style={homeStyles.productImageWrap}>
                 <Image
                   source={{ uri: product.image }}
-                  style={{ width: '100%', height: 160, borderRadius: 12 }}
+                  style={{ width: HOME_CARD_INNER, height: 160, borderRadius: 12 }}
                   resizeMode="cover"
                 />
-                {/* Out of Stock Label */}
                 {!product.availableForSale && (
-                  <View className="absolute top-2 left-1/2 transform -translate-x-1/2 bg-black rounded-full px-3 py-1">
-                    <Text className="text-white text-xs font-bold">Out of Stock</Text>
+                  <View style={homeStyles.productOosPill}>
+                    <Text style={homeStyles.productOosText}>Out of Stock</Text>
                   </View>
                 )}
-                {/* Heart Icon */}
                 <TouchableOpacity
                   onPress={(e) => {
                     e.stopPropagation();
                     handleWishlist(product);
                   }}
-                  className="absolute top-2 left-2 w-8 h-8 bg-white rounded-full items-center justify-center shadow-sm"
+                  style={[homeStyles.productIconBtn, { top: 8, left: 8 }]}
                 >
                   <FontAwesome
                     name={isInWishlist(product.id) ? "heart" : "heart-o"}
@@ -606,21 +610,20 @@ export default function HomeScreen() {
                     color="#EF4444"
                   />
                 </TouchableOpacity>
-                {/* Cart Icon */}
                 <TouchableOpacity
                   onPress={(e) => {
                     e.stopPropagation();
                     handleAddToCart(product);
                   }}
-                  className="absolute top-2 right-2 w-8 h-8 bg-white rounded-full items-center justify-center shadow-sm"
+                  style={[homeStyles.productIconBtn, { top: 8, right: 8 }]}
                 >
                   <FontAwesome name="shopping-cart" size={16} color="#000" />
                 </TouchableOpacity>
               </View>
-              <Text className="text-sm font-medium text-black mb-1" numberOfLines={2}>
+              <Text style={[homeStyles.productCardTitle, { maxWidth: HOME_CARD_INNER }]} numberOfLines={2}>
                 {product.title}
               </Text>
-              <Text className="text-lg font-bold text-black">{product.price}</Text>
+              <Text style={homeStyles.productCardPrice}>{product.price}</Text>
             </View>
           </TouchableOpacity>
         ))}
@@ -851,20 +854,17 @@ export default function HomeScreen() {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {getProductsForCategory(selectedCategory).map((product) => (
-                <View key={product.id} className="mr-4 w-48">
-                  <View className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-                    <View className="relative mb-3">
+                <View key={product.id} style={homeStyles.productCarouselItem}>
+                  <View style={homeStyles.productCardBox}>
+                    <View style={homeStyles.productImageWrap}>
                       <Image
                         source={{ uri: product.image }}
-                        style={{ width: '100%', height: 160, borderRadius: 12 }}
+                        style={{ width: HOME_CARD_INNER, height: 160, borderRadius: 12 }}
                         resizeMode="cover"
                       />
                       <TouchableOpacity
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleWishlist(product);
-                        }}
-                        className="absolute top-2 right-2 w-8 h-8 bg-white rounded-full items-center justify-center shadow-sm"
+                        onPress={() => handleWishlist(product)}
+                        style={[homeStyles.productIconBtn, { top: 8, right: 8 }]}
                       >
                         <FontAwesome
                           name={isInWishlist(product.id) ? 'heart' : 'heart-o'}
@@ -873,15 +873,15 @@ export default function HomeScreen() {
                         />
                       </TouchableOpacity>
                     </View>
-                    <Text className="text-sm font-medium text-black mb-1" numberOfLines={2}>
+                    <Text style={[homeStyles.productCardTitle, { maxWidth: HOME_CARD_INNER }]} numberOfLines={2}>
                       {product.title}
                     </Text>
-                    <Text className="text-lg font-bold text-black">{product.price}</Text>
+                    <Text style={homeStyles.productCardPrice}>{product.price}</Text>
                     <TouchableOpacity
                       onPress={() => handleAddToCart(product)}
-                      className="mt-3 bg-black rounded-lg py-2 px-3"
+                      style={homeStyles.productFeaturedCta}
                     >
-                      <Text className="text-white text-center font-semibold text-sm">
+                      <Text style={homeStyles.productFeaturedCtaText}>
                         {isInCart(product.id) ? 'VIEW CART' : 'ADD TO CART'}
                       </Text>
                     </TouchableOpacity>
@@ -1024,5 +1024,92 @@ const homeStyles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     color: '#9CA3AF',
+  },
+  /** Horizontal product card (Android release: explicit width — NativeWind `w-48` often fails). */
+  productCarouselItem: {
+    width: 192,
+    marginRight: 16,
+  },
+  productCardBox: {
+    width: 192,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.08,
+        shadowRadius: 4,
+      },
+      android: { elevation: 3 },
+    }),
+  },
+  productImageWrap: {
+    width: 160,
+    alignSelf: 'center',
+    position: 'relative',
+    marginBottom: 12,
+  },
+  productOosPill: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    right: 8,
+    backgroundColor: '#111',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  productOosText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  productIconBtn: {
+    position: 'absolute',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.12,
+        shadowRadius: 2,
+      },
+      android: { elevation: 4 },
+    }),
+  },
+  productCardTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111',
+    marginBottom: 6,
+    alignSelf: 'stretch',
+  },
+  productCardPrice: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#111',
+  },
+  productFeaturedCta: {
+    marginTop: 12,
+    backgroundColor: '#111',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+  },
+  productFeaturedCtaText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });

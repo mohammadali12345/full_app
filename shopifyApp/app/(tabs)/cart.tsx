@@ -9,6 +9,8 @@ import {
     Alert,
     Modal,
     ActivityIndicator,
+    StyleSheet,
+    Platform,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -21,6 +23,98 @@ import { WebView } from 'react-native-webview';
 import { logger } from '@/utils/logger';
 import { HeaderBackButton } from '@/components/HeaderBackButton';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+
+const THUMB = 80;
+const PAD = 16;
+
+const cs = StyleSheet.create({
+    root: { flex: 1, backgroundColor: APP_SCREEN_BACKGROUND },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: PAD,
+        paddingTop: 48,
+        paddingBottom: 16,
+    },
+    headerTitle: { fontSize: 20, fontWeight: '800', color: '#111' },
+    scroll: { flex: 1, paddingHorizontal: PAD },
+    card: {
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        padding: PAD,
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: '#F3F4F6',
+        position: 'relative',
+        ...Platform.select({
+            ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.06,
+                shadowRadius: 4,
+            },
+            android: { elevation: 2 },
+        }),
+    },
+    removeBtn: {
+        position: 'absolute',
+        top: 12,
+        right: 12,
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#F3F4F6',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
+    },
+    row: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 14, paddingRight: 36 },
+    info: { flex: 1, minWidth: 0 },
+    title: { fontSize: 17, fontWeight: '700', color: '#111', marginBottom: 8 },
+    priceEach: { fontSize: 16, fontWeight: '600', color: '#4B5563' },
+    qtyRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    qtyBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#F3F4F6',
+        borderRadius: 999,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+    },
+    qtyBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    qtyBtnText: { fontSize: 20, fontWeight: '700', color: '#4B5563' },
+    qtyVal: { marginHorizontal: 16, fontSize: 16, fontWeight: '600', color: '#111' },
+    lineTotal: { fontSize: 18, fontWeight: '800', color: '#111' },
+    footer: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        backgroundColor: '#fff',
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: '#E5E7EB',
+        paddingHorizontal: PAD,
+        paddingTop: 14,
+        paddingBottom: 28,
+    },
+    totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+    totalLabel: { fontSize: 17, fontWeight: '700', color: '#111' },
+    totalAmt: { fontSize: 22, fontWeight: '800', color: '#111' },
+    checkout: {
+        backgroundColor: '#111',
+        borderRadius: 16,
+        paddingVertical: 16,
+        alignItems: 'center',
+    },
+    checkoutDisabled: { backgroundColor: '#9CA3AF' },
+    checkoutText: { color: '#fff', fontWeight: '800', fontSize: 17 },
+    secureNote: { textAlign: 'center', color: '#9CA3AF', fontSize: 13, marginTop: 10 },
+});
 
 export default function CartScreen() {
     const router = useRouter();
@@ -298,9 +392,8 @@ export default function CartScreen() {
     );
 
     return (
-        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
-            {/* Header */}
-            <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
+        <View style={cs.root}>
+            <View style={cs.header}>
                 <HeaderBackButton
                     onPress={() => {
                         if (router.canGoBack()) {
@@ -308,77 +401,74 @@ export default function CartScreen() {
                         }
                     }}
                 />
-                <Text className="text-xl font-bold text-black">Cart Items</Text>
-                {/* Spacer matches back button width so title stays centered */}
+                <Text style={cs.headerTitle}>Cart Items</Text>
                 <View style={{ minWidth: 64, minHeight: 64 }} />
             </View>
 
             <ScrollView
-                className="flex-1 px-4"
+                style={cs.scroll}
                 contentContainerStyle={{ paddingBottom: 200 }}
-                showsVerticalScrollIndicator={true}
+                showsVerticalScrollIndicator
             >
-                {/* Cart Items */}
                 {cart.length === 0 ? (
                     <EmptyCart onShop={() => router.push('/(tabs)/categories')} />
                 ) : (
                     cart.map((item) => (
-                        <View key={item.id} className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
-                            {/* Remove button - positioned absolutely */}
+                        <View key={item.id} style={cs.card}>
                             <TouchableOpacity
                                 onPress={() => removeFromCart(item.id)}
-                                className="absolute top-3 right-3 w-8 h-8 bg-gray-100 rounded-full items-center justify-center z-10"
+                                style={cs.removeBtn}
                                 accessibilityLabel={`Remove ${item.title} from cart`}
                                 accessibilityRole="button"
                             >
                                 <FontAwesome name="times" size={14} color="#6B7280" />
                             </TouchableOpacity>
-                            {/* Product Header with Image */}
-                            <View className="flex-row items-start mb-3">
-                                {/* Product Image */}
+                            <View style={cs.row}>
                                 <Image
                                     source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
-                                    style={{ width: 80, height: 80, borderRadius: 12, marginRight: 16 }}
+                                    style={{
+                                        width: THUMB,
+                                        height: THUMB,
+                                        borderRadius: 12,
+                                        marginRight: 16,
+                                    }}
                                     resizeMode="cover"
                                     accessibilityLabel={`${item.title} product image`}
                                 />
-
-                                {/* Product Info */}
-                                <View className="flex-1 pr-8">
-                                    <Text className="text-lg font-semibold text-black mb-2" numberOfLines={2}>
+                                <View style={cs.info}>
+                                    <Text style={cs.title} numberOfLines={2}>
                                         {item.title}
                                     </Text>
-
-                                    {/* Price per item */}
-                                    <Text className="text-base font-medium text-gray-600">
+                                    <Text style={cs.priceEach}>
                                         {item.price} each
                                     </Text>
                                 </View>
                             </View>
 
-                            {/* Quantity Selector and Total */}
-                            <View className="flex-row items-center justify-between">
-                                <View className="flex-row items-center bg-gray-100 rounded-full px-4 py-2">
+                            <View style={cs.qtyRow}>
+                                <View style={cs.qtyBox}>
                                     <TouchableOpacity
                                         onPress={() => updateQuantity(item.id, -1)}
-                                        className="w-8 h-8 items-center justify-center"
+                                        style={cs.qtyBtn}
                                         accessibilityLabel="Decrease quantity"
                                         accessibilityRole="button"
                                     >
-                                        <Text className="text-lg font-semibold text-gray-600">-</Text>
+                                        <Text style={cs.qtyBtnText}>-</Text>
                                     </TouchableOpacity>
-                                    <Text className="mx-4 text-base font-medium" accessibilityLabel={`Quantity: ${item.quantity}`}>{item.quantity}</Text>
+                                    <Text style={cs.qtyVal} accessibilityLabel={`Quantity: ${item.quantity}`}>
+                                        {item.quantity}
+                                    </Text>
                                     <TouchableOpacity
                                         onPress={() => updateQuantity(item.id, 1)}
-                                        className="w-8 h-8 items-center justify-center"
+                                        style={cs.qtyBtn}
                                         accessibilityLabel="Increase quantity"
                                         accessibilityRole="button"
                                     >
-                                        <Text className="text-lg font-semibold text-gray-600">+</Text>
+                                        <Text style={cs.qtyBtnText}>+</Text>
                                     </TouchableOpacity>
                                 </View>
 
-                                <Text className="text-lg font-bold text-black" accessibilityLabel={`Total: $${(parseFloat(item.price.replace('$', '')) * item.quantity).toFixed(2)}`}>
+                                <Text style={cs.lineTotal} accessibilityLabel={`Line total: $${(parseFloat(item.price.replace('$', '')) * item.quantity).toFixed(2)}`}>
                                     ${(parseFloat(item.price.replace('$', '')) * item.quantity).toFixed(2)}
                                 </Text>
                             </View>
@@ -387,28 +477,27 @@ export default function CartScreen() {
                 )}
             </ScrollView>
 
-            {/* Footer: Total + Checkout */}
             {cart.length > 0 && (
-                <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-4">
-                    <View className="flex-row items-center justify-between mb-4">
-                        <Text className="text-lg font-semibold text-black">Total:</Text>
-                        <Text className="text-xl font-bold text-black">${totalPrice.toFixed(2)}</Text>
+                <View style={cs.footer}>
+                    <View style={cs.totalRow}>
+                        <Text style={cs.totalLabel}>Total:</Text>
+                        <Text style={cs.totalAmt}>${totalPrice.toFixed(2)}</Text>
                     </View>
 
                     <TouchableOpacity
                         onPress={handleCheckout}
                         disabled={checkoutLoading}
-                        className={`rounded-2xl py-4 ${checkoutLoading ? 'bg-gray-400' : 'bg-black'}`}
+                        style={[cs.checkout, checkoutLoading && cs.checkoutDisabled]}
                         accessibilityLabel={checkoutLoading ? 'Processing checkout' : 'Proceed to checkout'}
                         accessibilityRole="button"
                         accessibilityState={{ disabled: checkoutLoading }}
                     >
-                        <Text className="text-center text-white font-bold text-lg">
+                        <Text style={cs.checkoutText}>
                             {checkoutLoading ? 'PROCESSING...' : 'PROCEED TO CHECKOUT'}
                         </Text>
                     </TouchableOpacity>
 
-                    <Text className="text-center text-gray-500 text-sm mt-2">
+                    <Text style={cs.secureNote}>
                         Secure checkout powered by Shopify
                     </Text>
                 </View>

@@ -7,6 +7,8 @@ import {
     Image,
     Alert,
     RefreshControl,
+    StyleSheet,
+    Platform,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
@@ -29,10 +31,83 @@ interface WishlistItem {
     addedAt: string;
 }
 
+const THUMB = 80;
+const PAD = 16;
+
+const wl = StyleSheet.create({
+    root: { flex: 1, backgroundColor: APP_SCREEN_BACKGROUND },
+    center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: APP_SCREEN_BACKGROUND },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: PAD,
+        paddingTop: 48,
+        paddingBottom: 16,
+    },
+    headerTitle: { fontSize: 20, fontWeight: '800', color: '#111' },
+    headerCount: { fontSize: 15, color: '#6B7280' },
+    scroll: { flex: 1, paddingHorizontal: PAD, paddingBottom: 100 },
+    card: {
+        backgroundColor: '#fff',
+        borderRadius: 16,
+        padding: PAD,
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: '#F3F4F6',
+        position: 'relative',
+        ...Platform.select({
+            ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.06,
+                shadowRadius: 4,
+            },
+            android: { elevation: 2 },
+        }),
+    },
+    removeBtn: {
+        position: 'absolute',
+        top: 12,
+        right: 12,
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#F3F4F6',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
+    },
+    row: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12, paddingRight: 36 },
+    info: { flex: 1, minWidth: 0 },
+    title: { fontSize: 17, fontWeight: '700', color: '#111', marginBottom: 8 },
+    price: { fontSize: 16, fontWeight: '600', color: '#4B5563', marginBottom: 4 },
+    date: { fontSize: 13, color: '#9CA3AF' },
+    oosBadge: {
+        alignSelf: 'flex-start',
+        backgroundColor: '#FEE2E2',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6,
+        marginBottom: 6,
+    },
+    oosText: { color: '#DC2626', fontSize: 12, fontWeight: '700' },
+    cta: {
+        marginTop: 4,
+        borderRadius: 12,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        alignItems: 'center',
+    },
+    ctaOn: { backgroundColor: '#111' },
+    ctaOff: { backgroundColor: '#D1D5DB' },
+    ctaText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+});
+
 export default function WishlistScreen() {
     const router = useRouter();
     const pathname = usePathname();
-    const { user, loading: authLoading } = useAuth();
+    const { loading: authLoading } = useAuth();
     const { wishlist, removeFromWishlist } = useWishlist();
     const { addToCart } = useCart();
     const [refreshing, setRefreshing] = useState(false);
@@ -100,7 +175,7 @@ export default function WishlistScreen() {
                 id: productData.id ?? item.productGid,
                 title: item.title,
                 price,
-                imageUrl: item.imageUrl,
+                imageUrl: item.imageUrl ?? '',
                 quantity: 1,
                 variantId,
             };
@@ -122,22 +197,21 @@ export default function WishlistScreen() {
 
     if (authLoading) {
         return (
-            <View className="flex-1 justify-center items-center" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
-                <Text className="text-gray-500">Loading...</Text>
+            <View style={wl.center}>
+                <Text style={{ color: '#6B7280' }}>Loading...</Text>
             </View>
         );
     }
 
     return (
-        <View className="flex-1" style={{ backgroundColor: APP_SCREEN_BACKGROUND }}>
-            {/* Header */}
-            <View className="flex-row items-center justify-between px-4 pt-12 pb-4">
-                <Text className="text-xl font-bold text-black">My Wishlist</Text>
-                <Text className="text-gray-500">{wishlist.length} items</Text>
+        <View style={wl.root}>
+            <View style={wl.header}>
+                <Text style={wl.headerTitle}>My Wishlist</Text>
+                <Text style={wl.headerCount}>{wishlist.length} items</Text>
             </View>
 
             <ScrollView
-                className="flex-1 px-4 mb-24"
+                style={wl.scroll}
                 refreshControl={
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }
@@ -146,68 +220,61 @@ export default function WishlistScreen() {
                     <EmptyWishlist onBrowse={() => router.push('/(tabs)/categories')} />
                 ) : (
                     wishlist.map((item) => (
-                        <View key={item.id} className="bg-white rounded-2xl p-4 mb-4 shadow-sm border border-gray-100">
-                            {/* Remove button - positioned absolutely */}
+                        <View key={item.id} style={wl.card}>
                             <TouchableOpacity
                                 onPress={() => handleRemoveFromWishlist(item.productGid)}
-                                className="absolute top-3 right-3 w-8 h-8 bg-gray-100 rounded-full items-center justify-center z-10"
+                                style={wl.removeBtn}
                                 accessibilityLabel="Remove from wishlist"
                                 accessibilityRole="button"
                             >
                                 <FontAwesome name="times" size={14} color="#6B7280" />
                             </TouchableOpacity>
 
-                            {/* Product Header with Image */}
                             <TouchableOpacity
                                 onPress={() => handleProductPress(item.productGid)}
-                                className="flex-row items-start mb-3"
+                                style={wl.row}
                                 accessibilityLabel={`View ${item.title}`}
                                 accessibilityRole="button"
                             >
-                                {/* Product Image */}
                                 <Image
                                     source={{ uri: item.imageUrl || 'https://via.placeholder.com/150' }}
-                                    style={{ width: 80, height: 80, borderRadius: 12, marginRight: 16 }}
+                                    style={{
+                                        width: THUMB,
+                                        height: THUMB,
+                                        borderRadius: 12,
+                                        marginRight: 16,
+                                    }}
                                     resizeMode="cover"
                                     accessibilityLabel={`${item.title} product image`}
                                 />
 
-                                {/* Product Info */}
-                                <View className="flex-1 pr-8">
-                                    <Text className="text-lg font-semibold text-black mb-2" numberOfLines={2}>
+                                <View style={wl.info}>
+                                    <Text style={wl.title} numberOfLines={3}>
                                         {item.title}
                                     </Text>
-
-                                    {/* Price per item */}
-                                    <Text className="text-base font-medium text-gray-600 mb-1">
+                                    <Text style={wl.price}>
                                         {item.price} each
                                     </Text>
-
-                                    {/* Availability Status */}
                                     {item.availableForSale === false && (
-                                        <View className="bg-red-100 px-2 py-1 rounded self-start mb-1">
-                                            <Text className="text-red-600 text-xs font-medium">Out of Stock</Text>
+                                        <View style={wl.oosBadge}>
+                                            <Text style={wl.oosText}>Out of Stock</Text>
                                         </View>
                                     )}
-
-                                    {/* Added Date */}
-                                    <Text className="text-gray-500 text-sm">
+                                    <Text style={wl.date}>
                                         Added {new Date(item.addedAt).toLocaleDateString()}
                                     </Text>
                                 </View>
                             </TouchableOpacity>
 
-                            {/* Add to Cart Button */}
                             <TouchableOpacity
                                 onPress={() => handleAddToCart(item)}
                                 disabled={!item.availableForSale}
-                                className={`mt-3 rounded-lg py-3 px-4 ${item.availableForSale ? 'bg-black' : 'bg-gray-300'
-                                    }`}
+                                style={[wl.cta, item.availableForSale ? wl.ctaOn : wl.ctaOff]}
                                 accessibilityLabel={item.availableForSale ? 'Add to cart' : 'Out of stock'}
                                 accessibilityRole="button"
                                 accessibilityState={{ disabled: !item.availableForSale }}
                             >
-                                <Text className="text-center text-white font-bold text-base">
+                                <Text style={wl.ctaText}>
                                     {item.availableForSale ? 'ADD TO CART' : 'OUT OF STOCK'}
                                 </Text>
                             </TouchableOpacity>

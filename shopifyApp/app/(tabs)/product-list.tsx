@@ -10,6 +10,7 @@ import {
   Modal,
   StyleSheet,
   Platform,
+  Dimensions,
 } from 'react-native';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import { useNavigation } from '@react-navigation/native';
@@ -232,6 +233,47 @@ const plStyles = StyleSheet.create({
     fontWeight: '600',
     color: PL_MUTED,
   },
+  productGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    width: '100%',
+  },
+  productGridCard: {
+    marginBottom: 16,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    overflow: 'hidden',
+  },
+  productGridTitle: {
+    fontWeight: '700',
+    fontSize: 14,
+    color: PL_TEXT,
+    textAlign: 'center',
+    marginBottom: 6,
+    width: '100%',
+  },
+  productGridPrice: {
+    textAlign: 'center',
+    color: PL_MUTED,
+    fontSize: 14,
+    marginBottom: 10,
+    width: '100%',
+  },
+  productGridAddBtn: {
+    backgroundColor: '#111',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  productGridAddBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
+  },
 });
 
 export default function ProductListScreen() {
@@ -255,6 +297,14 @@ export default function ProductListScreen() {
   const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS });
 
   const filterSheetActive = useMemo(() => filtersAreActive(filters), [filters]);
+
+  /** Two-column width: NativeWind `w-[48%]` often fails on Android release → explicit px width. */
+  const gridCardWidth = useMemo(() => {
+    const w = Dimensions.get('window').width;
+    const inner = w - 32;
+    const gap = 8;
+    return Math.max(140, Math.floor((inner - gap) / 2));
+  }, []);
 
   useEffect(() => {
     resetAndLoad();
@@ -417,7 +467,7 @@ export default function ProductListScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-        <View className="flex-row flex-wrap justify-between">
+        <View style={plStyles.productGrid}>
           {products.map((item, index) => {
             const price =
               typeof item.price === 'number'
@@ -430,7 +480,7 @@ export default function ProductListScreen() {
             return (
               <View
                 key={item.id || index}
-                className="w-[48%] bg-white rounded-xl p-2 mb-4 border border-gray-200"
+                style={[plStyles.productGridCard, { width: gridCardWidth }]}
               >
                 {/* Heart outside image press target; high z-index + persist taps so ScrollView does not steal the press. */}
                 <View
@@ -440,7 +490,13 @@ export default function ProductListScreen() {
                   <TouchableOpacity activeOpacity={0.92} onPress={() => openProductDetails(item)}>
                     <Image
                       source={{ uri: image }}
-                      style={{ width: '100%', height: 128, borderRadius: 8, marginBottom: 8 }}
+                      style={{
+                        width: gridCardWidth - 16,
+                        height: 128,
+                        borderRadius: 8,
+                        marginBottom: 8,
+                        alignSelf: 'center',
+                      }}
                       resizeMode="cover"
                     />
                   </TouchableOpacity>
@@ -473,10 +529,10 @@ export default function ProductListScreen() {
                   </TouchableOpacity>
                 </View>
                 <TouchableOpacity activeOpacity={0.92} onPress={() => openProductDetails(item)}>
-                  <Text className="font-bold text-center" numberOfLines={2}>
+                  <Text style={plStyles.productGridTitle} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <Text className="text-center text-gray-600 mb-2">
+                  <Text style={plStyles.productGridPrice}>
                     ${price}
                   </Text>
                 </TouchableOpacity>
@@ -508,9 +564,9 @@ export default function ProductListScreen() {
 
                     triggerToast('Added to cart');
                   }}
-                  className="bg-black py-2 rounded-lg"
+                  style={plStyles.productGridAddBtn}
                 >
-                  <Text className="text-white text-center">Add to Cart</Text>
+                  <Text style={plStyles.productGridAddBtnText}>Add to Cart</Text>
                 </TouchableOpacity>
               </View>
             );
