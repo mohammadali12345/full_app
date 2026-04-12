@@ -1,7 +1,8 @@
 /** NativeWind v4: load Tailwind once at root so every screen’s `className` is consistent (not only after visiting Profile). */
-import '../global.css';
+import "../global.css";
+import "../nativewind-interop";
 
-import 'react-native-reanimated';
+import "react-native-reanimated";
 import 'react-native-gesture-handler';
 
 import FontAwesome from '@expo/vector-icons/FontAwesome';
