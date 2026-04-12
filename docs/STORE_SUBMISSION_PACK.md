@@ -23,9 +23,9 @@ Final ordered set:
 8. `08_account.png`
 
 Crop used for all images:
-- Top: 56 px
-- Bottom: 95 px
-- Result size: 472x873
+- Top: 36 px
+- Bottom: 58 px
+- Result size: 472x930
 
 ## Screenshot captions (optional, short)
 

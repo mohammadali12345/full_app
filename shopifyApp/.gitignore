@@ -34,5 +34,9 @@ yarn-error.*
 .env.local
 .env*.local
 
+# Firebase Admin SDK / Google service account JSON (FCM V1 — never commit)
+faceshine-service-account.json
+*firebase-adminsdk*.json
+
 # typescript
 *.tsbuildinfo
