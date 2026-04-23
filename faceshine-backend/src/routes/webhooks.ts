@@ -16,11 +16,6 @@ function skipHmacDevOnly(): boolean {
     return !isProduction() && process.env.SKIP_HMAC === "1";
 }
 
-/** Non-production only: accept unpaid test payloads and inject test points. */
-function allowNonpaidDevOnly(): boolean {
-    return !isProduction() && process.env.ALLOW_NONPAID === "1";
-}
-
 /**
  * Verify Shopify HMAC (uses RAW body).
  * SKIP_HMAC=1 is honored only when NODE_ENV is not production.
@@ -73,9 +68,9 @@ r.post("/", async (req: Request, res: Response) => {
             financial_status: order.financial_status,
         });
 
-        // Require "paid" unless explicitly allowed for tests
+        // Require strictly "paid" for order_paid creation.
         const status = String(order.financial_status || "").toLowerCase();
-        if (status !== "paid" && !allowNonpaidDevOnly()) {
+        if (status !== "paid") {
             opInfo("[webhook] skipped_not_paid", {
                 topic,
                 orderId: order.id,
@@ -205,9 +200,6 @@ r.post("/", async (req: Request, res: Response) => {
 
         const amount = parseFloat(candidates[0] ?? "0");
         let points = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
-
-        // In test mode, ensure we insert something (Shopify test payloads have zero totals)
-        if (points <= 0 && allowNonpaidDevOnly()) points = 10;
 
         devInfo("[webhook] loyalty", { points });
 
