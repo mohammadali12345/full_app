@@ -7,6 +7,7 @@ import path from "node:path";
 dotenv.config({ path: path.resolve(process.cwd(), ".env"), override: false });
 
 import app from "./app";
+import { opInfo, safeError } from "./lib/runtimeGuard";
 
 /** Never honor dev-only webhook overrides in production (even if misconfigured in the host UI). */
 if (process.env.NODE_ENV === "production") {
@@ -23,4 +24,14 @@ app.listen(PORT, "0.0.0.0", () => {
     } else {
         console.log(`✅ FaceShine backend running on http://localhost:${PORT}`);
     }
+});
+
+process.on("unhandledRejection", (reason) => {
+    safeError("[server] unhandledRejection", reason);
+});
+
+process.on("uncaughtException", (err) => {
+    safeError("[server] uncaughtException", err);
+    opInfo("[server] process_exit", { reason: "uncaughtException" });
+    process.exit(1);
 });

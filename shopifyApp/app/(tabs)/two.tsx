@@ -197,6 +197,11 @@ export default function ProfileScreen() {
     }
     try {
       const res = await getMyOrders({ first: 50 });
+      logger.debug('[account] order count source', {
+        endpoint: '/orders/my-orders',
+        userId: user.id,
+        ordersLength: res.orders?.length ?? 0,
+      });
       setOrderCount(res.orders?.length ?? 0);
     } catch (e) {
       logger.warn('[account] order count failed', e);

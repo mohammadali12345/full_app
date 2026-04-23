@@ -451,6 +451,10 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
         orderBy: { createdAt: "desc" },
         take: 500,
     });
+    devInfo("[/admin/orders] source", {
+        source: "db:loyaltyPoint.reason=order_paid",
+        rowsLength: rows.length,
+    });
 
     const orders = rows.map((lp) => {
         const meta = (lp.meta ?? {}) as any;
@@ -464,6 +468,9 @@ r.get("/orders", auth, adminOnly, async (_req, res) => {
             createdAt: lp.createdAt.toISOString(),
             customerEmail: lp.user?.email,
         };
+    });
+    devInfo("[/admin/orders] mapped", {
+        mappedOrdersLength: orders.length,
     });
 
     res.json(orders);

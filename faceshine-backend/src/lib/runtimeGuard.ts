@@ -1,10 +1,43 @@
 import type { Response } from "express";
 
 export const IS_PRODUCTION = process.env.NODE_ENV === "production";
+const DEBUG_LOGS_ENABLED = process.env.BACKEND_DEBUG_LOGS === "1";
 
-/** Verbose / success logs — development only (avoids noisy + identifying logs in prod). */
+const REDACT_KEYS = new Set([
+    "email",
+    "password",
+    "token",
+    "authorization",
+    "secret",
+    "webhook_secret",
+    "accessToken",
+    "refreshToken",
+    "payload",
+    "body",
+]);
+
+function sanitizeForLogs(extra?: unknown): unknown {
+    if (!extra || typeof extra !== "object" || Array.isArray(extra)) return extra;
+    const o = extra as Record<string, unknown>;
+    const safe: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(o)) {
+        safe[k] = REDACT_KEYS.has(k) ? "[REDACTED]" : v;
+    }
+    return safe;
+}
+
+/** Always-on production operational logs (concise + scrubbed). */
+export function opInfo(tag: string, extra?: unknown): void {
+    if (extra === undefined) {
+        console.log(tag);
+        return;
+    }
+    console.log(tag, sanitizeForLogs(extra));
+}
+
+/** Verbose debug logs — enabled only when BACKEND_DEBUG_LOGS=1. */
 export function devInfo(...args: unknown[]): void {
-    if (!IS_PRODUCTION) {
+    if (DEBUG_LOGS_ENABLED) {
         console.log(...args);
     }
 }
@@ -12,12 +45,8 @@ export function devInfo(...args: unknown[]): void {
 /** Warnings: in production log a short tag only when extra context is an object with safe keys. */
 export function safeWarn(tag: string, extra?: unknown): void {
     if (IS_PRODUCTION) {
-        if (extra && typeof extra === "object" && !Array.isArray(extra)) {
-            const o = extra as Record<string, unknown>;
-            const safe = { ...o };
-            delete safe.email;
-            delete safe.password;
-            console.warn(tag, JSON.stringify(safe).slice(0, 200));
+        if (extra !== undefined) {
+            console.warn(tag, JSON.stringify(sanitizeForLogs(extra)).slice(0, 200));
         } else {
             console.warn(tag);
         }

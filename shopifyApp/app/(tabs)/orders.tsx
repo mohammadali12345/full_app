@@ -66,10 +66,11 @@ export default function OrdersScreen() {
     const fromParam = useLocalSearchParams<{ from?: string | string[] }>().from;
     const from = Array.isArray(fromParam) ? fromParam[0] : fromParam;
     const insets = useSafeAreaInsets();
-    const { user, loading: authLoading } = useAuth();
+    const { user, loading: authLoading, refreshUser } = useAuth();
     const [orders, setOrders] = useState<Order[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [isStoreLinked, setIsStoreLinked] = useState(false);
     const ordersRequestInFlightRef = useRef(false);
     const lastLoadedKeyRef = useRef<string | null>(null);
 
@@ -79,11 +80,17 @@ export default function OrdersScreen() {
         }
     }, [authLoading, user]);
 
-    const fetchOrders = async () => {
+    const fetchOrders = async (reason: string) => {
         if (ordersRequestInFlightRef.current) return;
         ordersRequestInFlightRef.current = true;
         try {
             const response = await getMyOrders({ first: 50 });
+            logger.debug('[orders] API response', {
+                reason,
+                userId: user?.id,
+                linkedLocal: hasShopifyCustomerLink(user),
+                responseOrdersLength: response.orders?.length ?? 0,
+            });
             setOrders(response.orders);
         } catch (error) {
             logger.error('Failed to fetch orders:', error);
@@ -97,8 +104,18 @@ export default function OrdersScreen() {
 
     useEffect(() => {
         if (authLoading || !user?.id) return;
-
-        const linked = hasShopifyCustomerLink(user);
+        let cancelled = false;
+        const run = async () => {
+            const refreshed = await refreshUser().catch(() => null);
+            if (cancelled) return;
+            const effectiveUser = refreshed ?? user;
+            const linked = hasShopifyCustomerLink(effectiveUser);
+            setIsStoreLinked(linked);
+            logger.debug('[orders] link check', {
+                userId: effectiveUser?.id,
+                linked,
+                source: refreshed ? 'refreshUser' : 'cachedUser',
+            });
         const loadKey = `${user.id}:${linked ? '1' : '0'}`;
         if (lastLoadedKeyRef.current === loadKey) return;
         lastLoadedKeyRef.current = loadKey;
@@ -111,14 +128,27 @@ export default function OrdersScreen() {
         }
 
         setLoading(true);
-        fetchOrders();
-    }, [authLoading, user]);
+            fetchOrders('initial_or_linked');
+        };
+        run();
+        return () => {
+            cancelled = true;
+        };
+    }, [authLoading, user, refreshUser]);
 
     const onRefresh = () => {
-        if (!user || !hasShopifyCustomerLink(user)) return;
+        if (!user || !isStoreLinked) return;
         setRefreshing(true);
-        fetchOrders();
+        fetchOrders('pull_to_refresh');
     };
+
+    useEffect(() => {
+        logger.debug('[orders] mapped orders length before render', {
+            userId: user?.id,
+            isStoreLinked,
+            ordersLength: orders.length,
+        });
+    }, [user?.id, isStoreLinked, orders.length]);
 
     const getStatusColor = (status: string) => {
         switch (status.toLowerCase()) {
@@ -179,8 +209,6 @@ export default function OrdersScreen() {
     if (!user) {
         return null;
     }
-
-    const isStoreLinked = hasShopifyCustomerLink(user);
 
     return (
         <View style={styles.screen}>

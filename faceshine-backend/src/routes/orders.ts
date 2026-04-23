@@ -4,6 +4,7 @@ import { auth } from "../middleware/auth";
 import { adminGraphQL, sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { orderCreateBody } from "../validation/bodies";
+import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
 
 const r = Router();
 
@@ -81,18 +82,26 @@ r.post("/create", auth, validateBody(orderCreateBody), async (req: Request, res:
     const data = await sf(mutation, { input });
 
     if (data.checkoutCreate.checkoutUserErrors.length > 0) {
+      opInfo("[/orders/create] checkout_user_errors", {
+        userId,
+        errorsCount: data.checkoutCreate.checkoutUserErrors.length,
+      });
       return res.status(400).json({
         error: "Checkout creation failed",
         errors: data.checkoutCreate.checkoutUserErrors
       });
     }
 
+    opInfo("[/orders/create] checkout_created", {
+      userId,
+      lineItemsCount: lineItems.length,
+    });
     res.json({
       checkout: data.checkoutCreate.checkout,
       webUrl: data.checkoutCreate.checkout.webUrl
     });
   } catch (err) {
-    console.error("[/orders/create] failed");
+    safeError("[/orders/create] failed", err);
     res.status(500).json({ error: "Failed to create order" });
   }
 });
@@ -109,6 +118,12 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: { shopifyCustomer: true }
+    });
+    devInfo("[/orders/my-orders] source", {
+      source: "shopify-admin-graphql-customer-orders",
+      userId,
+      linkedShopifyCustomer: !!user?.shopifyCustomer,
+      shopifyCustomer: user?.shopifyCustomer ?? null,
     });
 
     if (!user?.shopifyCustomer) {
@@ -202,10 +217,15 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
           }),
         };
       }) ?? [];
+    opInfo("[/orders/my-orders] fetched", {
+      first,
+      ordersLength: orders.length,
+      linkedShopifyCustomer: true,
+    });
 
     res.json({ orders });
   } catch (_err) {
-    console.error("[/orders/my-orders] failed");
+    safeError("[/orders/my-orders] failed", _err);
     res.status(500).json({ error: "Failed to fetch orders" });
   }
 });
@@ -351,7 +371,7 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
       }),
     });
   } catch (err) {
-    console.error("[/orders/:id] failed");
+    safeError("[/orders/:id] failed", err);
     res.status(500).json({ error: "Failed to fetch order" });
   }
 });

@@ -3,7 +3,7 @@ import express, { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { prisma } from "../lib/prisma";
 import type { Prisma } from "@prisma/client";
-import { devInfo, safeError } from "../lib/runtimeGuard";
+import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
 
 const r = Router();
 
@@ -57,15 +57,18 @@ function verifyShopifyHmac(req: Request): boolean {
 r.post("/", async (req: Request, res: Response) => {
     try {
         const topic = req.get("X-Shopify-Topic") || "unknown";
-        devInfo("[webhook] received", topic);
+        opInfo("[webhook] received", { topic });
 
         if (!verifyShopifyHmac(req)) {
+            opInfo("[webhook] hmac_invalid", { topic });
             safeError("[webhook] invalid HMAC");
             return res.status(401).send("Invalid HMAC");
         }
+        opInfo("[webhook] hmac_valid", { topic });
 
         const order = JSON.parse((req.body as Buffer).toString("utf8"));
-        devInfo("[webhook] order", {
+        opInfo("[webhook] parsed", {
+            topic,
             id: order.id,
             financial_status: order.financial_status,
         });
@@ -73,7 +76,11 @@ r.post("/", async (req: Request, res: Response) => {
         // Require "paid" unless explicitly allowed for tests
         const status = String(order.financial_status || "").toLowerCase();
         if (status !== "paid" && !allowNonpaidDevOnly()) {
-            devInfo("[webhook] skipped (not paid)");
+            opInfo("[webhook] skipped_not_paid", {
+                topic,
+                orderId: order.id,
+                financialStatus: status,
+            });
             return res.status(200).send("ignored: not paid");
         }
 
@@ -174,7 +181,10 @@ r.post("/", async (req: Request, res: Response) => {
         }
 
         if (!user) {
-            devInfo("[webhook] no user matched");
+            opInfo("[webhook] user_unmatched", {
+                topic,
+                orderId: order.id,
+            });
             return res.status(200).send("No user matched");
         }
 
@@ -208,15 +218,30 @@ r.post("/", async (req: Request, res: Response) => {
                 total_price: order.total_price,
                 financial_status: order.financial_status,
             };
-            await prisma.loyaltyPoint.create({
-                data: {
+            try {
+                await prisma.loyaltyPoint.create({
+                    data: {
+                        userId: user.id,
+                        delta: points,
+                        reason: "order_paid",
+                        meta,
+                    },
+                });
+                opInfo("[webhook] order_paid_saved", {
+                    topic,
+                    orderId: order.id,
                     userId: user.id,
-                    delta: points,
-                    reason: "order_paid",
-                    meta,
-                },
-            });
-            devInfo("[webhook] loyalty ok", { userId: user.id, points });
+                    points,
+                });
+            } catch (e) {
+                opInfo("[webhook] order_paid_save_failed", {
+                    topic,
+                    orderId: order.id,
+                    userId: user.id,
+                });
+                safeError("[webhook] loyalty save failed", e);
+                throw e;
+            }
         } else {
             devInfo("[webhook] loyalty skipped (zero points)");
         }
