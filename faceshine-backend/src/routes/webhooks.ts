@@ -39,9 +39,9 @@ function verifyShopifyHmac(req: Request): boolean {
 }
 
 /**
- * Orders paid → award points
- * - Default: only when financial_status === "paid"
- * - Override in dev with ALLOW_NONPAID=1 to accept Shopify test payloads
+ * Orders sync + loyalty write
+ * - Valid statuses for this store: "paid" and "pending"
+ * - Skip non-order / invalid lifecycle statuses (voided/refunded/cancelled/failed)
  *
  * NOTE: Your app mounts:
  *   app.use("/webhooks/shopify", express.raw({ type: "application/json" }));
@@ -68,15 +68,16 @@ r.post("/", async (req: Request, res: Response) => {
             financial_status: order.financial_status,
         });
 
-        // Require strictly "paid" for order_paid creation.
+        // Accept store-valid order lifecycle statuses for sync/save.
         const status = String(order.financial_status || "").toLowerCase();
-        if (status !== "paid") {
-            opInfo("[webhook] skipped_not_paid", {
+        const validStatuses = new Set(["paid", "pending"]);
+        if (!validStatuses.has(status)) {
+            opInfo("[webhook] skipped_invalid_status", {
                 topic,
                 orderId: order.id,
                 financialStatus: status,
             });
-            return res.status(200).send("ignored: not paid");
+            return res.status(200).send("ignored: unsupported financial_status");
         }
 
         // Identify the customer
@@ -219,17 +220,19 @@ r.post("/", async (req: Request, res: Response) => {
                         meta,
                     },
                 });
-                opInfo("[webhook] order_paid_saved", {
+                opInfo("[webhook] order_synced_saved", {
                     topic,
                     orderId: order.id,
                     userId: user.id,
                     points,
+                    financialStatus: status,
                 });
             } catch (e) {
-                opInfo("[webhook] order_paid_save_failed", {
+                opInfo("[webhook] order_sync_save_failed", {
                     topic,
                     orderId: order.id,
                     userId: user.id,
+                    financialStatus: status,
                 });
                 safeError("[webhook] loyalty save failed", e);
                 throw e;
