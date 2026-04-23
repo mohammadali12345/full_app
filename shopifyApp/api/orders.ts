@@ -62,6 +62,15 @@ export interface OrdersResponse {
     orders: Order[];
 }
 
+type MyOrdersCacheEntry = {
+    timestamp: number;
+    data: OrdersResponse;
+};
+
+const MY_ORDERS_CACHE_TTL_MS = 5000;
+const myOrdersInFlight = new Map<string, Promise<OrdersResponse>>();
+const myOrdersCache = new Map<string, MyOrdersCacheEntry>();
+
 export interface CheckoutLineItem {
     variantId: string;
     quantity: number;
@@ -127,7 +136,26 @@ export async function getMyOrders(params?: {
     if (params?.first) queryParams.append('first', params.first.toString());
 
     const url = `${endpoints.orders.myOrders}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    return apiFetch<OrdersResponse>(url);
+    const now = Date.now();
+    const cached = myOrdersCache.get(url);
+    if (cached && now - cached.timestamp < MY_ORDERS_CACHE_TTL_MS) {
+        return cached.data;
+    }
+
+    const inFlight = myOrdersInFlight.get(url);
+    if (inFlight) return inFlight;
+
+    const request = apiFetch<OrdersResponse>(url)
+        .then((data) => {
+            myOrdersCache.set(url, { timestamp: Date.now(), data });
+            return data;
+        })
+        .finally(() => {
+            myOrdersInFlight.delete(url);
+        });
+
+    myOrdersInFlight.set(url, request);
+    return request;
 }
 
 export async function getOrder(id: string): Promise<Order> {
