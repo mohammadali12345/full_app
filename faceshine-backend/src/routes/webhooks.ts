@@ -61,6 +61,12 @@ r.post("/", async (req: Request, res: Response) => {
         }
         opInfo("[webhook] hmac_valid", { topic });
 
+        const supportedTopics = new Set(["orders/paid", "orders/create"]);
+        if (!supportedTopics.has(topic)) {
+            opInfo("[webhook] skipped_unsupported_topic", { topic });
+            return res.status(200).send("ignored: unsupported topic");
+        }
+
         const order = JSON.parse((req.body as Buffer).toString("utf8"));
         opInfo("[webhook] parsed", {
             topic,
@@ -243,7 +249,7 @@ r.post("/", async (req: Request, res: Response) => {
 
         return res.status(200).send("ok");
     } catch (e) {
-        safeError("[webhook] orders-paid failed", e);
+        safeError("[webhook] order-sync failed", e);
         return res.status(500).send("error");
     }
 });
