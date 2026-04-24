@@ -378,9 +378,15 @@ export default function Push() {
     try {
       let data: Record<string, unknown>;
       if (actionType === "product") {
+        const selected = productOptions.find((p) => p.id === productId);
+        const selectedId = selected?.id?.trim() || productId.trim();
+        if (!selectedId.startsWith("gid://shopify/Product/")) {
+          alert("Selected product ID is invalid. Please re-select a product from the list.");
+          return;
+        }
         data = {
           destination: "product",
-          productId: productId.trim(),
+          productId: selectedId,
           ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
         };
       } else if (actionType === "collection") {
@@ -399,6 +405,10 @@ export default function Push() {
           category,
           ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
         };
+      }
+
+      if (actionType === "product") {
+        console.log("[Push][product] validated payload", data);
       }
 
       await api.post("/admin/push/broadcast", {

@@ -15,6 +15,25 @@ const ADMIN_API_URL = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}`;
 
 const r = Router();
 
+function normalizeProductGid(raw: unknown): string | null {
+    if (typeof raw !== "string") return null;
+    const v = raw.trim();
+    if (!v) return null;
+    if (v.startsWith("gid://shopify/Product/")) return v;
+    if (/^\d+$/.test(v)) return `gid://shopify/Product/${v}`;
+    return null;
+}
+
+async function productExistsInShopify(productGid: string): Promise<boolean> {
+    const query = `
+        query ProductExists($id: ID!) {
+            product(id: $id) { id }
+        }
+    `;
+    const data = await sf<{ product: { id: string } | null }>(query, { id: productGid });
+    return !!data.product?.id;
+}
+
 // Helper function to query Admin API GraphQL (for inventory data)
 async function adminGraphQL<T = any>(
     query: string,
@@ -497,6 +516,32 @@ r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
 /** Push: broadcast to all registered devices */
 r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody), async (req, res) => {
     const { title, body, data } = req.body as { title: string; body: string; data?: Record<string, unknown> };
+    const payloadData: Record<string, unknown> = data && typeof data === "object" ? { ...data } : {};
+
+    if (payloadData.destination === "product") {
+        const normalized = normalizeProductGid(payloadData.productId);
+        if (!normalized) {
+            return res.status(400).json({
+                error: "Invalid productId for product push. Expected Shopify Product GID.",
+            });
+        }
+
+        try {
+            const exists = await productExistsInShopify(normalized);
+            if (!exists) {
+                return res.status(400).json({
+                    error: "Product does not exist in Shopify. Push was not sent.",
+                });
+            }
+        } catch {
+            return res.status(502).json({
+                error: "Unable to verify product in Shopify. Push was not sent.",
+            });
+        }
+
+        payloadData.productId = normalized;
+        devInfo("[admin.push/broadcast] product payload validated", { productId: normalized });
+    }
 
     const tokens = await prisma.deviceToken.findMany({
         where: {
@@ -522,7 +567,7 @@ r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody),
     for (let i = 0; i < expoTokens.length; i += chunkSize) {
         const batch = expoTokens.slice(i, i + chunkSize);
         try {
-            const resPush = await sendPush(batch, { title, body, data });
+            const resPush = await sendPush(batch, { title, body, data: payloadData });
             results.push(resPush);
             const tickets: ExpoPushTicket[] = Array.isArray(resPush.data) ? resPush.data : [];
             if (tickets.length === 0) {
