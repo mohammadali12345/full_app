@@ -318,6 +318,7 @@ export default function Push() {
   const loadCollectionOptions = async (opts?: { search?: string; after?: string | null; reset?: boolean }) => {
     try {
       setLoadingCollections(true);
+      console.log("[Push][collection] search value", opts?.search ?? "");
       const res = await api.get<{
         collections?: CollectionOption[];
         pageInfo?: CursorPageInfo;
@@ -328,7 +329,9 @@ export default function Push() {
           after: opts?.after || undefined,
         },
       });
+      console.log("[Push][collection] API response", res.data);
       const incoming = Array.isArray(res.data?.collections) ? res.data.collections : [];
+      console.log("[Push][collection] collections count", incoming.length);
       setCollectionOptions((prev) => {
         if (opts?.reset) return incoming;
         const seen = new Set(prev.map((c) => c.id));
@@ -739,7 +742,7 @@ export default function Push() {
                   {loadingCollections ? (
                     <div className="p-3 text-sm text-gray-500">Loading collections...</div>
                   ) : filteredCollections.length === 0 ? (
-                    <div className="p-3 text-sm text-gray-500">No collections match your search.</div>
+                    <div className="p-3 text-sm text-gray-500">No collections found</div>
                   ) : (
                     filteredCollections.map((c) => (
                       <button
@@ -748,6 +751,7 @@ export default function Push() {
                         onClick={() => {
                           setCollectionHandle(c.handle);
                           setCollectionSearch(c.title);
+                          if (c.image) setImageUrl(c.image);
                         }}
                         className={`w-full text-left p-3 hover:bg-gray-50 transition-colors ${collectionHandle === c.handle ? "bg-blue-50" : ""}`}
                       >

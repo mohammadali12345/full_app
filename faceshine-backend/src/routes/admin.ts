@@ -259,6 +259,7 @@ r.get("/collections", auth, adminOnly, async (req, res) => {
         const first = Number.isFinite(firstRaw) ? Math.min(Math.max(Math.floor(firstRaw), 1), 250) : 20;
         const after = typeof req.query.after === "string" && req.query.after.trim() ? req.query.after.trim() : null;
         const search = typeof req.query.search === "string" && req.query.search.trim() ? req.query.search.trim() : null;
+        const shopifyQuery = search ? `title:*${search.replace(/"/g, "").trim()}*` : null;
 
         const query = `
             query GetCollections($first: Int!, $after: String, $query: String) {
@@ -270,6 +271,15 @@ r.get("/collections", auth, adminOnly, async (req, res) => {
                             title
                             image {
                                 url
+                            }
+                            products(first: 1) {
+                                edges {
+                                    node {
+                                        featuredImage {
+                                            url
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -283,23 +293,70 @@ r.get("/collections", auth, adminOnly, async (req, res) => {
 
         const data = await adminGraphQL<{
             collections: {
-                edges: Array<{ node: { id: string; handle: string; title: string; image: { url: string } | null } }>;
+                edges: Array<{
+                    node: {
+                        id: string;
+                        handle: string;
+                        title: string;
+                        image: { url: string } | null;
+                        products: {
+                            edges: Array<{ node: { featuredImage: { url: string } | null } }>;
+                        };
+                    };
+                }>;
                 pageInfo: { hasNextPage: boolean; endCursor: string };
             };
-        }>(query, { first, after, query: search });
+        }>(query, { first, after, query: shopifyQuery });
+
+        let collections = data.collections.edges.map((e) => ({
+            id: e.node.id,
+            handle: e.node.handle,
+            title: e.node.title,
+            image:
+                e.node.image?.url ||
+                e.node.products?.edges?.[0]?.node?.featuredImage?.url ||
+                null,
+        }));
+        let pageInfo: { hasNextPage: boolean; endCursor: string | null } = {
+            hasNextPage: data.collections.pageInfo.hasNextPage,
+            endCursor: data.collections.pageInfo.endCursor ?? null,
+        };
+
+        // Fallback for stores/API versions where GraphQL collection search can behave unexpectedly.
+        if (collections.length === 0 && !after) {
+            const params = new URLSearchParams();
+            params.set("limit", String(Math.min(first, 250)));
+            if (search) params.set("title", search);
+            const restRes = await fetch(`${ADMIN_API_URL}/custom_collections.json?${params.toString()}`, {
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Shopify-Access-Token": ADMIN_TOKEN,
+                },
+            });
+            if (restRes.ok) {
+                const restJson = (await restRes.json()) as {
+                    custom_collections?: Array<{
+                        id: number;
+                        title: string;
+                        handle: string;
+                        image?: { src?: string | null } | null;
+                    }>;
+                };
+                const rows = Array.isArray(restJson.custom_collections) ? restJson.custom_collections : [];
+                collections = rows.map((c) => ({
+                    id: `gid://shopify/Collection/${c.id}`,
+                    title: c.title,
+                    handle: c.handle,
+                    image: c.image?.src || null,
+                }));
+                pageInfo = { hasNextPage: false, endCursor: null };
+            }
+        }
 
         res.json(
             {
-                collections: data.collections.edges.map((e) => ({
-                    id: e.node.id,
-                    handle: e.node.handle,
-                    title: e.node.title,
-                    image: e.node.image?.url || null,
-                })),
-                pageInfo: {
-                    hasNextPage: data.collections.pageInfo.hasNextPage,
-                    endCursor: data.collections.pageInfo.endCursor ?? null,
-                },
+                collections,
+                pageInfo,
             }
         );
     } catch (err) {
