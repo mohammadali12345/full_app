@@ -435,7 +435,13 @@ export default function Push() {
       alert("Notification sent successfully!");
     } catch (error) {
       console.error("Failed to send notification:", error);
-      alert("Failed to send notification");
+      const backendError = (error as any)?.response?.data;
+      console.error("Push backend error response:", backendError);
+      alert(
+        backendError?.error
+          ? `Failed to send notification: ${backendError.error}`
+          : "Failed to send notification"
+      );
     }
   };
 

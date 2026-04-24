@@ -6,7 +6,7 @@ import { sendPush, type ExpoPushTicket } from "../lib/push";
 import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { adminPushBroadcastBody } from "../validation/bodies";
-import { devInfo } from "../lib/runtimeGuard";
+import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -517,30 +517,66 @@ r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
 r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody), async (req, res) => {
     const { title, body, data } = req.body as { title: string; body: string; data?: Record<string, unknown> };
     const payloadData: Record<string, unknown> = data && typeof data === "object" ? { ...data } : {};
+    const destination =
+        typeof payloadData.destination === "string" ? payloadData.destination : undefined;
+    const productId =
+        typeof payloadData.productId === "string" ? payloadData.productId : undefined;
+    const collectionHandle =
+        typeof payloadData.collectionHandle === "string" ? payloadData.collectionHandle : undefined;
+
+    opInfo("[admin.push/broadcast] incoming", {
+        title,
+        bodyPreview: body?.slice(0, 120),
+        data: payloadData,
+        destination,
+        productId,
+        collectionHandle,
+    });
 
     if (payloadData.destination === "product") {
+        const originalProductId = payloadData.productId;
         const normalized = normalizeProductGid(payloadData.productId);
         if (!normalized) {
             return res.status(400).json({
                 error: "Invalid productId for product push. Expected Shopify Product GID.",
+                details: {
+                    destination: payloadData.destination,
+                    productId: originalProductId ?? null,
+                    normalizedProductId: null,
+                    reason: "invalid_product_id_format",
+                },
             });
         }
 
+        let verificationResult: "exists" | "not_found" | "verification_error" = "verification_error";
         try {
             const exists = await productExistsInShopify(normalized);
-            if (!exists) {
-                return res.status(400).json({
-                    error: "Product does not exist in Shopify. Push was not sent.",
-                });
-            }
-        } catch {
-            return res.status(502).json({
-                error: "Unable to verify product in Shopify. Push was not sent.",
+            verificationResult = exists ? "exists" : "not_found";
+        } catch (err) {
+            safeError("[admin.push/broadcast] product verification failed", err);
+            verificationResult = "verification_error";
+        }
+
+        if (verificationResult !== "exists") {
+            opInfo("[push][product] verification_failed_but_sending", {
+                originalProductId,
+                normalizedProductId: normalized,
+                verificationResult,
+            });
+        } else {
+            opInfo("[push][product] verification_ok", {
+                originalProductId,
+                normalizedProductId: normalized,
+                verificationResult,
             });
         }
 
         payloadData.productId = normalized;
-        devInfo("[admin.push/broadcast] product payload validated", { productId: normalized });
+        devInfo("[admin.push/broadcast] product payload validated", {
+            originalProductId,
+            normalizedProductId: normalized,
+            verificationResult,
+        });
     }
 
     const tokens = await prisma.deviceToken.findMany({
