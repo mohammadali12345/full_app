@@ -27,6 +27,16 @@ function isHttpUrl(v: string | undefined): v is string {
   return !!v && /^https?:\/\//i.test(v);
 }
 
+function normalizeProductId(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const v = raw.trim();
+  if (!v) return undefined;
+  if (v.startsWith("gid://shopify/Product/")) return v;
+  const idMatch = v.match(/(\d{4,})$/);
+  if (idMatch?.[1]) return `gid://shopify/Product/${idMatch[1]}`;
+  return v;
+}
+
 function openProduct(
   router: ReturnType<typeof useRouter>,
   productId: string
@@ -82,7 +92,9 @@ async function routeNotificationTap(router: RouterType, notification: Notificati
       : undefined;
 
   const destination = pickString(data.destination, data.screen, data.route, data.target)?.toLowerCase();
-  const productId = pickString(data.productId, data.productGid, data.id, data.itemId);
+  const productId = normalizeProductId(
+    pickString(data.productId, data.productGid, data.id, data.itemId)
+  );
   const collectionHandle = pickString(data.collectionHandle, data.categoryHandle, data.handle, data.category);
   const webUrl = pickString(data.url, data.actionUrl, data.webUrl, data.deepLink);
   logger.debug("[Push] Notification tap payload parsed", {
