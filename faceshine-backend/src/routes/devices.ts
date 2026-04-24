@@ -33,6 +33,14 @@ r.post('/register', optionalAuth, validateBody(deviceRegisterBody), async (req, 
   const { expoToken, platform } = req.body as { expoToken: string; platform: string };
 
   try {
+    devInfo('[devices/register] incoming', {
+      platform,
+      tokenEmpty: !expoToken?.trim(),
+      tokenPrefix: expoToken?.slice(0, 10),
+      tokenSuffix: expoToken?.slice(-6),
+      hasAuthUser: Boolean(uid),
+    });
+
     // If user is logged in, use their userId
     // If not, use guest user ID
     const userId = uid || await getOrCreateGuestUser();

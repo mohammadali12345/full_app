@@ -21,11 +21,13 @@ export function PushBootstrap() {
       try {
         let pushPref: boolean | null = null;
         const loggedIn = !!tokens?.accessToken;
+        logger.debug("[PushBootstrap] flow_start", { loggedIn });
 
         if (loggedIn) {
           const u = await refreshUserRef.current();
           if (cancelled) return;
           pushPref = u?.pushNotificationsEnabled ?? true;
+          logger.debug("[PushBootstrap] user_push_pref", { pushPref });
         }
 
         if (cancelled) return;
@@ -35,7 +37,12 @@ export function PushBootstrap() {
           pushNotificationsEnabled: pushPref,
         });
         if (push) {
-          logger.log("[PushBootstrap] Device registered");
+          logger.log("[PushBootstrap] Device registered", {
+            deviceId: push.deviceId,
+            tokenEmpty: !push.expoToken?.trim(),
+          });
+        } else {
+          logger.debug("[PushBootstrap] Device registration skipped/not available");
         }
       } catch (e) {
         logger.error("[PushBootstrap] registration flow failed", e);

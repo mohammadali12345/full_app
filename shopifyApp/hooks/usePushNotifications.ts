@@ -14,6 +14,12 @@ function resolveExpoProjectId(): string | undefined {
   return fromEnv || undefined;
 }
 
+function tokenPreview(token: string): string {
+  if (!token) return "<empty>";
+  if (token.length <= 16) return token;
+  return `${token.slice(0, 10)}...${token.slice(-6)}`;
+}
+
 export async function getOrCreateDeviceId(): Promise<string> {
   const existing = await storage.get(KEYS.DEVICE_ID);
   if (existing) return existing;
@@ -48,15 +54,32 @@ export async function enablePushRegistration() {
     }
 
     if (!Device.isDevice) {
-      logger.debug("[Push] Skipping — simulator / non-device");
+      logger.debug("[Push] Skipping registration: simulator / non-device (real device required)");
       return null;
     }
 
     const deviceId = await getOrCreateDeviceId();
+    logger.debug("[Push] Registration started", {
+      platform: Platform.OS,
+      appOwnership: Constants.appOwnership,
+      deviceId,
+      isDevice: Device.isDevice,
+    });
 
     const perm = await Notifications.getPermissionsAsync();
+    logger.debug("[Push] Existing permission status", {
+      status: perm.status,
+      granted: perm.granted,
+      canAskAgain: perm.canAskAgain,
+    });
     if (perm.status !== "granted") {
+      logger.debug("[Push] Requesting push permission");
       const req = await Notifications.requestPermissionsAsync();
+      logger.debug("[Push] Permission request result", {
+        status: req.status,
+        granted: req.granted,
+        canAskAgain: req.canAskAgain,
+      });
       if (req.status !== "granted") {
         logger.debug("[Push] Permission not granted — continuing without push");
         return null;
@@ -64,17 +87,35 @@ export async function enablePushRegistration() {
     }
 
     const projectId = resolveExpoProjectId();
+    logger.debug("[Push] Resolving Expo projectId", { projectId: projectId ?? "<missing>" });
     const token = projectId
       ? await Notifications.getExpoPushTokenAsync({ projectId })
       : await Notifications.getExpoPushTokenAsync();
+    logger.debug("[Push] Expo token generated", {
+      tokenPreview: tokenPreview(token.data),
+      isEmpty: !token.data?.trim(),
+    });
+    if (!token.data?.trim()) {
+      logger.debug("[Push] Empty Expo token received; skipping backend registration");
+      return null;
+    }
 
     // Store expo token for unregistering later
     await storage.set("EXPO_TOKEN", token.data);
 
+    logger.debug("[Push] Sending token to backend /devices/register", {
+      deviceId,
+      platform: Platform.OS,
+      tokenPreview: tokenPreview(token.data),
+    });
     await registerDevice({
       deviceId,
       expoToken: token.data,
       platform: Platform.OS === "ios" ? "ios" : "android",
+    });
+    logger.debug("[Push] Backend register success", {
+      deviceId,
+      tokenPreview: tokenPreview(token.data),
     });
 
     return { deviceId, expoToken: token.data };

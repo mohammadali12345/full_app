@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as WebBrowser from "expo-web-browser";
+import { logger } from "@/utils/logger";
 
 type RouterType = ReturnType<typeof useRouter>;
 
@@ -84,11 +85,21 @@ async function routeNotificationTap(router: RouterType, notification: Notificati
   const productId = pickString(data.productId, data.productGid, data.id, data.itemId);
   const collectionHandle = pickString(data.collectionHandle, data.categoryHandle, data.handle, data.category);
   const webUrl = pickString(data.url, data.actionUrl, data.webUrl, data.deepLink);
+  logger.debug("[Push] Notification tap payload parsed", {
+    title,
+    hasMessage: Boolean(message),
+    destination,
+    productId,
+    collectionHandle,
+    webUrl,
+    receivedAt,
+  });
 
   if (
     productId &&
     (!destination || destination.includes("product") || destination.includes("item"))
   ) {
+    logger.debug("[Push] Notification routing -> product", { productId });
     openProduct(router, productId);
     return;
   }
@@ -97,11 +108,13 @@ async function routeNotificationTap(router: RouterType, notification: Notificati
     collectionHandle &&
     (!destination || destination.includes("collection") || destination.includes("category"))
   ) {
+    logger.debug("[Push] Notification routing -> collection", { collectionHandle });
     openCollection(router, collectionHandle);
     return;
   }
 
   if (isHttpUrl(webUrl)) {
+    logger.debug("[Push] Notification routing -> web", { webUrl });
     await WebBrowser.openBrowserAsync(webUrl);
     return;
   }
@@ -125,6 +138,10 @@ async function routeNotificationTap(router: RouterType, notification: Notificati
     ctaValue,
     ctaLabel,
   });
+  logger.debug("[Push] Notification routing -> fallback", {
+    ctaType,
+    ctaValue,
+  });
 }
 
 /** Handles notification taps (foreground/background) and cold-start open from a push. */
@@ -133,19 +150,49 @@ export function NotificationNavigationBridge() {
   const coldStartDone = useRef(false);
 
   useEffect(() => {
+    logger.debug("[Push] Notification listeners attached");
+
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {
         if (coldStartDone.current || !response?.notification) return;
         coldStartDone.current = true;
+        logger.debug("[Push] Cold-start notification response detected", {
+          actionIdentifier: response.actionIdentifier,
+          hasNotification: Boolean(response.notification),
+        });
         void routeNotificationTap(router, response.notification);
       })
       .catch(() => {});
 
+    const foregroundSub = Notifications.addNotificationReceivedListener((notification) => {
+      const data = asRecord(notification.request.content.data);
+      logger.debug("[Push] Foreground notification received", {
+        title: pickString(notification.request.content.title),
+        hasBody: Boolean(pickString(notification.request.content.body)),
+        destination: pickString(data.destination, data.screen, data.route, data.target),
+        productId: pickString(data.productId, data.productGid, data.id, data.itemId),
+        collectionHandle: pickString(data.collectionHandle, data.categoryHandle, data.handle, data.category),
+        webUrl: pickString(data.url, data.actionUrl, data.webUrl, data.deepLink),
+      });
+    });
+
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = asRecord(response.notification.request.content.data);
+      logger.debug("[Push] Notification tap response received", {
+        actionIdentifier: response.actionIdentifier,
+        destination: pickString(data.destination, data.screen, data.route, data.target),
+        productId: pickString(data.productId, data.productGid, data.id, data.itemId),
+        collectionHandle: pickString(data.collectionHandle, data.categoryHandle, data.handle, data.category),
+        webUrl: pickString(data.url, data.actionUrl, data.webUrl, data.deepLink),
+      });
       void routeNotificationTap(router, response.notification);
     });
 
-    return () => sub.remove();
+    return () => {
+      foregroundSub.remove();
+      sub.remove();
+      logger.debug("[Push] Notification listeners removed");
+    };
   }, [router]);
 
   return null;
