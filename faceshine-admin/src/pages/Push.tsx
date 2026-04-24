@@ -28,6 +28,8 @@ interface NotificationTemplate {
 }
 
 type PushActionType = "general" | "product" | "collection" | "external_url";
+type ProductOption = { id: string; title: string; image?: string | null };
+type CollectionOption = { id: string; handle: string; title: string };
 
 export default function Push() {
   const [notifications, setNotifications] = useState<PushNotification[]>([]);
@@ -46,11 +48,26 @@ export default function Push() {
   const [actionUrl, setActionUrl] = useState("");
   const [productId, setProductId] = useState("");
   const [collectionHandle, setCollectionHandle] = useState("");
+  const [productOptions, setProductOptions] = useState<ProductOption[]>([]);
+  const [collectionOptions, setCollectionOptions] = useState<CollectionOption[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  const [loadingCollections, setLoadingCollections] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+  const [collectionSearch, setCollectionSearch] = useState("");
 
   useEffect(() => {
     loadNotifications();
     loadTemplates();
   }, []);
+
+  useEffect(() => {
+    if (actionType === "product" && productOptions.length === 0) {
+      void loadProductOptions();
+    }
+    if (actionType === "collection" && collectionOptions.length === 0) {
+      void loadCollectionOptions();
+    }
+  }, [actionType]);
 
   const loadNotifications = async () => {
     try {
@@ -252,6 +269,34 @@ export default function Push() {
     ]);
   };
 
+  const loadProductOptions = async () => {
+    try {
+      setLoadingProducts(true);
+      const res = await api.get<ProductOption[]>("/admin/products");
+      setProductOptions(
+        Array.isArray(res.data)
+          ? res.data.map((p) => ({ id: p.id, title: p.title, image: p.image ?? null }))
+          : []
+      );
+    } catch (error) {
+      console.error("Failed to load product options:", error);
+    } finally {
+      setLoadingProducts(false);
+    }
+  };
+
+  const loadCollectionOptions = async () => {
+    try {
+      setLoadingCollections(true);
+      const res = await api.get<CollectionOption[]>("/admin/collections");
+      setCollectionOptions(Array.isArray(res.data) ? res.data : []);
+    } catch (error) {
+      console.error("Failed to load collection options:", error);
+    } finally {
+      setLoadingCollections(false);
+    }
+  };
+
   const sendNotification = async () => {
     if (!title || !message) {
       alert("Please fill in title and message");
@@ -371,6 +416,31 @@ export default function Push() {
       default: return 'All Users';
     }
   };
+
+  const selectedProduct = productOptions.find((p) => p.id === productId);
+  const selectedCollection = collectionOptions.find((c) => c.handle === collectionHandle);
+
+  const filteredProducts = productOptions
+    .filter((p) => p.title.toLowerCase().includes(productSearch.trim().toLowerCase()))
+    .slice(0, 8);
+  const filteredCollections = collectionOptions
+    .filter((c) =>
+      `${c.title} ${c.handle}`.toLowerCase().includes(collectionSearch.trim().toLowerCase())
+    )
+    .slice(0, 10);
+
+  const destinationLabel =
+    actionType === "product"
+      ? selectedProduct
+        ? `Product: ${selectedProduct.title}`
+        : "Product"
+      : actionType === "collection"
+        ? selectedCollection
+          ? `Collection: ${selectedCollection.title}`
+          : "Collection"
+        : actionType === "external_url"
+          ? "External URL"
+          : "General / fallback";
 
   return (
     <div className="space-y-6">
@@ -507,20 +577,71 @@ export default function Push() {
             </div>
 
             {actionType === "product" ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">productId / productGid *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Select product *</label>
                   <input
                     type="text"
-                    value={productId}
-                    onChange={(e) => setProductId(e.target.value)}
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="gid://shopify/Product/1234567890"
+                    placeholder="Search product by name"
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    Product push requires real Shopify product GID/id.
+                    Product push requires real Shopify product GID/id (stored automatically after selection).
                   </p>
                 </div>
+
+                <div className="border border-gray-200 rounded-lg divide-y max-h-64 overflow-y-auto bg-white">
+                  {loadingProducts ? (
+                    <div className="p-3 text-sm text-gray-500">Loading products...</div>
+                  ) : filteredProducts.length === 0 ? (
+                    <div className="p-3 text-sm text-gray-500">No products match your search.</div>
+                  ) : (
+                    filteredProducts.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setProductId(p.id);
+                          setProductSearch(p.title);
+                          if (p.image) setImageUrl(p.image);
+                        }}
+                        className={`w-full text-left p-3 hover:bg-gray-50 transition-colors ${productId === p.id ? "bg-blue-50" : ""}`}
+                      >
+                        <div className="flex items-center gap-3">
+                          {p.image ? (
+                            <img src={p.image} alt={p.title} className="w-10 h-10 rounded object-cover border border-gray-200" />
+                          ) : (
+                            <div className="w-10 h-10 rounded bg-gray-100 border border-gray-200" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-gray-900 truncate">{p.title}</div>
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                {selectedProduct ? (
+                  <div className="flex items-center justify-between gap-3 text-xs text-gray-600">
+                    <div>
+                      Selected product: <span className="font-medium text-gray-900">{selectedProduct.title}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProductId("");
+                        setProductSearch("");
+                      }}
+                      className="text-blue-600 hover:text-blue-700 font-medium"
+                    >
+                      Clear selected product
+                    </button>
+                  </div>
+                ) : null}
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Image URL (Optional)</label>
                   <input
@@ -535,20 +656,62 @@ export default function Push() {
             ) : null}
 
             {actionType === "collection" ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">collectionHandle *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Select collection *</label>
                   <input
                     type="text"
-                    value={collectionHandle}
-                    onChange={(e) => setCollectionHandle(e.target.value)}
+                    value={collectionSearch}
+                    onChange={(e) => setCollectionSearch(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="summer-collection"
+                    placeholder="Search collection by name"
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    Collection push requires Shopify collection handle, not title.
+                    Collection push requires Shopify collection handle, not title (stored automatically after selection).
                   </p>
                 </div>
+
+                <div className="border border-gray-200 rounded-lg divide-y max-h-64 overflow-y-auto bg-white">
+                  {loadingCollections ? (
+                    <div className="p-3 text-sm text-gray-500">Loading collections...</div>
+                  ) : filteredCollections.length === 0 ? (
+                    <div className="p-3 text-sm text-gray-500">No collections match your search.</div>
+                  ) : (
+                    filteredCollections.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setCollectionHandle(c.handle);
+                          setCollectionSearch(c.title);
+                        }}
+                        className={`w-full text-left p-3 hover:bg-gray-50 transition-colors ${collectionHandle === c.handle ? "bg-blue-50" : ""}`}
+                      >
+                        <div className="text-sm font-medium text-gray-900">{c.title}</div>
+                        <div className="text-xs text-gray-500 mt-1">Handle: {c.handle}</div>
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                {selectedCollection ? (
+                  <div className="flex items-center justify-between gap-3 text-xs text-gray-600">
+                    <div>
+                      Selected collection: <span className="font-medium text-gray-900">{selectedCollection.title}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCollectionHandle("");
+                        setCollectionSearch("");
+                      }}
+                      className="text-blue-600 hover:text-blue-700 font-medium"
+                    >
+                      Clear selected collection
+                    </button>
+                  </div>
+                ) : null}
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Image URL (Optional)</label>
                   <input
@@ -604,6 +767,38 @@ export default function Push() {
 
             <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
               Scheduled sends are not supported; use <span className="font-medium text-gray-800">Send now</span> only.
+            </div>
+
+            <div className="rounded-lg border border-gray-200 bg-white p-4">
+              <p className="text-sm font-medium text-gray-900 mb-3">Notification preview</p>
+              <div className="flex items-start gap-3">
+                {imageUrl ? (
+                  <img src={imageUrl} alt="preview" className="w-14 h-14 rounded object-cover border border-gray-200" />
+                ) : (
+                  <div className="w-14 h-14 rounded bg-gray-100 border border-gray-200" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-gray-900 truncate">
+                    {title || "Notification title"}
+                  </div>
+                  <div className="text-sm text-gray-600 mt-1">
+                    {message || "Notification message preview"}
+                  </div>
+                  <div className="text-xs text-gray-500 mt-2">
+                    Destination: {destinationLabel}
+                  </div>
+                  {actionType === "product" && selectedProduct ? (
+                    <div className="text-xs text-gray-500 mt-1">
+                      Selected product: {selectedProduct.title}
+                    </div>
+                  ) : null}
+                  {actionType === "collection" && selectedCollection ? (
+                    <div className="text-xs text-gray-500 mt-1">
+                      Selected collection: {selectedCollection.title}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
             </div>
 
             <div className="flex items-center gap-4">

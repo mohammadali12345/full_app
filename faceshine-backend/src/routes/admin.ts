@@ -151,6 +151,9 @@ r.get("/products", auth, adminOnly, async (req, res) => {
                             id
                             title
                             handle
+                            featuredImage {
+                                url
+                            }
                             publishedAt
                             createdAt
                             variants(first: 250) {
@@ -187,6 +190,7 @@ r.get("/products", auth, adminOnly, async (req, res) => {
                             id: string;
                             title: string;
                             handle: string;
+                            featuredImage: { url: string } | null;
                             publishedAt: string | null;
                             createdAt: string;
                             variants: {
@@ -234,6 +238,7 @@ r.get("/products", auth, adminOnly, async (req, res) => {
             return {
                 id: edge.node.id,
                 title: edge.node.title,
+                image: edge.node.featuredImage?.url || null,
                 price: price,
                 sku: firstVariant?.sku || null,
                 inventory: totalInventory,
@@ -246,6 +251,57 @@ r.get("/products", auth, adminOnly, async (req, res) => {
     } catch (err) {
         console.error("[/admin/products] failed");
         res.status(500).json({ error: "Failed to fetch products" });
+    }
+});
+
+/** Collections list from Shopify */
+r.get("/collections", auth, adminOnly, async (_req, res) => {
+    try {
+        const query = `
+            query GetCollections($first: Int!, $after: String) {
+                collections(first: $first, after: $after) {
+                    edges {
+                        node {
+                            id
+                            handle
+                            title
+                        }
+                    }
+                    pageInfo {
+                        hasNextPage
+                        endCursor
+                    }
+                }
+            }
+        `;
+
+        let allCollections: Array<{ id: string; handle: string; title: string }> = [];
+        let hasNextPage = true;
+        let after: string | undefined;
+
+        while (hasNextPage) {
+            const data = await adminGraphQL<{
+                collections: {
+                    edges: Array<{ node: { id: string; handle: string; title: string } }>;
+                    pageInfo: { hasNextPage: boolean; endCursor: string };
+                };
+            }>(query, { first: 250, after });
+
+            allCollections.push(...data.collections.edges.map((e) => e.node));
+            hasNextPage = data.collections.pageInfo.hasNextPage;
+            after = data.collections.pageInfo.endCursor;
+        }
+
+        res.json(
+            allCollections.map((c) => ({
+                id: c.id,
+                handle: c.handle,
+                title: c.title,
+            }))
+        );
+    } catch (err) {
+        console.error("[/admin/collections] failed");
+        res.status(500).json({ error: "Failed to fetch collections" });
     }
 });
 
