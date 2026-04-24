@@ -21,7 +21,10 @@
         "NSCameraUsageDescription": "We need access to your camera to allow you to take photos for product reviews.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "3"
+      "buildNumber": "3",
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "android": {
       "newArchEnabled": true,
@@ -35,8 +38,12 @@
       "permissions": [
         "CAMERA",
         "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "CAMERA",
+        "RECEIVE_BOOT_COMPLETED",
         "VIBRATE"
-      ]
+      ],
+      "runtimeVersion": "1.0.0"
     },
     "web": {
       "bundler": "metro",
@@ -68,6 +75,9 @@
         "projectId": "5105cf4e-ff8d-4e9f-b604-2c7b1fd89347"
       }
     },
-    "owner": "moh-55"
+    "owner": "moh-55",
+    "updates": {
+      "url": "https://u.expo.dev/5105cf4e-ff8d-4e9f-b604-2c7b1fd89347"
+    }
   }
 }

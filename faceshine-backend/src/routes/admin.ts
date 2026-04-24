@@ -165,6 +165,100 @@ r.get("/products", auth, adminOnly, async (req, res) => {
         const first = Number.isFinite(firstRaw) ? Math.min(Math.max(Math.floor(firstRaw), 1), 250) : 20;
         const afterCursor = typeof req.query.after === "string" && req.query.after.trim() ? req.query.after.trim() : null;
         const search = typeof req.query.search === "string" && req.query.search.trim() ? req.query.search.trim() : null;
+        const storefrontOnly =
+            req.query.storefrontOnly === "1" ||
+            req.query.storefrontOnly === "true" ||
+            req.query.forPush === "1" ||
+            req.query.forPush === "true";
+
+        /**
+         * Push picker / mobile-aligned catalog: same Storefront `products` connection the app uses.
+         * Excludes draft/archived (never returned here) and products not for sale on this storefront.
+         */
+        if (storefrontOnly) {
+            const sfListQuery = `
+                query StorefrontProductsForPushPicker($first: Int!, $after: String, $query: String) {
+                    products(first: $first, after: $after, query: $query) {
+                        edges {
+                            node {
+                                id
+                                title
+                                handle
+                                availableForSale
+                                priceRange {
+                                    minVariantPrice {
+                                        amount
+                                        currencyCode
+                                    }
+                                }
+                                images(first: 1) {
+                                    edges {
+                                        node {
+                                            url
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        pageInfo {
+                            hasNextPage
+                            endCursor
+                        }
+                    }
+                }
+            `;
+            const esc = search ? search.replace(/\\/g, "\\\\").replace(/"/g, '\\"') : "";
+            const searchFilter =
+                search && search.length
+                    ? `available_for_sale:true title:*${esc}*`
+                    : "available_for_sale:true";
+            const data = await sf<{
+                products: {
+                    edges: Array<{
+                        node: {
+                            id: string;
+                            title: string;
+                            handle: string;
+                            availableForSale: boolean;
+                            priceRange: { minVariantPrice: { amount: string; currencyCode: string } };
+                            images: { edges: Array<{ node: { url: string } }> };
+                        };
+                    }>;
+                    pageInfo: { hasNextPage: boolean; endCursor: string | null };
+                };
+            }>(sfListQuery, {
+                first,
+                after: afterCursor,
+                query: searchFilter,
+            });
+
+            const products = data.products.edges
+                .map((e) => e.node)
+                .filter((node) => node.availableForSale)
+                .map((node) => {
+                    const image = node.images?.edges?.[0]?.node?.url ?? null;
+                    const price = parseFloat(node.priceRange?.minVariantPrice?.amount || "0");
+                    return {
+                        id: node.id,
+                        title: node.title,
+                        handle: node.handle,
+                        image,
+                        price,
+                        sku: null as string | null,
+                        inventory: null as number | null,
+                        status: "active" as const,
+                    };
+                });
+
+            res.json({
+                products,
+                pageInfo: {
+                    hasNextPage: data.products.pageInfo.hasNextPage,
+                    endCursor: data.products.pageInfo.endCursor ?? null,
+                },
+            });
+            return;
+        }
 
         const query = `
             query GetProducts($first: Int!, $after: String, $query: String) {

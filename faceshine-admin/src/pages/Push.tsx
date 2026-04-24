@@ -290,6 +290,7 @@ export default function Push() {
           search: opts?.search?.trim() || undefined,
           first: 20,
           after: opts?.after || undefined,
+          storefrontOnly: true,
         },
       });
       const incoming = Array.isArray(res.data?.products) ? res.data.products : [];
@@ -645,6 +646,13 @@ export default function Push() {
 
             {actionType === "product" ? (
               <div className="space-y-3">
+                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-950">
+                  <p className="font-medium text-blue-900">Mobile app catalog</p>
+                  <p className="text-blue-900/90 mt-0.5">
+                    Only published products available to the mobile app can be used for push notifications.
+                    Draft, archived, or not-for-sale items are not listed here.
+                  </p>
+                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Select product *</label>
                   <input
@@ -655,7 +663,8 @@ export default function Push() {
                     placeholder="Search product by name"
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    Product push requires real Shopify product GID/id (stored automatically after selection).
+                    Products are loaded from the Storefront API (same source as the app). The selected item&apos;s
+                    Shopify product GID is stored automatically when you pick a row.
                   </p>
                 </div>
 

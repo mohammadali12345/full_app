@@ -41,10 +41,16 @@ function openProduct(
   router: ReturnType<typeof useRouter>,
   productId: string
 ) {
-  router.push({
-    pathname: "/(tabs)/product-details",
-    params: { id: productId, from: "notification", returnTo: "/(tabs)/index" },
-  });
+  const route = {
+    pathname: "/(tabs)/product-details" as const,
+    params: {
+      id: productId,
+      from: "notification",
+      returnTo: "/(tabs)/index",
+    },
+  };
+  console.log("[Push OTA debug] final route (router.push)", JSON.stringify(route));
+  router.push(route);
 }
 
 function openCollection(router: ReturnType<typeof useRouter>, handle: string) {
@@ -92,9 +98,13 @@ async function routeNotificationTap(router: RouterType, notification: Notificati
       : undefined;
 
   const destination = pickString(data.destination, data.screen, data.route, data.target)?.toLowerCase();
-  const productId = normalizeProductId(
-    pickString(data.productId, data.productGid, data.id, data.itemId)
+  const rawProductId = pickString(
+    data.productId,
+    data.productGid,
+    data.id,
+    data.itemId
   );
+  const productId = normalizeProductId(rawProductId);
   const collectionHandle = pickString(data.collectionHandle, data.categoryHandle, data.handle, data.category);
   const webUrl = pickString(data.url, data.actionUrl, data.webUrl, data.deepLink);
   logger.debug("[Push] Notification tap payload parsed", {
@@ -111,6 +121,8 @@ async function routeNotificationTap(router: RouterType, notification: Notificati
     productId &&
     (!destination || destination.includes("product") || destination.includes("item"))
   ) {
+    console.log("[Push OTA debug] productId (raw from payload)", rawProductId ?? "(none)");
+    console.log("[Push OTA debug] productId (normalized)", productId);
     logger.debug("[Push] Notification routing -> product", { productId });
     openProduct(router, productId);
     return;
