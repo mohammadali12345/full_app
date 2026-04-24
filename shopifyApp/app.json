@@ -16,12 +16,12 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.faceshine.app",
-      "buildNumber": "2",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "We need access to your photo library to allow you to share product images.",
         "NSCameraUsageDescription": "We need access to your camera to allow you to take photos for product reviews.",
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "buildNumber": "2"
     },
     "android": {
       "newArchEnabled": true,

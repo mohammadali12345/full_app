@@ -24,6 +24,7 @@ import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import StartupSplash from '@/components/StartupSplash';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -47,7 +48,7 @@ export default function RootLayout() {
     ...FontAwesome.font,
   });
 
-  const [showWelcome, setShowWelcome] = useState(true); // Manage Welcome screen
+  const [showStartupSplash, setShowStartupSplash] = useState(true);
 
   useEffect(() => {
     if (error) throw error;
@@ -56,16 +57,19 @@ export default function RootLayout() {
   useEffect(() => {
     if (loaded) {
       SplashScreen.hideAsync();
-      setTimeout(() => setShowWelcome(false), 3000); // Wait 3 sec then move to tabs
+      const timer = setTimeout(() => setShowStartupSplash(false), 3000);
+      return () => clearTimeout(timer);
     }
   }, [loaded]);
 
   if (!loaded) return null;
 
-  return <RootLayoutNav showWelcome={showWelcome} />;
+  if (showStartupSplash) return <StartupSplash />;
+
+  return <RootLayoutNav />;
 }
 
-function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
+function RootLayoutNav() {
   const lightTheme = {
     ...DefaultTheme,
     colors: {
@@ -90,13 +94,12 @@ function RootLayoutNav({ showWelcome }: { showWelcome: boolean }) {
                 <ThemeProvider value={lightTheme}>
                   <OfflineBanner />
                   <Stack
-                    initialRouteName={showWelcome ? 'welcome' : '(tabs)'}
+                    initialRouteName="(tabs)"
                     screenOptions={{
                       headerShown: false,
                       contentStyle: { backgroundColor: APP_SCREEN_BACKGROUND },
                     }}
                   >
-                    <Stack.Screen name="welcome" />
                     <Stack.Screen name="login" />
                     <Stack.Screen name="signup" />
                     <Stack.Screen name="notification-detail" />
