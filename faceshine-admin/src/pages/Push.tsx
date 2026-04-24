@@ -27,6 +27,8 @@ interface NotificationTemplate {
   priority?: 'high' | 'normal' | 'low';
 }
 
+type PushActionType = "general" | "product" | "collection" | "external_url";
+
 export default function Push() {
   const [notifications, setNotifications] = useState<PushNotification[]>([]);
   const [templates, setTemplates] = useState<NotificationTemplate[]>([]);
@@ -39,8 +41,11 @@ export default function Push() {
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [category, setCategory] = useState<'promotion' | 'order' | 'loyalty' | 'general' | 'abandoned_cart' | 'back_in_stock' | 'flash_sale' | 'birthday' | 'anniversary' | 'review_request'>('general');
   const [priority, setPriority] = useState<'high' | 'normal' | 'low'>('normal');
+  const [actionType, setActionType] = useState<PushActionType>("general");
   const [imageUrl, setImageUrl] = useState("");
   const [actionUrl, setActionUrl] = useState("");
+  const [productId, setProductId] = useState("");
+  const [collectionHandle, setCollectionHandle] = useState("");
 
   useEffect(() => {
     loadNotifications();
@@ -253,17 +258,51 @@ export default function Push() {
       return;
     }
 
+    if (actionType === "product" && !productId.trim()) {
+      alert("Please provide productId or productGid");
+      return;
+    }
+
+    if (actionType === "collection" && !collectionHandle.trim()) {
+      alert("Please provide collection handle");
+      return;
+    }
+
+    if (actionType === "external_url" && !actionUrl.trim()) {
+      alert("Please provide action URL");
+      return;
+    }
+
     try {
+      let data: Record<string, unknown>;
+      if (actionType === "product") {
+        data = {
+          destination: "product",
+          productId: productId.trim(),
+          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
+        };
+      } else if (actionType === "collection") {
+        data = {
+          destination: "collection",
+          collectionHandle: collectionHandle.trim(),
+          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
+        };
+      } else if (actionType === "external_url") {
+        data = {
+          actionUrl: actionUrl.trim(),
+          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
+        };
+      } else {
+        data = {
+          category,
+          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
+        };
+      }
+
       await api.post("/admin/push/broadcast", {
         title,
         body: message,
-        data: {
-          category,
-          priority,
-          actionUrl,
-          imageUrl,
-          audience: targetUsers
-        }
+        data,
       });
 
       // Reset form
@@ -272,8 +311,11 @@ export default function Push() {
       setTargetUsers('all');
       setCategory('general');
       setPriority('normal');
+      setActionType('general');
       setImageUrl("");
       setActionUrl("");
+      setProductId("");
+      setCollectionHandle("");
       setSelectedTemplate("");
 
       await loadNotifications();
@@ -405,6 +447,20 @@ export default function Push() {
             </div>
 
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Push action type</label>
+              <select
+                value={actionType}
+                onChange={(e) => setActionType(e.target.value as PushActionType)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="general">General / fallback</option>
+                <option value="product">Product</option>
+                <option value="collection">Collection</option>
+                <option value="external_url">External URL</option>
+              </select>
+            </div>
+
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Message *</label>
               <textarea
                 value={message}
@@ -450,29 +506,101 @@ export default function Push() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Action URL (Optional)</label>
-                <input
-                  type="url"
-                  value={actionUrl}
-                  onChange={(e) => setActionUrl(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="https://example.com/deep-link"
-                />
+            {actionType === "product" ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">productId / productGid *</label>
+                  <input
+                    type="text"
+                    value={productId}
+                    onChange={(e) => setProductId(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="gid://shopify/Product/1234567890"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Product push requires real Shopify product GID/id.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Image URL (Optional)</label>
+                  <input
+                    type="url"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="https://example.com/image.jpg"
+                  />
+                </div>
               </div>
+            ) : null}
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Image URL (Optional)</label>
-                <input
-                  type="url"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="https://example.com/image.jpg"
-                />
+            {actionType === "collection" ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">collectionHandle *</label>
+                  <input
+                    type="text"
+                    value={collectionHandle}
+                    onChange={(e) => setCollectionHandle(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="summer-collection"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Collection push requires Shopify collection handle, not title.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Image URL (Optional)</label>
+                  <input
+                    type="url"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="https://example.com/image.jpg"
+                  />
+                </div>
               </div>
-            </div>
+            ) : null}
+
+            {actionType === "external_url" ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Action URL *</label>
+                  <input
+                    type="url"
+                    value={actionUrl}
+                    onChange={(e) => setActionUrl(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="https://example.com/deep-link"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Image URL (Optional)</label>
+                  <input
+                    type="url"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="https://example.com/image.jpg"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {actionType === "general" ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Image URL (Optional)</label>
+                  <input
+                    type="url"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="https://example.com/image.jpg"
+                  />
+                </div>
+              </div>
+            ) : null}
 
             <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
               Scheduled sends are not supported; use <span className="font-medium text-gray-800">Send now</span> only.
