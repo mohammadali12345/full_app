@@ -20,7 +20,9 @@
     };
 
     export const listProducts = (q?: { search?: string; status?: string }) =>
-    api.get<ProductRow[]>("/admin/products", { params: q }).then(r => r.data);
+    api
+        .get<{ products?: ProductRow[] } | ProductRow[]>("/admin/products", { params: q })
+        .then((r) => (Array.isArray(r.data) ? r.data : r.data.products ?? []));
 
     export const getProduct = (id: string) =>
     api.get<ProductRow & { description?: string; images?: string[] }>(`/admin/products/${id}`).then(r => r.data);

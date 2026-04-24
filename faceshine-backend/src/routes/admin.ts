@@ -142,10 +142,14 @@ r.post("/products/sync", auth, adminOnly, async (req, res) => {
 /** Products list from Shopify */
 r.get("/products", auth, adminOnly, async (req, res) => {
     try {
-        // Use Admin API to get inventory quantities
+        const firstRaw = Number(req.query.first ?? req.query.limit ?? 20);
+        const first = Number.isFinite(firstRaw) ? Math.min(Math.max(Math.floor(firstRaw), 1), 250) : 20;
+        const afterCursor = typeof req.query.after === "string" && req.query.after.trim() ? req.query.after.trim() : null;
+        const search = typeof req.query.search === "string" && req.query.search.trim() ? req.query.search.trim() : null;
+
         const query = `
-            query GetProducts($first: Int!, $after: String) {
-                products(first: $first, after: $after) {
+            query GetProducts($first: Int!, $after: String, $query: String) {
+                products(first: $first, after: $after, query: $query) {
                     edges {
                         node {
                             id
@@ -155,7 +159,6 @@ r.get("/products", auth, adminOnly, async (req, res) => {
                                 url
                             }
                             publishedAt
-                            createdAt
                             variants(first: 250) {
                                 edges {
                                     node {
@@ -177,48 +180,36 @@ r.get("/products", auth, adminOnly, async (req, res) => {
             }
         `;
 
-        let allProducts: any[] = [];
-        let hasNextPage = true;
-        let after: string | undefined;
-
-        // Fetch all products with pagination (max 250 per request)
-        while (hasNextPage) {
-            const data = await adminGraphQL<{
-                products: {
-                    edges: Array<{
-                        node: {
-                            id: string;
-                            title: string;
-                            handle: string;
-                            featuredImage: { url: string } | null;
-                            publishedAt: string | null;
-                            createdAt: string;
-                            variants: {
-                                edges: Array<{
-                                    node: {
-                                        id: string;
-                                        price: string;
-                                        sku: string | null;
-                                        inventoryQuantity: number | null;
-                                        inventoryPolicy: string;
-                                    };
-                                }>;
-                            };
+        const data = await adminGraphQL<{
+            products: {
+                edges: Array<{
+                    node: {
+                        id: string;
+                        title: string;
+                        handle: string;
+                        featuredImage: { url: string } | null;
+                        publishedAt: string | null;
+                        variants: {
+                            edges: Array<{
+                                node: {
+                                    id: string;
+                                    price: string;
+                                    sku: string | null;
+                                    inventoryQuantity: number | null;
+                                    inventoryPolicy: string;
+                                };
+                            }>;
                         };
-                    }>;
-                    pageInfo: {
-                        hasNextPage: boolean;
-                        endCursor: string;
                     };
+                }>;
+                pageInfo: {
+                    hasNextPage: boolean;
+                    endCursor: string;
                 };
-            }>(query, { first: 250, after });
+            };
+        }>(query, { first, after: afterCursor, query: search });
 
-            allProducts.push(...data.products.edges);
-            hasNextPage = data.products.pageInfo.hasNextPage;
-            after = data.products.pageInfo.endCursor;
-        }
-
-        const products = allProducts.map((edge: any) => {
+        const products = data.products.edges.map((edge: any) => {
             const variants = edge.node.variants.edges.map((e: any) => e.node);
             const firstVariant = variants[0];
 
@@ -238,16 +229,23 @@ r.get("/products", auth, adminOnly, async (req, res) => {
             return {
                 id: edge.node.id,
                 title: edge.node.title,
+                handle: edge.node.handle,
                 image: edge.node.featuredImage?.url || null,
                 price: price,
                 sku: firstVariant?.sku || null,
                 inventory: totalInventory,
                 status: edge.node.publishedAt ? 'active' : 'draft',
-                createdAt: edge.node.createdAt,
             };
         });
 
-        res.json(products);
+        res.json({
+            products,
+            pageInfo: {
+                hasNextPage: data.products.pageInfo.hasNextPage,
+                endCursor: data.products.pageInfo.endCursor ?? null,
+            },
+        });
+        return;
     } catch (err) {
         console.error("[/admin/products] failed");
         res.status(500).json({ error: "Failed to fetch products" });
@@ -255,16 +253,24 @@ r.get("/products", auth, adminOnly, async (req, res) => {
 });
 
 /** Collections list from Shopify */
-r.get("/collections", auth, adminOnly, async (_req, res) => {
+r.get("/collections", auth, adminOnly, async (req, res) => {
     try {
+        const firstRaw = Number(req.query.first ?? req.query.limit ?? 20);
+        const first = Number.isFinite(firstRaw) ? Math.min(Math.max(Math.floor(firstRaw), 1), 250) : 20;
+        const after = typeof req.query.after === "string" && req.query.after.trim() ? req.query.after.trim() : null;
+        const search = typeof req.query.search === "string" && req.query.search.trim() ? req.query.search.trim() : null;
+
         const query = `
-            query GetCollections($first: Int!, $after: String) {
-                collections(first: $first, after: $after) {
+            query GetCollections($first: Int!, $after: String, $query: String) {
+                collections(first: $first, after: $after, query: $query) {
                     edges {
                         node {
                             id
                             handle
                             title
+                            image {
+                                url
+                            }
                         }
                     }
                     pageInfo {
@@ -275,29 +281,26 @@ r.get("/collections", auth, adminOnly, async (_req, res) => {
             }
         `;
 
-        let allCollections: Array<{ id: string; handle: string; title: string }> = [];
-        let hasNextPage = true;
-        let after: string | undefined;
-
-        while (hasNextPage) {
-            const data = await adminGraphQL<{
-                collections: {
-                    edges: Array<{ node: { id: string; handle: string; title: string } }>;
-                    pageInfo: { hasNextPage: boolean; endCursor: string };
-                };
-            }>(query, { first: 250, after });
-
-            allCollections.push(...data.collections.edges.map((e) => e.node));
-            hasNextPage = data.collections.pageInfo.hasNextPage;
-            after = data.collections.pageInfo.endCursor;
-        }
+        const data = await adminGraphQL<{
+            collections: {
+                edges: Array<{ node: { id: string; handle: string; title: string; image: { url: string } | null } }>;
+                pageInfo: { hasNextPage: boolean; endCursor: string };
+            };
+        }>(query, { first, after, query: search });
 
         res.json(
-            allCollections.map((c) => ({
-                id: c.id,
-                handle: c.handle,
-                title: c.title,
-            }))
+            {
+                collections: data.collections.edges.map((e) => ({
+                    id: e.node.id,
+                    handle: e.node.handle,
+                    title: e.node.title,
+                    image: e.node.image?.url || null,
+                })),
+                pageInfo: {
+                    hasNextPage: data.collections.pageInfo.hasNextPage,
+                    endCursor: data.collections.pageInfo.endCursor ?? null,
+                },
+            }
         );
     } catch (err) {
         console.error("[/admin/collections] failed");

@@ -28,8 +28,9 @@ interface NotificationTemplate {
 }
 
 type PushActionType = "general" | "product" | "collection" | "external_url";
-type ProductOption = { id: string; title: string; image?: string | null };
-type CollectionOption = { id: string; handle: string; title: string };
+type ProductOption = { id: string; title: string; handle: string; image?: string | null; status?: string };
+type CollectionOption = { id: string; handle: string; title: string; image?: string | null };
+type CursorPageInfo = { hasNextPage: boolean; endCursor: string | null };
 
 export default function Push() {
   const [notifications, setNotifications] = useState<PushNotification[]>([]);
@@ -54,6 +55,8 @@ export default function Push() {
   const [loadingCollections, setLoadingCollections] = useState(false);
   const [productSearch, setProductSearch] = useState("");
   const [collectionSearch, setCollectionSearch] = useState("");
+  const [productPageInfo, setProductPageInfo] = useState<CursorPageInfo>({ hasNextPage: false, endCursor: null });
+  const [collectionPageInfo, setCollectionPageInfo] = useState<CursorPageInfo>({ hasNextPage: false, endCursor: null });
 
   useEffect(() => {
     loadNotifications();
@@ -61,13 +64,20 @@ export default function Push() {
   }, []);
 
   useEffect(() => {
-    if (actionType === "product" && productOptions.length === 0) {
-      void loadProductOptions();
-    }
-    if (actionType === "collection" && collectionOptions.length === 0) {
-      void loadCollectionOptions();
-    }
-  }, [actionType]);
+    if (actionType !== "product") return;
+    const timer = setTimeout(() => {
+      void loadProductOptions({ search: productSearch, reset: true });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [actionType, productSearch]);
+
+  useEffect(() => {
+    if (actionType !== "collection") return;
+    const timer = setTimeout(() => {
+      void loadCollectionOptions({ search: collectionSearch, reset: true });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [actionType, collectionSearch]);
 
   const loadNotifications = async () => {
     try {
@@ -269,29 +279,73 @@ export default function Push() {
     ]);
   };
 
-  const loadProductOptions = async () => {
+  const loadProductOptions = async (opts?: { search?: string; after?: string | null; reset?: boolean }) => {
     try {
       setLoadingProducts(true);
-      const res = await api.get<ProductOption[]>("/admin/products");
-      setProductOptions(
-        Array.isArray(res.data)
-          ? res.data.map((p) => ({ id: p.id, title: p.title, image: p.image ?? null }))
-          : []
-      );
+      const res = await api.get<{
+        products?: ProductOption[];
+        pageInfo?: CursorPageInfo;
+      }>("/admin/products", {
+        params: {
+          search: opts?.search?.trim() || undefined,
+          first: 20,
+          after: opts?.after || undefined,
+        },
+      });
+      const incoming = Array.isArray(res.data?.products) ? res.data.products : [];
+      setProductOptions((prev) => {
+        if (opts?.reset) return incoming;
+        const seen = new Set(prev.map((p) => p.id));
+        const merged = [...prev];
+        for (const row of incoming) {
+          if (!seen.has(row.id)) merged.push(row);
+        }
+        return merged;
+      });
+      setProductPageInfo({
+        hasNextPage: Boolean(res.data?.pageInfo?.hasNextPage),
+        endCursor: res.data?.pageInfo?.endCursor ?? null,
+      });
     } catch (error) {
       console.error("Failed to load product options:", error);
+      if (opts?.reset) setProductOptions([]);
+      setProductPageInfo({ hasNextPage: false, endCursor: null });
     } finally {
       setLoadingProducts(false);
     }
   };
 
-  const loadCollectionOptions = async () => {
+  const loadCollectionOptions = async (opts?: { search?: string; after?: string | null; reset?: boolean }) => {
     try {
       setLoadingCollections(true);
-      const res = await api.get<CollectionOption[]>("/admin/collections");
-      setCollectionOptions(Array.isArray(res.data) ? res.data : []);
+      const res = await api.get<{
+        collections?: CollectionOption[];
+        pageInfo?: CursorPageInfo;
+      }>("/admin/collections", {
+        params: {
+          search: opts?.search?.trim() || undefined,
+          first: 20,
+          after: opts?.after || undefined,
+        },
+      });
+      const incoming = Array.isArray(res.data?.collections) ? res.data.collections : [];
+      setCollectionOptions((prev) => {
+        if (opts?.reset) return incoming;
+        const seen = new Set(prev.map((c) => c.id));
+        const merged = [...prev];
+        for (const row of incoming) {
+          if (!seen.has(row.id)) merged.push(row);
+        }
+        return merged;
+      });
+      setCollectionPageInfo({
+        hasNextPage: Boolean(res.data?.pageInfo?.hasNextPage),
+        endCursor: res.data?.pageInfo?.endCursor ?? null,
+      });
     } catch (error) {
       console.error("Failed to load collection options:", error);
+      if (opts?.reset) setCollectionOptions([]);
+      setCollectionPageInfo({ hasNextPage: false, endCursor: null });
     } finally {
       setLoadingCollections(false);
     }
@@ -420,14 +474,8 @@ export default function Push() {
   const selectedProduct = productOptions.find((p) => p.id === productId);
   const selectedCollection = collectionOptions.find((c) => c.handle === collectionHandle);
 
-  const filteredProducts = productOptions
-    .filter((p) => p.title.toLowerCase().includes(productSearch.trim().toLowerCase()))
-    .slice(0, 8);
-  const filteredCollections = collectionOptions
-    .filter((c) =>
-      `${c.title} ${c.handle}`.toLowerCase().includes(collectionSearch.trim().toLowerCase())
-    )
-    .slice(0, 10);
+  const filteredProducts = productOptions;
+  const filteredCollections = collectionOptions;
 
   const destinationLabel =
     actionType === "product"
@@ -617,12 +665,28 @@ export default function Push() {
                           )}
                           <div className="min-w-0">
                             <div className="text-sm font-medium text-gray-900 truncate">{p.title}</div>
+                            <div className="text-xs text-gray-500 truncate mt-0.5">{p.handle}</div>
                           </div>
                         </div>
                       </button>
                     ))
                   )}
                 </div>
+                {productPageInfo.hasNextPage ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void loadProductOptions({
+                        search: productSearch,
+                        after: productPageInfo.endCursor,
+                        reset: false,
+                      })
+                    }
+                    className="text-sm text-blue-600 hover:text-blue-700 font-medium self-start"
+                  >
+                    Load more products
+                  </button>
+                ) : null}
 
                 {selectedProduct ? (
                   <div className="flex items-center justify-between gap-3 text-xs text-gray-600">
@@ -687,12 +751,36 @@ export default function Push() {
                         }}
                         className={`w-full text-left p-3 hover:bg-gray-50 transition-colors ${collectionHandle === c.handle ? "bg-blue-50" : ""}`}
                       >
-                        <div className="text-sm font-medium text-gray-900">{c.title}</div>
-                        <div className="text-xs text-gray-500 mt-1">Handle: {c.handle}</div>
+                        <div className="flex items-center gap-3">
+                          {c.image ? (
+                            <img src={c.image} alt={c.title} className="w-10 h-10 rounded object-cover border border-gray-200" />
+                          ) : (
+                            <div className="w-10 h-10 rounded bg-gray-100 border border-gray-200" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-gray-900 truncate">{c.title}</div>
+                            <div className="text-xs text-gray-500 mt-1">Handle: {c.handle}</div>
+                          </div>
+                        </div>
                       </button>
                     ))
                   )}
                 </div>
+                {collectionPageInfo.hasNextPage ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void loadCollectionOptions({
+                        search: collectionSearch,
+                        after: collectionPageInfo.endCursor,
+                        reset: false,
+                      })
+                    }
+                    className="text-sm text-blue-600 hover:text-blue-700 font-medium self-start"
+                  >
+                    Load more collections
+                  </button>
+                ) : null}
 
                 {selectedCollection ? (
                   <div className="flex items-center justify-between gap-3 text-xs text-gray-600">
