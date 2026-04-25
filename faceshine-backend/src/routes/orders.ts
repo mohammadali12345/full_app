@@ -137,11 +137,7 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
           orders(first: $first, sortKey: CREATED_AT, reverse: true) {
             edges {
               node {
-                id
-                name
                 createdAt
-                displayFulfillmentStatus
-                displayFinancialStatus
                 totalPriceSet {
                   shopMoney {
                     amount
@@ -154,8 +150,13 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
                       id
                       title
                       quantity
+                      product {
+                        title
+                        featuredImage {
+                          url
+                        }
+                      }
                       variant {
-                        id
                         title
                         image {
                           url
@@ -189,32 +190,27 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
           amount: "0",
           currencyCode: currency,
         };
+        const lineItems = (node.lineItems?.edges ?? []).map((item: any) => {
+          const n = item.node;
+          const v = n.variant;
+          const money = n.originalUnitPriceSet?.shopMoney;
+          return {
+            productTitle: n.product?.title ?? n.title ?? "",
+            variantTitle: v?.title ?? "",
+            imageUrl: v?.image?.url ?? n.product?.featuredImage?.url ?? null,
+            quantity: Number(n.quantity ?? 0),
+            price: {
+              amount: money?.amount ?? "0",
+              currencyCode: money?.currencyCode ?? currency,
+            },
+          };
+        });
+
         return {
-          id: node.id,
-          name: node.name,
           createdAt: node.createdAt,
+          itemCount: lineItems.reduce((sum: number, li: any) => sum + (Number(li.quantity) || 0), 0),
           totalPrice,
-          fulfillmentStatus: String(node.displayFulfillmentStatus ?? ""),
-          financialStatus: String(node.displayFinancialStatus ?? ""),
-          lineItems: (node.lineItems?.edges ?? []).map((item: any) => {
-            const n = item.node;
-            const v = n.variant;
-            const money = n.originalUnitPriceSet?.shopMoney;
-            return {
-              id: n.id,
-              title: n.title,
-              quantity: n.quantity,
-              variant: {
-                id: v?.id ?? "",
-                title: v?.title ?? "",
-                image: v?.image?.url,
-                price: {
-                  amount: money?.amount ?? "0",
-                  currencyCode: money?.currencyCode ?? currency,
-                },
-              },
-            };
-          }),
+          lineItems,
         };
       }) ?? [];
     opInfo("[/orders/my-orders] fetched", {

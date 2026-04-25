@@ -2,58 +2,22 @@ import { apiFetch } from "./http";
 import { endpoints } from "@/config/endpoints";
 
 export interface OrderLineItem {
-    id: string;
-    title: string;
+    productTitle: string;
+    variantTitle?: string;
+    imageUrl?: string | null;
     quantity: number;
-    variant: {
-        id: string;
-        title: string;
-        image?: string;
-        price: {
-            amount: string;
-            currencyCode: string;
-        };
+    price: {
+        amount: string;
+        currencyCode: string;
     };
 }
 
 export interface Order {
-    id: string;
-    name: string;
     createdAt: string;
-    updatedAt?: string;
+    itemCount: number;
     totalPrice: {
         amount: string;
         currencyCode: string;
-    };
-    subtotalPrice?: {
-        amount: string;
-        currencyCode: string;
-    };
-    totalTax?: {
-        amount: string;
-        currencyCode: string;
-    };
-    fulfillmentStatus: string;
-    financialStatus: string;
-    shippingAddress?: {
-        firstName?: string;
-        lastName?: string;
-        address1?: string;
-        address2?: string;
-        city?: string;
-        province?: string;
-        country?: string;
-        zip?: string;
-    };
-    billingAddress?: {
-        firstName?: string;
-        lastName?: string;
-        address1?: string;
-        address2?: string;
-        city?: string;
-        province?: string;
-        country?: string;
-        zip?: string;
     };
     lineItems: OrderLineItem[];
 }
@@ -158,6 +122,7 @@ export async function getMyOrders(params?: {
     return request;
 }
 
-export async function getOrder(id: string): Promise<Order> {
-    return apiFetch<Order>(endpoints.orders.byId(id));
+export async function getOrder(id: string): Promise<any> {
+    return apiFetch<any>(endpoints.orders.byId(id));
 }
+

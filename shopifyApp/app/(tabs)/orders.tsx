@@ -43,6 +43,58 @@ const styles = StyleSheet.create({
         marginHorizontal: 8,
     },
     headerMeta: { fontSize: 14, fontWeight: '600', color: MUTED },
+    orderCard: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: BORDER,
+        padding: 14,
+        marginBottom: 12,
+    },
+    orderTopRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    orderDate: { fontSize: 13, color: MUTED, fontWeight: '500' },
+    orderTotal: { fontSize: 16, color: TEXT, fontWeight: '800' },
+    itemCountBadge: {
+        backgroundColor: '#F3F4F6',
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+    },
+    itemCountText: { fontSize: 12, color: '#374151', fontWeight: '600' },
+    lineItemRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        borderTopWidth: 1,
+        borderTopColor: '#F3F4F6',
+    },
+    lineItemImageWrap: {
+        width: 56,
+        height: 56,
+        borderRadius: 12,
+        backgroundColor: '#F9FAFB',
+        borderWidth: 1,
+        borderColor: '#E5E7EB',
+        overflow: 'hidden',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    lineItemImage: { width: '100%', height: '100%' },
+    lineItemBody: { flex: 1, marginLeft: 12, marginRight: 8 },
+    lineItemTitle: { fontSize: 14, fontWeight: '700', color: TEXT },
+    lineItemVariant: { fontSize: 12, color: MUTED, marginTop: 2 },
+    lineItemMeta: { fontSize: 12, color: '#4B5563', marginTop: 4 },
+    lineItemPrice: { fontSize: 14, fontWeight: '700', color: TEXT },
+    emptyStateWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 56 },
+    emptyTitle: { fontSize: 20, fontWeight: '700', color: TEXT, marginTop: 14, marginBottom: 8, textAlign: 'center' },
+    emptySub: { fontSize: 14, color: MUTED, textAlign: 'center', marginBottom: 20 },
+    shopBtn: { backgroundColor: '#111827', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999 },
+    shopBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });
 
 const TAB_BACK_ROUTES = ['two', 'index', 'categories', 'wishlist', 'cart', 'rewards'] as const;
@@ -150,21 +202,6 @@ export default function OrdersScreen() {
         });
     }, [user?.id, isStoreLinked, orders.length]);
 
-    const getStatusColor = (status: string) => {
-        switch (status.toLowerCase()) {
-            case 'paid':
-                return '#10B981';
-            case 'pending':
-                return '#F59E0B';
-            case 'fulfilled':
-                return '#3B82F6';
-            case 'cancelled':
-                return '#EF4444';
-            default:
-                return '#6B7280';
-        }
-    };
-
     const formatDate = (dateString: string) => {
         return new Date(dateString).toLocaleDateString('en-US', {
             year: 'numeric',
@@ -265,101 +302,70 @@ export default function OrdersScreen() {
                         </Text>
                     </View>
                 ) : orders.length === 0 ? (
-                    <View className="flex-1 justify-center items-center py-20">
+                    <View style={styles.emptyStateWrap}>
                         <FontAwesome name="shopping-bag" size={64} color="#D1D5DB" />
-                        <Text className="text-xl font-semibold text-gray-500 mt-4 mb-2">
-                            No orders yet
+                        <Text style={styles.emptyTitle}>
+                            You don't have any orders yet.
                         </Text>
-                        <Text className="text-gray-400 text-center mb-6">
-                            Start shopping to see your orders here
+                        <Text style={styles.emptySub}>
+                            Your FaceShine purchases will appear here once you place an order.
                         </Text>
                         <TouchableOpacity
                             onPress={() => router.push('/(tabs)/categories')}
-                            className="bg-blue-500 px-6 py-3 rounded-full"
+                            style={styles.shopBtn}
                         >
-                            <Text className="text-white font-semibold">Start Shopping</Text>
+                            <Text style={styles.shopBtnText}>Start Shopping</Text>
                         </TouchableOpacity>
                     </View>
                 ) : (
-                    <View className="space-y-4">
-                        {orders.map((order) => (
-                            <TouchableOpacity
-                                key={order.id}
-                                onPress={() => router.push({
-                                    pathname: '/(tabs)/order-details',
-                                    params: { orderId: order.id }
-                                })}
-                                className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm"
-                            >
-                                {/* Order Header */}
-                                <View className="flex-row justify-between items-start mb-3">
-                                    <View>
-                                        <Text className="text-lg font-semibold text-gray-900">
-                                            {order.name}
-                                        </Text>
-                                        <Text className="text-gray-500 text-sm">
-                                            {formatDate(order.createdAt)}
+                    <View>
+                        {orders.map((order, orderIndex) => (
+                            <View key={`${order.createdAt}-${orderIndex}`} style={styles.orderCard}>
+                                <View style={styles.orderTopRow}>
+                                    <Text style={styles.orderDate}>{formatDate(order.createdAt)}</Text>
+                                    <View style={styles.itemCountBadge}>
+                                        <Text style={styles.itemCountText}>
+                                            {order.itemCount} item{order.itemCount !== 1 ? 's' : ''}
                                         </Text>
                                     </View>
-                                    <View className="items-end">
-                                        <Text className="text-lg font-bold text-gray-900">
-                                            ${order.totalPrice.amount} {order.totalPrice.currencyCode}
-                                        </Text>
-                                        <View
-                                            className="px-2 py-1 rounded-full mt-1"
-                                            style={{ backgroundColor: getStatusColor(order.financialStatus) + '20' }}
-                                        >
-                                            <Text
-                                                className="text-xs font-medium capitalize"
-                                                style={{ color: getStatusColor(order.financialStatus) }}
-                                            >
-                                                {order.financialStatus}
-                                            </Text>
+                                </View>
+
+                                {order.lineItems.map((item, itemIndex) => (
+                                    <View
+                                        key={`${item.productTitle}-${item.variantTitle ?? ''}-${itemIndex}`}
+                                        style={styles.lineItemRow}
+                                    >
+                                        <View style={styles.lineItemImageWrap}>
+                                            {item.imageUrl ? (
+                                                <Image source={{ uri: item.imageUrl }} style={styles.lineItemImage} resizeMode="cover" />
+                                            ) : (
+                                                <FontAwesome name="image" size={16} color="#9CA3AF" />
+                                            )}
                                         </View>
-                                    </View>
-                                </View>
-
-                                {/* Order Items Preview */}
-                                <View className="border-t border-gray-100 pt-3">
-                                    <Text className="text-sm text-gray-600 mb-2">
-                                        {order.lineItems.length} item{order.lineItems.length !== 1 ? 's' : ''}
-                                    </Text>
-                                    <View className="flex-row">
-                                        {order.lineItems.slice(0, 3).map((item, index) => (
-                                            <View key={item.id} className="mr-2">
-                                                <View className="w-12 h-12 bg-gray-100 rounded-lg">
-                                                    {item.variant.image ? (
-                                                        <Image
-                                                            source={{ uri: item.variant.image }}
-                                                            style={{ width: 48, height: 48, borderRadius: 8 }}
-                                                            resizeMode="cover"
-                                                        />
-                                                    ) : (
-                                                        <View className="w-full h-full justify-center items-center">
-                                                            <FontAwesome name="image" size={16} color="#9CA3AF" />
-                                                        </View>
-                                                    )}
-                                                </View>
-                                            </View>
-                                        ))}
-                                        {order.lineItems.length > 3 && (
-                                            <View className="w-12 h-12 bg-gray-100 rounded-lg justify-center items-center">
-                                                <Text className="text-xs font-medium text-gray-600">
-                                                    +{order.lineItems.length - 3}
+                                        <View style={styles.lineItemBody}>
+                                            <Text style={styles.lineItemTitle} numberOfLines={2}>
+                                                {item.productTitle}
+                                            </Text>
+                                            {item.variantTitle && item.variantTitle.toLowerCase() !== 'default title' ? (
+                                                <Text style={styles.lineItemVariant} numberOfLines={1}>
+                                                    {item.variantTitle}
                                                 </Text>
-                                            </View>
-                                        )}
+                                            ) : null}
+                                            <Text style={styles.lineItemMeta}>Qty {item.quantity}</Text>
+                                        </View>
+                                        <Text style={styles.lineItemPrice}>
+                                            {item.price.currencyCode} {Number(item.price.amount || 0).toFixed(2)}
+                                        </Text>
                                     </View>
-                                </View>
+                                ))}
 
-                                {/* View Details */}
-                                <View className="flex-row justify-end mt-3 pt-3 border-t border-gray-100">
-                                    <TouchableOpacity className="flex-row items-center">
-                                        <Text className="text-blue-600 font-medium mr-1">View Details</Text>
-                                        <FontAwesome name="chevron-right" size={12} color="#2563EB" />
-                                    </TouchableOpacity>
+                                <View style={[styles.orderTopRow, { marginBottom: 0, marginTop: 8 }]}>
+                                    <Text style={styles.orderDate}>Total</Text>
+                                    <Text style={styles.orderTotal}>
+                                        {order.totalPrice.currencyCode} {Number(order.totalPrice.amount || 0).toFixed(2)}
+                                    </Text>
                                 </View>
-                            </TouchableOpacity>
+                            </View>
                         ))}
                     </View>
                 )}
