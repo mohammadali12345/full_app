@@ -138,7 +138,7 @@ export default function OrdersScreen() {
         try {
             const response = await getMyOrders({ first: 50 });
             console.log("ORDERS RESPONSE:", response);
-            setOrders(response.orders);
+            setOrders(Array.isArray(response.orders) ? response.orders : []);
         } catch (error) {
             logger.error('Failed to fetch orders:', error);
             Alert.alert('Error', 'Failed to load orders');

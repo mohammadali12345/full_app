@@ -34,7 +34,12 @@ export const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) =>
 
   const applyAuthUser = useCallback((u: AuthUser) => {
     setUser(u);
-    void storage.set(KEYS.USER, JSON.stringify(u));
+    const serialized = JSON.stringify(u);
+    if (!serialized || serialized === "undefined") {
+      void storage.del(KEYS.USER);
+      return;
+    }
+    void storage.set(KEYS.USER, serialized);
   }, []);
 
   const refreshUser = useCallback(async (): Promise<AuthUser | null> => {

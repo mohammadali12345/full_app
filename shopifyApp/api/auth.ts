@@ -5,6 +5,34 @@ import { storage, KEYS, clearAuthSessionStorage } from "@/utils/storage";
 import { meUserToAuthUser, type MeUser } from "@/api/users";
 import { unregisterDevice } from "@/api/push";
 
+async function writeJsonStorage(key: string, value: unknown): Promise<void> {
+  if (value == null) {
+    await storage.del(key);
+    return;
+  }
+  const serialized = JSON.stringify(value);
+  if (!serialized || serialized === "undefined") {
+    await storage.del(key);
+    return;
+  }
+  await storage.set(key, serialized);
+}
+
+async function parseJsonStorage<T>(key: string, raw: string | null): Promise<T | null> {
+  if (raw == null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "undefined") {
+    await storage.del(key);
+    return null;
+  }
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    await storage.del(key);
+    return null;
+  }
+}
+
 export async function loginWithShopify(params: {
   email: string; password: string;
 }) {
@@ -21,8 +49,10 @@ export async function loginWithShopify(params: {
     tokens: { accessToken: response.token },
   };
 
-  await storage.set(KEYS.TOKENS, JSON.stringify(session.tokens));
-  await storage.set(KEYS.USER, JSON.stringify(user));
+  await Promise.all([
+    writeJsonStorage(KEYS.TOKENS, session.tokens),
+    writeJsonStorage(KEYS.USER, user),
+  ]);
   return session;
 }
 
@@ -39,8 +69,10 @@ export async function signup(params: { email: string; password: string; name?: s
     tokens: { accessToken: response.token },
   };
 
-  await storage.set(KEYS.TOKENS, JSON.stringify(session.tokens));
-  await storage.set(KEYS.USER, JSON.stringify(user));
+  await Promise.all([
+    writeJsonStorage(KEYS.TOKENS, session.tokens),
+    writeJsonStorage(KEYS.USER, user),
+  ]);
   return session;
 }
 
@@ -48,7 +80,7 @@ export async function refreshTokens() {
   const session = await apiFetch<{ tokens: Tokens }>(endpoints.auth.refresh, {
     method: "POST",
   });
-  await storage.set(KEYS.TOKENS, JSON.stringify(session.tokens));
+  await writeJsonStorage(KEYS.TOKENS, session.tokens);
   return session.tokens;
 }
 
@@ -70,5 +102,9 @@ export async function getStoredSession(): Promise<{
   user: AuthUser | null; tokens: Tokens | null;
 }> {
   const [u, t] = await Promise.all([storage.get(KEYS.USER), storage.get(KEYS.TOKENS)]);
-  return { user: u ? JSON.parse(u) : null, tokens: t ? JSON.parse(t) : null };
+  const [user, tokens] = await Promise.all([
+    parseJsonStorage<AuthUser>(KEYS.USER, u),
+    parseJsonStorage<Tokens>(KEYS.TOKENS, t),
+  ]);
+  return { user, tokens };
 }
