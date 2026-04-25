@@ -21,7 +21,7 @@
         "NSCameraUsageDescription": "We need access to your camera to allow you to take photos for product reviews.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "3",
+      "buildNumber": "4",
       "runtimeVersion": {
         "policy": "appVersion"
       }

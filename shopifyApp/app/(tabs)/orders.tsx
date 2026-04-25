@@ -123,6 +123,7 @@ export default function OrdersScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [isStoreLinked, setIsStoreLinked] = useState(false);
+    const [apiExplicitNotLinked, setApiExplicitNotLinked] = useState(false);
     const ordersRequestInFlightRef = useRef(false);
     const lastLoadedKeyRef = useRef<string | null>(null);
 
@@ -137,8 +138,30 @@ export default function OrdersScreen() {
         ordersRequestInFlightRef.current = true;
         try {
             const response = await getMyOrders({ first: 50 });
-            console.log("ORDERS RESPONSE:", response);
-            setOrders(Array.isArray(response.orders) ? response.orders : []);
+            const nextOrders = Array.isArray(response?.orders) ? response.orders : [];
+            setOrders(nextOrders);
+
+            const responseAny = response as unknown as {
+                linkedShopifyCustomer?: boolean;
+                isLinked?: boolean;
+                linked?: boolean;
+            };
+            const explicitlyNotLinked =
+                responseAny?.linkedShopifyCustomer === false ||
+                responseAny?.isLinked === false ||
+                responseAny?.linked === false;
+
+            if (nextOrders.length > 0) {
+                setIsStoreLinked(true);
+                setApiExplicitNotLinked(false);
+            } else if (explicitlyNotLinked) {
+                setIsStoreLinked(false);
+                setApiExplicitNotLinked(true);
+            } else {
+                // No explicit "not linked" signal from API: show normal empty state.
+                setIsStoreLinked(true);
+                setApiExplicitNotLinked(false);
+            }
         } catch (error) {
             logger.error('Failed to fetch orders:', error);
             Alert.alert('Error', 'Failed to load orders');
@@ -146,11 +169,6 @@ export default function OrdersScreen() {
             setLoading(false);
             setRefreshing(false);
             ordersRequestInFlightRef.current = false;
-            console.log("ORDERS LOADING FINAL:", {
-                reason,
-                loading: false,
-                refreshing: false,
-            });
         }
     };
 
@@ -166,13 +184,6 @@ export default function OrdersScreen() {
         const loadKey = `${user.id}:${linked ? '1' : '0'}`;
         if (lastLoadedKeyRef.current === loadKey) return;
         lastLoadedKeyRef.current = loadKey;
-
-        if (!linked) {
-            setOrders([]);
-            setLoading(false);
-            setRefreshing(false);
-            return;
-        }
 
         setLoading(true);
             fetchOrders('initial_or_linked');
@@ -234,12 +245,6 @@ export default function OrdersScreen() {
         return null;
     }
 
-    console.log("ORDERS STATE:", {
-        isArray: Array.isArray(orders),
-        length: Array.isArray(orders) ? orders.length : -1,
-        orders,
-    });
-
     return (
         <View style={styles.screen}>
             <View style={[styles.header, { paddingTop: headerPadTop }]}>
@@ -259,8 +264,14 @@ export default function OrdersScreen() {
                 }
                 showsVerticalScrollIndicator={false}
             >
+                <Text style={{ color: 'red', fontSize: 14 }}>
+                    Orders count: {orders.length}
+                </Text>
+                <Text style={{ color: 'blue', fontSize: 10, marginTop: 6, marginBottom: 12 }}>
+                    {orders.length > 0 ? JSON.stringify(orders[0], null, 2) : "No orders"}
+                </Text>
 
-                {!isStoreLinked ? (
+                {apiExplicitNotLinked && orders.length === 0 ? (
                     <View
                         style={{
                             paddingVertical: 32,
@@ -326,7 +337,7 @@ export default function OrdersScreen() {
                             const safeDateLabel = safeCreatedAt ? formatDate(safeCreatedAt) : 'Date unavailable';
 
                             return (
-                            <View key={`${order.createdAt}-${orderIndex}`} style={styles.orderCard}>
+                            <View key={`${safeCreatedAt}-${orderIndex}`} style={styles.orderCard}>
                                 <View style={styles.orderTopRow}>
                                     <Text style={styles.orderDate}>{safeDateLabel}</Text>
                                     <View style={styles.itemCountBadge}>
@@ -336,7 +347,9 @@ export default function OrdersScreen() {
                                     </View>
                                 </View>
 
-                                {safeLineItems.map((item, itemIndex) => (
+                                {safeLineItems.length === 0 ? (
+                                    <Text style={[styles.lineItemMeta, { marginTop: 0 }]}>No items available for this order.</Text>
+                                ) : safeLineItems.map((item, itemIndex) => (
                                     <View
                                         key={`${item.productTitle}-${item.variantTitle ?? ''}-${itemIndex}`}
                                         style={styles.lineItemRow}
