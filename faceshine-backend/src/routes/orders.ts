@@ -147,7 +147,6 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
                 lineItems(first: 250) {
                   edges {
                     node {
-                      id
                       title
                       quantity
                       product {
