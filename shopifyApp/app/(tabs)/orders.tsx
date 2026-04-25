@@ -137,12 +137,6 @@ export default function OrdersScreen() {
         ordersRequestInFlightRef.current = true;
         try {
             const response = await getMyOrders({ first: 50 });
-            logger.debug('[orders] API response', {
-                reason,
-                userId: user?.id,
-                linkedLocal: hasShopifyCustomerLink(user),
-                responseOrdersLength: response.orders?.length ?? 0,
-            });
             setOrders(response.orders);
         } catch (error) {
             logger.error('Failed to fetch orders:', error);
@@ -163,11 +157,6 @@ export default function OrdersScreen() {
             const effectiveUser = refreshed ?? user;
             const linked = hasShopifyCustomerLink(effectiveUser);
             setIsStoreLinked(linked);
-            logger.debug('[orders] link check', {
-                userId: effectiveUser?.id,
-                linked,
-                source: refreshed ? 'refreshUser' : 'cachedUser',
-            });
         const loadKey = `${user.id}:${linked ? '1' : '0'}`;
         if (lastLoadedKeyRef.current === loadKey) return;
         lastLoadedKeyRef.current = loadKey;
@@ -193,14 +182,6 @@ export default function OrdersScreen() {
         setRefreshing(true);
         fetchOrders('pull_to_refresh');
     };
-
-    useEffect(() => {
-        logger.debug('[orders] mapped orders length before render', {
-            userId: user?.id,
-            isStoreLinked,
-            ordersLength: orders.length,
-        });
-    }, [user?.id, isStoreLinked, orders.length]);
 
     const formatDate = (dateString: string) => {
         return new Date(dateString).toLocaleDateString('en-US', {
@@ -246,8 +227,6 @@ export default function OrdersScreen() {
     if (!user) {
         return null;
     }
-
-    console.log("ORDERS STATE:", orders);
 
     return (
         <View style={styles.screen}>
@@ -322,7 +301,6 @@ export default function OrdersScreen() {
                 ) : (
                     <View>
                         {orders.map((order, orderIndex) => {
-                            console.log("ORDER:", order);
                             return (
                             <View key={`${order.createdAt}-${orderIndex}`} style={styles.orderCard}>
                                 <View style={styles.orderTopRow}>
@@ -349,19 +327,6 @@ export default function OrdersScreen() {
                                                 };
                                             };
                                             try {
-                                                console.log("LINE ITEM:", item);
-                                                console.log("LINE ITEM price fields:", {
-                                                    itemPrice: item.price,
-                                                    variantPrice: legacyItem.variant?.price,
-                                                    imageUrl: item.imageUrl,
-                                                    variantImage: legacyItem.variant?.image,
-                                                    productTitle: item.productTitle,
-                                                    title: legacyItem.title,
-                                                });
-                                                if (!item.price && !legacyItem.variant?.price) {
-                                                    console.error("MISSING PRICE:", item);
-                                                }
-
                                                 const safePrice = item.price ?? legacyItem.variant?.price;
                                                 const safeImage = item.imageUrl ?? legacyItem.variant?.image;
                                                 const safeTitle = item.productTitle ?? legacyItem.title ?? 'Product';
@@ -391,8 +356,7 @@ export default function OrdersScreen() {
                                         </Text>
                                                 </>
                                                 );
-                                            } catch (error) {
-                                                console.error("RENDER ERROR:", error);
+                                            } catch (_error) {
                                                 return null;
                                             }
                                         })()}

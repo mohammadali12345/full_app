@@ -181,6 +181,7 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
     const first = parseInt(req.query.first as string) || 20;
 
     const data = await adminGraphQL(query, { customerId: user.shopifyCustomer, first });
+    console.log("[ORDERS RAW DATA]:", JSON.stringify(data.customer?.orders?.edges ?? [], null, 2));
 
     const orders =
       data.customer?.orders?.edges?.map((edge: any) => {
@@ -213,6 +214,10 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
           lineItems,
         };
       }) ?? [];
+    console.log("[ORDERS FINAL RESPONSE]:", JSON.stringify(orders, null, 2));
+    if (!orders.length) {
+      console.warn("[ORDERS EMPTY]: No orders returned for user", userId);
+    }
     opInfo("[/orders/my-orders] fetched", {
       first,
       ordersLength: orders.length,
