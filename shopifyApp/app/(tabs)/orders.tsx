@@ -247,6 +247,8 @@ export default function OrdersScreen() {
         return null;
     }
 
+    console.log("ORDERS STATE:", orders);
+
     return (
         <View style={styles.screen}>
             <View style={[styles.header, { paddingTop: headerPadTop }]}>
@@ -319,7 +321,9 @@ export default function OrdersScreen() {
                     </View>
                 ) : (
                     <View>
-                        {orders.map((order, orderIndex) => (
+                        {orders.map((order, orderIndex) => {
+                            console.log("ORDER:", order);
+                            return (
                             <View key={`${order.createdAt}-${orderIndex}`} style={styles.orderCard}>
                                 <View style={styles.orderTopRow}>
                                     <Text style={styles.orderDate}>{formatDate(order.createdAt)}</Text>
@@ -344,11 +348,25 @@ export default function OrdersScreen() {
                                                     price?: { amount?: string | number; currencyCode?: string };
                                                 };
                                             };
-                                            const safePrice = item.price ?? legacyItem.variant?.price;
-                                            const safeImage = item.imageUrl ?? legacyItem.variant?.image;
-                                            const safeTitle = item.productTitle ?? legacyItem.title ?? 'Product';
-                                            const safeVariantTitle = item.variantTitle ?? legacyItem.variant?.title ?? '';
-                                            return (
+                                            try {
+                                                console.log("LINE ITEM:", item);
+                                                console.log("LINE ITEM price fields:", {
+                                                    itemPrice: item.price,
+                                                    variantPrice: legacyItem.variant?.price,
+                                                    imageUrl: item.imageUrl,
+                                                    variantImage: legacyItem.variant?.image,
+                                                    productTitle: item.productTitle,
+                                                    title: legacyItem.title,
+                                                });
+                                                if (!item.price && !legacyItem.variant?.price) {
+                                                    console.error("MISSING PRICE:", item);
+                                                }
+
+                                                const safePrice = item.price ?? legacyItem.variant?.price;
+                                                const safeImage = item.imageUrl ?? legacyItem.variant?.image;
+                                                const safeTitle = item.productTitle ?? legacyItem.title ?? 'Product';
+                                                const safeVariantTitle = item.variantTitle ?? legacyItem.variant?.title ?? '';
+                                                return (
                                                 <>
                                         <View style={styles.lineItemImageWrap}>
                                             {safeImage ? (
@@ -372,7 +390,11 @@ export default function OrdersScreen() {
                                             {(safePrice?.currencyCode ?? order.totalPrice.currencyCode ?? 'USD')} {Number(safePrice?.amount ?? 0).toFixed(2)}
                                         </Text>
                                                 </>
-                                            );
+                                                );
+                                            } catch (error) {
+                                                console.error("RENDER ERROR:", error);
+                                                return null;
+                                            }
                                         })()}
                                     </View>
                                 ))}
@@ -384,7 +406,7 @@ export default function OrdersScreen() {
                                     </Text>
                                 </View>
                             </View>
-                        ))}
+                        )})}
                     </View>
                 )}
             </ScrollView>

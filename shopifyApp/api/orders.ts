@@ -111,6 +111,7 @@ export async function getMyOrders(params?: {
 
     const request = apiFetch<OrdersResponse>(url)
         .then((data) => {
+            console.log("ORDERS API RESPONSE:", data);
             myOrdersCache.set(url, { timestamp: Date.now(), data });
             return data;
         })
