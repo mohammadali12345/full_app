@@ -137,6 +137,7 @@ export default function OrdersScreen() {
         ordersRequestInFlightRef.current = true;
         try {
             const response = await getMyOrders({ first: 50 });
+            console.log("ORDERS RESPONSE:", response);
             setOrders(response.orders);
         } catch (error) {
             logger.error('Failed to fetch orders:', error);
@@ -145,6 +146,11 @@ export default function OrdersScreen() {
             setLoading(false);
             setRefreshing(false);
             ordersRequestInFlightRef.current = false;
+            console.log("ORDERS LOADING FINAL:", {
+                reason,
+                loading: false,
+                refreshing: false,
+            });
         }
     };
 
@@ -228,6 +234,12 @@ export default function OrdersScreen() {
         return null;
     }
 
+    console.log("ORDERS STATE:", {
+        isArray: Array.isArray(orders),
+        length: Array.isArray(orders) ? orders.length : -1,
+        orders,
+    });
+
     return (
         <View style={styles.screen}>
             <View style={[styles.header, { paddingTop: headerPadTop }]}>
@@ -301,18 +313,30 @@ export default function OrdersScreen() {
                 ) : (
                     <View>
                         {orders.map((order, orderIndex) => {
+                            const safeCreatedAt = typeof order?.createdAt === 'string' ? order.createdAt : '';
+                            const safeLineItems = Array.isArray(order?.lineItems) ? order.lineItems : [];
+                            const safeTotalPrice =
+                                order?.totalPrice && typeof order.totalPrice === 'object'
+                                    ? order.totalPrice
+                                    : { amount: '0', currencyCode: 'USD' };
+                            const safeItemCount =
+                                typeof order?.itemCount === 'number' && Number.isFinite(order.itemCount)
+                                    ? order.itemCount
+                                    : safeLineItems.length;
+                            const safeDateLabel = safeCreatedAt ? formatDate(safeCreatedAt) : 'Date unavailable';
+
                             return (
                             <View key={`${order.createdAt}-${orderIndex}`} style={styles.orderCard}>
                                 <View style={styles.orderTopRow}>
-                                    <Text style={styles.orderDate}>{formatDate(order.createdAt)}</Text>
+                                    <Text style={styles.orderDate}>{safeDateLabel}</Text>
                                     <View style={styles.itemCountBadge}>
                                         <Text style={styles.itemCountText}>
-                                            {order.itemCount} item{order.itemCount !== 1 ? 's' : ''}
+                                            {safeItemCount} item{safeItemCount !== 1 ? 's' : ''}
                                         </Text>
                                     </View>
                                 </View>
 
-                                {order.lineItems.map((item, itemIndex) => (
+                                {safeLineItems.map((item, itemIndex) => (
                                     <View
                                         key={`${item.productTitle}-${item.variantTitle ?? ''}-${itemIndex}`}
                                         style={styles.lineItemRow}
@@ -326,12 +350,18 @@ export default function OrdersScreen() {
                                                     price?: { amount?: string | number; currencyCode?: string };
                                                 };
                                             };
-                                            try {
-                                                const safePrice = item.price ?? legacyItem.variant?.price;
-                                                const safeImage = item.imageUrl ?? legacyItem.variant?.image;
-                                                const safeTitle = item.productTitle ?? legacyItem.title ?? 'Product';
-                                                const safeVariantTitle = item.variantTitle ?? legacyItem.variant?.title ?? '';
-                                                return (
+                                            const safePrice =
+                                                item.price ??
+                                                legacyItem.variant?.price ??
+                                                { amount: '0', currencyCode: safeTotalPrice.currencyCode ?? 'USD' };
+                                            const safeImage = item.imageUrl ?? legacyItem.variant?.image ?? null;
+                                            const safeTitle = item.productTitle ?? legacyItem.title ?? 'Product';
+                                            const safeVariantTitle = item.variantTitle ?? legacyItem.variant?.title ?? '';
+                                            const safeQuantity =
+                                                typeof item.quantity === 'number' && Number.isFinite(item.quantity)
+                                                    ? item.quantity
+                                                    : 1;
+                                            return (
                                                 <>
                                         <View style={styles.lineItemImageWrap}>
                                             {safeImage ? (
@@ -349,16 +379,13 @@ export default function OrdersScreen() {
                                                     {safeVariantTitle}
                                                 </Text>
                                             ) : null}
-                                            <Text style={styles.lineItemMeta}>Qty {item.quantity}</Text>
+                                            <Text style={styles.lineItemMeta}>Qty {safeQuantity}</Text>
                                         </View>
                                         <Text style={styles.lineItemPrice}>
-                                            {(safePrice?.currencyCode ?? order.totalPrice.currencyCode ?? 'USD')} {Number(safePrice?.amount ?? 0).toFixed(2)}
+                                            {(safePrice?.currencyCode ?? safeTotalPrice.currencyCode ?? 'USD')} {Number(safePrice?.amount ?? 0).toFixed(2)}
                                         </Text>
                                                 </>
-                                                );
-                                            } catch (_error) {
-                                                return null;
-                                            }
+                                            );
                                         })()}
                                     </View>
                                 ))}
@@ -366,11 +393,12 @@ export default function OrdersScreen() {
                                 <View style={[styles.orderTopRow, { marginBottom: 0, marginTop: 8 }]}>
                                     <Text style={styles.orderDate}>Total</Text>
                                     <Text style={styles.orderTotal}>
-                                        {order.totalPrice.currencyCode} {Number(order.totalPrice.amount || 0).toFixed(2)}
+                                        {safeTotalPrice.currencyCode} {Number(safeTotalPrice.amount || 0).toFixed(2)}
                                     </Text>
                                 </View>
                             </View>
-                        )})}
+                            );
+                        })}
                     </View>
                 )}
             </ScrollView>
