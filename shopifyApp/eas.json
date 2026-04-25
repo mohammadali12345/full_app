@@ -32,9 +32,9 @@
             }
         },
         "production": {
+            "autoIncrement": true,
             "ios": {
-                "resourceClass": "m-medium",
-                "autoIncrement": true
+                "resourceClass": "m-medium"
             },
             "android": {
                 "buildType": "app-bundle"

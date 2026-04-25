@@ -2,7 +2,7 @@
   "expo": {
     "name": "FaceShine",
     "slug": "faceshine",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "faceshine",
@@ -21,10 +21,8 @@
         "NSCameraUsageDescription": "We need access to your camera to allow you to take photos for product reviews.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "4",
-      "runtimeVersion": {
-        "policy": "appVersion"
-      }
+      "buildNumber": "5",
+      "runtimeVersion": "1.0.2"
     },
     "android": {
       "newArchEnabled": true,
@@ -43,7 +41,7 @@
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE"
       ],
-      "runtimeVersion": "1.0.0"
+      "runtimeVersion": "1.0.2"
     },
     "web": {
       "bundler": "metro",

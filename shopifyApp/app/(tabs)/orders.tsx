@@ -208,6 +208,18 @@ export default function OrdersScreen() {
         });
     };
 
+    const formatDateTime = (dateString: string) => {
+        const d = new Date(dateString);
+        if (Number.isNaN(d.getTime())) return 'Date unavailable';
+        return d.toLocaleString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+        });
+    };
+
     const headerPadTop = Math.max(insets.top + 8, 48);
 
     const goBack = () => {
@@ -264,13 +276,6 @@ export default function OrdersScreen() {
                 }
                 showsVerticalScrollIndicator={false}
             >
-                <Text style={{ color: 'red', fontSize: 14 }}>
-                    Orders count: {orders.length}
-                </Text>
-                <Text style={{ color: 'blue', fontSize: 10, marginTop: 6, marginBottom: 12 }}>
-                    {orders.length > 0 ? JSON.stringify(orders[0], null, 2) : "No orders"}
-                </Text>
-
                 {apiExplicitNotLinked && orders.length === 0 ? (
                     <View
                         style={{
@@ -322,94 +327,91 @@ export default function OrdersScreen() {
                         </TouchableOpacity>
                     </View>
                 ) : (
-                    <View>
+                    <View className="space-y-4">
                         {orders.map((order, orderIndex) => {
-                            const safeCreatedAt = typeof order?.createdAt === 'string' ? order.createdAt : '';
+                            const safeCreatedAt =
+                                typeof order?.createdAt === 'string' ? order.createdAt : '';
                             const safeLineItems = Array.isArray(order?.lineItems) ? order.lineItems : [];
                             const safeTotalPrice =
                                 order?.totalPrice && typeof order.totalPrice === 'object'
                                     ? order.totalPrice
                                     : { amount: '0', currencyCode: 'USD' };
-                            const safeItemCount =
-                                typeof order?.itemCount === 'number' && Number.isFinite(order.itemCount)
-                                    ? order.itemCount
-                                    : safeLineItems.length;
-                            const safeDateLabel = safeCreatedAt ? formatDate(safeCreatedAt) : 'Date unavailable';
 
                             return (
-                            <View key={`${safeCreatedAt}-${orderIndex}`} style={styles.orderCard}>
-                                <View style={styles.orderTopRow}>
-                                    <Text style={styles.orderDate}>{safeDateLabel}</Text>
-                                    <View style={styles.itemCountBadge}>
-                                        <Text style={styles.itemCountText}>
-                                            {safeItemCount} item{safeItemCount !== 1 ? 's' : ''}
+                                <View
+                                    key={`${safeCreatedAt || 'order'}-${orderIndex}`}
+                                    className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm"
+                                >
+                                    <View className="flex-row justify-between items-start mb-3">
+                                        <Text className="text-gray-500 text-sm">
+                                            {safeCreatedAt ? formatDateTime(safeCreatedAt) : 'Date unavailable'}
+                                        </Text>
+                                        <Text className="text-lg font-bold text-gray-900">
+                                            {safeTotalPrice.currencyCode} {Number(safeTotalPrice.amount || 0).toFixed(2)}
                                         </Text>
                                     </View>
-                                </View>
 
-                                {safeLineItems.length === 0 ? (
-                                    <Text style={[styles.lineItemMeta, { marginTop: 0 }]}>No items available for this order.</Text>
-                                ) : safeLineItems.map((item, itemIndex) => (
-                                    <View
-                                        key={`${item.productTitle}-${item.variantTitle ?? ''}-${itemIndex}`}
-                                        style={styles.lineItemRow}
-                                    >
-                                        {(() => {
-                                            const legacyItem = item as unknown as {
-                                                title?: string;
-                                                variant?: {
+                                    {safeLineItems.length === 0 ? (
+                                        <Text className="text-sm text-gray-500 border-t border-gray-100 pt-3">
+                                            No items available for this order.
+                                        </Text>
+                                    ) : (
+                                        <View className="border-t border-gray-100 pt-3">
+                                            {safeLineItems.map((item, itemIndex) => {
+                                                const anyItem = item as unknown as {
+                                                    imageUrl?: string;
+                                                    productTitle?: string;
                                                     title?: string;
-                                                    image?: string;
+                                                    quantity?: number;
                                                     price?: { amount?: string | number; currencyCode?: string };
+                                                    variant?: {
+                                                        image?: string;
+                                                        price?: { amount?: string | number; currencyCode?: string };
+                                                    };
                                                 };
-                                            };
-                                            const safePrice =
-                                                item.price ??
-                                                legacyItem.variant?.price ??
-                                                { amount: '0', currencyCode: safeTotalPrice.currencyCode ?? 'USD' };
-                                            const safeImage = item.imageUrl ?? legacyItem.variant?.image ?? null;
-                                            const safeTitle = item.productTitle ?? legacyItem.title ?? 'Product';
-                                            const safeVariantTitle = item.variantTitle ?? legacyItem.variant?.title ?? '';
-                                            const safeQuantity =
-                                                typeof item.quantity === 'number' && Number.isFinite(item.quantity)
-                                                    ? item.quantity
-                                                    : 1;
-                                            return (
-                                                <>
-                                        <View style={styles.lineItemImageWrap}>
-                                            {safeImage ? (
-                                                <Image source={{ uri: safeImage }} style={styles.lineItemImage} resizeMode="cover" />
-                                            ) : (
-                                                <FontAwesome name="image" size={16} color="#9CA3AF" />
-                                            )}
-                                        </View>
-                                        <View style={styles.lineItemBody}>
-                                            <Text style={styles.lineItemTitle} numberOfLines={2}>
-                                                {safeTitle}
-                                            </Text>
-                                            {safeVariantTitle && safeVariantTitle.toLowerCase() !== 'default title' ? (
-                                                <Text style={styles.lineItemVariant} numberOfLines={1}>
-                                                    {safeVariantTitle}
-                                                </Text>
-                                            ) : null}
-                                            <Text style={styles.lineItemMeta}>Qty {safeQuantity}</Text>
-                                        </View>
-                                        <Text style={styles.lineItemPrice}>
-                                            {(safePrice?.currencyCode ?? safeTotalPrice.currencyCode ?? 'USD')} {Number(safePrice?.amount ?? 0).toFixed(2)}
-                                        </Text>
-                                                </>
-                                            );
-                                        })()}
-                                    </View>
-                                ))}
+                                                const imageUrl = anyItem.imageUrl ?? anyItem.variant?.image;
+                                                const title = anyItem.productTitle ?? anyItem.title ?? 'Product';
+                                                const quantity =
+                                                    typeof anyItem.quantity === 'number' && Number.isFinite(anyItem.quantity)
+                                                        ? anyItem.quantity
+                                                        : 1;
+                                                const itemPrice = anyItem.price ?? anyItem.variant?.price;
+                                                const itemCurrency = itemPrice?.currencyCode ?? safeTotalPrice.currencyCode ?? 'USD';
+                                                const itemAmount = Number(itemPrice?.amount ?? 0).toFixed(2);
 
-                                <View style={[styles.orderTopRow, { marginBottom: 0, marginTop: 8 }]}>
-                                    <Text style={styles.orderDate}>Total</Text>
-                                    <Text style={styles.orderTotal}>
-                                        {safeTotalPrice.currencyCode} {Number(safeTotalPrice.amount || 0).toFixed(2)}
-                                    </Text>
+                                                return (
+                                                    <View
+                                                        key={`${title}-${itemIndex}`}
+                                                        className="flex-row items-center py-2"
+                                                    >
+                                                        <View className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden justify-center items-center mr-3">
+                                                            {imageUrl ? (
+                                                                <Image
+                                                                    source={{ uri: imageUrl }}
+                                                                    style={{ width: 48, height: 48 }}
+                                                                    resizeMode="cover"
+                                                                />
+                                                            ) : (
+                                                                <FontAwesome name="image" size={16} color="#9CA3AF" />
+                                                            )}
+                                                        </View>
+                                                        <View className="flex-1 mr-2">
+                                                            <Text className="text-sm font-semibold text-gray-900" numberOfLines={2}>
+                                                                {title}
+                                                            </Text>
+                                                            <Text className="text-xs text-gray-500 mt-1">
+                                                                Qty {quantity}
+                                                            </Text>
+                                                        </View>
+                                                        <Text className="text-sm font-semibold text-gray-900">
+                                                            {itemCurrency} {itemAmount}
+                                                        </Text>
+                                                    </View>
+                                                );
+                                            })}
+                                        </View>
+                                    )}
                                 </View>
-                            </View>
                             );
                         })}
                     </View>
