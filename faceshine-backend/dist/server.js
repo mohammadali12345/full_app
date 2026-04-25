@@ -44,11 +44,9 @@ const node_path_1 = __importDefault(require("node:path"));
 // Don't override existing env vars (Railway's vars take precedence)
 dotenv.config({ path: node_path_1.default.resolve(process.cwd(), ".env"), override: false });
 const app_1 = __importDefault(require("./app"));
-const runtimeGuard_1 = require("./lib/runtimeGuard");
-/** Never honor dev-only webhook overrides in production (even if misconfigured in the host UI). */
-if (process.env.NODE_ENV === "production") {
+if (process.env.NODE_ENV === "production" && process.env.SKIP_HMAC === "1") {
+    // Dev-only flag; strip so webhook code never sees it on the host.
     delete process.env.SKIP_HMAC;
-    delete process.env.ALLOW_NONPAID;
 }
 const PORT = parseInt(process.env.PORT || "4000", 10);
 app_1.default.listen(PORT, "0.0.0.0", () => {
@@ -58,13 +56,5 @@ app_1.default.listen(PORT, "0.0.0.0", () => {
     else {
         console.log(`✅ FaceShine backend running on http://localhost:${PORT}`);
     }
-});
-process.on("unhandledRejection", (reason) => {
-    (0, runtimeGuard_1.safeError)("[server] unhandledRejection", reason);
-});
-process.on("uncaughtException", (err) => {
-    (0, runtimeGuard_1.safeError)("[server] uncaughtException", err);
-    (0, runtimeGuard_1.opInfo)("[server] process_exit", { reason: "uncaughtException" });
-    process.exit(1);
 });
 //# sourceMappingURL=server.js.map

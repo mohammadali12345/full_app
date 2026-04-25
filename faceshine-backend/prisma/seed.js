@@ -4,8 +4,8 @@
     const prisma = new PrismaClient();
 
     (async () => {
-        const email = 'ahmadcheaib51@gmail.com';
-        const password = 'Yazahraa@@7';         // change & remember
+    const email = '1@2';   // change if you want
+    const password = '12';          // change & remember
     const name = 'Admin';
 
     const passwordHash = bcrypt.hashSync(password, 10);

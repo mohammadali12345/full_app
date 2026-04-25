@@ -7,7 +7,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const node_crypto_1 = __importDefault(require("node:crypto"));
 const prisma_1 = require("../lib/prisma");
-const runtimeGuard_1 = require("../lib/runtimeGuard");
 const r = (0, express_1.Router)();
 function isProduction() {
     return process.env.NODE_ENV === "production";
@@ -15,6 +14,10 @@ function isProduction() {
 /** Non-production only: skip HMAC for local webhook testing. */
 function skipHmacDevOnly() {
     return !isProduction() && process.env.SKIP_HMAC === "1";
+}
+/** Non-production only: accept unpaid test payloads and inject test points. */
+function allowNonpaidDevOnly() {
+    return !isProduction() && process.env.ALLOW_NONPAID === "1";
 }
 /**
  * Verify Shopify HMAC (uses RAW body).
@@ -39,9 +42,9 @@ function verifyShopifyHmac(req) {
     }
 }
 /**
- * Orders sync + loyalty write
- * - Valid statuses for this store: "paid" and "pending"
- * - Skip non-order / invalid lifecycle statuses (voided/refunded/cancelled/failed)
+ * Orders paid → award points
+ * - Default: only when financial_status === "paid"
+ * - Override in dev with ALLOW_NONPAID=1 to accept Shopify test payloads
  *
  * NOTE: Your app mounts:
  *   app.use("/webhooks/shopify", express.raw({ type: "application/json" }));
@@ -52,34 +55,21 @@ function verifyShopifyHmac(req) {
 r.post("/", async (req, res) => {
     try {
         const topic = req.get("X-Shopify-Topic") || "unknown";
-        (0, runtimeGuard_1.opInfo)("[webhook] received", { topic });
+        console.log("[webhook] received", { topic });
         if (!verifyShopifyHmac(req)) {
-            (0, runtimeGuard_1.opInfo)("[webhook] hmac_invalid", { topic });
-            (0, runtimeGuard_1.safeError)("[webhook] invalid HMAC");
+            console.warn("[webhook] invalid HMAC");
             return res.status(401).send("Invalid HMAC");
         }
-        (0, runtimeGuard_1.opInfo)("[webhook] hmac_valid", { topic });
-        const supportedTopics = new Set(["orders/paid", "orders/create"]);
-        if (!supportedTopics.has(topic)) {
-            (0, runtimeGuard_1.opInfo)("[webhook] skipped_unsupported_topic", { topic });
-            return res.status(200).send("ignored: unsupported topic");
-        }
         const order = JSON.parse(req.body.toString("utf8"));
-        (0, runtimeGuard_1.opInfo)("[webhook] parsed", {
-            topic,
+        console.log("[webhook] order", {
             id: order.id,
             financial_status: order.financial_status,
         });
-        // Accept store-valid order lifecycle statuses for sync/save.
+        // Require "paid" unless explicitly allowed for tests
         const status = String(order.financial_status || "").toLowerCase();
-        const validStatuses = new Set(["paid", "pending"]);
-        if (!validStatuses.has(status)) {
-            (0, runtimeGuard_1.opInfo)("[webhook] skipped_invalid_status", {
-                topic,
-                orderId: order.id,
-                financialStatus: status,
-            });
-            return res.status(200).send("ignored: unsupported financial_status");
+        if (status !== "paid" && !allowNonpaidDevOnly()) {
+            console.log("[webhook] skipped (not paid)");
+            return res.status(200).send("ignored: not paid");
         }
         // Identify the customer
         const email = order.email ?? order.contact_email ?? order.customer?.email;
@@ -105,7 +95,7 @@ r.post("/", async (req, res) => {
                 where: { shopifyCustomer },
             });
             if (user) {
-                (0, runtimeGuard_1.devInfo)("[webhook] user matched", { method: "shopifyCustomer" });
+                console.log("[webhook] user matched", { method: "shopifyCustomer" });
             }
         }
         if (!user && appUserEmail) {
@@ -113,14 +103,14 @@ r.post("/", async (req, res) => {
                 where: { email: appUserEmail.toLowerCase() },
             });
             if (user) {
-                (0, runtimeGuard_1.devInfo)("[webhook] user matched", { method: "cart_email" });
+                console.log("[webhook] user matched", { method: "cart_email" });
                 // Link shopifyCustomer if not already linked
                 if (shopifyCustomer && !user.shopifyCustomer) {
                     user = await prisma_1.prisma.user.update({
                         where: { id: user.id },
                         data: { shopifyCustomer },
                     });
-                    (0, runtimeGuard_1.devInfo)("[webhook] linked shopifyCustomer");
+                    console.log("[webhook] linked shopifyCustomer");
                 }
             }
         }
@@ -134,20 +124,20 @@ r.post("/", async (req, res) => {
                 },
             });
             if (user) {
-                (0, runtimeGuard_1.devInfo)("[webhook] user matched", { method: "checkout_email" });
+                console.log("[webhook] user matched", { method: "checkout_email" });
                 // Link shopifyCustomer if not already linked
                 if (shopifyCustomer && !user.shopifyCustomer) {
                     user = await prisma_1.prisma.user.update({
                         where: { id: user.id },
                         data: { shopifyCustomer },
                     });
-                    (0, runtimeGuard_1.devInfo)("[webhook] linked shopifyCustomer");
+                    console.log("[webhook] linked shopifyCustomer");
                 }
             }
         }
-        (0, runtimeGuard_1.devInfo)("[webhook] user resolved", { found: Boolean(user) });
+        console.log("[webhook] user resolved", { found: Boolean(user) });
         if (!user && email) {
-            (0, runtimeGuard_1.devInfo)("[webhook] creating user");
+            console.log("[webhook] creating user");
             user = await prisma_1.prisma.user.create({
                 data: {
                     email,
@@ -164,10 +154,7 @@ r.post("/", async (req, res) => {
             });
         }
         if (!user) {
-            (0, runtimeGuard_1.opInfo)("[webhook] user_unmatched", {
-                topic,
-                orderId: order.id,
-            });
+            console.log("[webhook] no user matched");
             return res.status(200).send("No user matched");
         }
         // ---- robust amount → points
@@ -184,7 +171,10 @@ r.post("/", async (req, res) => {
             .filter(Boolean);
         const amount = parseFloat(candidates[0] ?? "0");
         let points = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
-        (0, runtimeGuard_1.devInfo)("[webhook] loyalty", { points });
+        // In test mode, ensure we insert something (Shopify test payloads have zero totals)
+        if (points <= 0 && allowNonpaidDevOnly())
+            points = 10;
+        console.log("[webhook] loyalty", { points });
         if (points > 0) {
             const meta = {
                 order_id: order.id,
@@ -192,41 +182,23 @@ r.post("/", async (req, res) => {
                 total_price: order.total_price,
                 financial_status: order.financial_status,
             };
-            try {
-                await prisma_1.prisma.loyaltyPoint.create({
-                    data: {
-                        userId: user.id,
-                        delta: points,
-                        reason: "order_paid",
-                        meta,
-                    },
-                });
-                (0, runtimeGuard_1.opInfo)("[webhook] order_synced_saved", {
-                    topic,
-                    orderId: order.id,
+            await prisma_1.prisma.loyaltyPoint.create({
+                data: {
                     userId: user.id,
-                    points,
-                    financialStatus: status,
-                });
-            }
-            catch (e) {
-                (0, runtimeGuard_1.opInfo)("[webhook] order_sync_save_failed", {
-                    topic,
-                    orderId: order.id,
-                    userId: user.id,
-                    financialStatus: status,
-                });
-                (0, runtimeGuard_1.safeError)("[webhook] loyalty save failed", e);
-                throw e;
-            }
+                    delta: points,
+                    reason: "order_paid",
+                    meta,
+                },
+            });
+            console.log("[webhook] loyalty ok", { userId: user.id, points });
         }
         else {
-            (0, runtimeGuard_1.devInfo)("[webhook] loyalty skipped (zero points)");
+            console.log("[webhook] loyalty skipped (zero points)");
         }
         return res.status(200).send("ok");
     }
     catch (e) {
-        (0, runtimeGuard_1.safeError)("[webhook] order-sync failed", e);
+        console.error("[webhook] orders-paid failed");
         return res.status(500).send("error");
     }
 });

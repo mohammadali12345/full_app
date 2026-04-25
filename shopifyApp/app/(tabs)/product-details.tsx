@@ -13,6 +13,8 @@ import {
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchProductById, fetchProducts, fetchProductsByHandle } from '../../api/shopify';
+import { ENV } from '@/config/env';
+import { endpoints } from '@/config/endpoints';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { addRecentlyViewed } from '../../hooks/useRecentlyViewed';
@@ -183,6 +185,24 @@ export default function ProductDetailsScreen() {
     useEffect(() => {
         if (!productId) return;
 
+        const paramsSnapshot = {
+            id,
+            from,
+            returnTo,
+            returnSection,
+            returnTitle,
+            collectionHandle: collectionHandleParam,
+        };
+        const requestUrl = `${ENV.API_URL}${endpoints.shopify.productById(encodeURIComponent(productId))}`;
+
+        console.log('[product-details] route params (raw)', JSON.stringify(paramsSnapshot));
+        console.log('[product-details] id from route (decoded first segment)', routeIdRaw ?? '(none)');
+        console.log('[product-details] productId used for fetch (after normalize)', productId);
+        console.log('[product-details] GET (Shopify proxy)', requestUrl);
+        console.log(
+            '[product-details] note: PDP expects Shopify product GID in `id`, not storefront handle; handle is only used for related picks.'
+        );
+
         setLoading(true);
         setProduct(null);
         setRelated([]);
@@ -192,20 +212,35 @@ export default function ProductDetailsScreen() {
         fetchProductById(productId)
             .then((res) => {
                 if (cancelled) return;
+                const topKeys = res && typeof res === 'object' ? Object.keys(res as object) : [];
                 const fromData = (res as { data?: { product?: unknown } })?.data?.product;
                 const fromRoot = (res as { product?: unknown })?.product;
+                console.log('[product-details] response top-level keys', topKeys);
+                console.log('[product-details] res.data?.product present?', fromData != null);
+                console.log('[product-details] res.product present?', fromRoot != null);
 
                 const fetchedProduct = fromData ?? fromRoot;
                 if (!fetchedProduct) {
+                    console.log(
+                        '[product-details] empty product — backend likely returned { product: null } (Storefront has no product for this id: draft, wrong sales channel, or id not in this shop). Full JSON (truncated):',
+                        JSON.stringify(res)?.slice(0, 800)
+                    );
                     logger.error('No product found in response:', res);
                     setProduct(null);
                     return;
                 }
+                console.log('[product-details] product loaded', (fetchedProduct as { id?: string })?.id);
                 setProduct(fetchedProduct);
                 addRecentlyViewed(fetchedProduct);
             })
             .catch((err) => {
                 if (!cancelled) {
+                    const e = err as { message?: string; status?: number; details?: unknown };
+                    console.log('[product-details] fetch error', {
+                        message: e?.message,
+                        status: e?.status,
+                        details: e?.details,
+                    });
                     logger.error('Error fetching product:', err);
                     setProduct(null);
                 }

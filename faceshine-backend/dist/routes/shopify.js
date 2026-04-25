@@ -2,9 +2,6 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const shopify_1 = require("../lib/shopify");
-const validateBody_1 = require("../middleware/validateBody");
-const bodies_1 = require("../validation/bodies");
-const runtimeGuard_1 = require("../lib/runtimeGuard");
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
 const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
@@ -440,7 +437,9 @@ r.get("/categories", async (req, res) => {
                         productCursor = productsData.collection?.products?.pageInfo?.endCursor || null;
                     }
                     catch (err) {
-                        (0, runtimeGuard_1.safeError)("[shopify/categories] collection products page failed", err);
+                        console.error("[shopify/categories] collection products page failed", {
+                            collectionId: collection.id,
+                        });
                         break;
                     }
                 }
@@ -477,11 +476,11 @@ r.get("/categories", async (req, res) => {
             hasNextPage = json.collections?.pageInfo?.hasNextPage ?? false;
             cursor = json.collections?.pageInfo?.endCursor ?? null;
         }
-        (0, runtimeGuard_1.devInfo)("[shopify/categories] ok", { count: allCollections.length });
+        console.log("[shopify/categories] ok", { count: allCollections.length });
         return res.json(allCollections);
     }
     catch (e) {
-        (0, runtimeGuard_1.safeError)("[shopify/categories] failed", e);
+        console.error("[shopify/categories] failed");
         return upstreamFail(res, e);
     }
 });
@@ -627,7 +626,7 @@ r.get("/collections/all/products", async (req, res) => {
         });
     }
     catch (e) {
-        (0, runtimeGuard_1.safeError)("[shopify/products] failed", e);
+        console.error("[shopify/products] failed");
         return upstreamFail(res, e);
     }
 });
@@ -669,13 +668,13 @@ r.get("/collections/:handle/products", async (req, res) => {
         return res.json(items);
     }
     catch (e) {
-        (0, runtimeGuard_1.safeError)("[shopify/collections/:handle/products] failed", e);
+        console.error("[shopify/categories/:id/products] failed");
         return upstreamFail(res, e);
     }
 });
-r.post("/collections/:handle/filters", (0, validateBody_1.validateBody)(bodies_1.collectionFiltersBody), async (req, res) => {
+r.post("/collections/:handle/filters", async (req, res) => {
     const { handle } = req.params;
-    const { priceRange, category, tags, rating } = req.body;
+    const { priceRange = [0, 999999], category, tags = [], rating = 0 } = req.body || {};
     const q = `query($handle: String!) {
     collectionByHandle(handle: $handle) {
       products(first: 100) {
@@ -723,8 +722,12 @@ r.post("/collections/:handle/filters", (0, validateBody_1.validateBody)(bodies_1
         return upstreamFail(res, e);
     }
 });
-r.post("/checkout", (0, validateBody_1.validateBody)(bodies_1.shopifyCheckoutBody), async (req, res) => {
-    const { items, userEmail } = req.body;
+r.post("/checkout", async (req, res) => {
+    const items = (req.body?.items ?? []);
+    const userEmail = (req.body?.userEmail ?? null); // Optional: logged-in user's email
+    if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ message: "items[] required" });
+    }
     try {
         const lines = items
             .map((item) => ({
@@ -734,7 +737,7 @@ r.post("/checkout", (0, validateBody_1.validateBody)(bodies_1.shopifyCheckoutBod
             .filter((line) => line.merchandiseId.startsWith("gid://shopify/ProductVariant/") &&
             line.quantity > 0);
         if (!lines.length) {
-            (0, runtimeGuard_1.devInfo)("[shopify.checkout] no valid lines", { itemCount: items.length });
+            console.warn("[shopify.checkout] no valid lines", { itemCount: items.length });
             return res
                 .status(400)
                 .json({ message: "Valid Shopify variant IDs are required." });
@@ -758,7 +761,7 @@ r.post("/checkout", (0, validateBody_1.validateBody)(bodies_1.shopifyCheckoutBod
         const result = await (0, shopify_1.sf)(createCartMutation, { lines, attributes: attributes.length > 0 ? attributes : undefined });
         const cartCreate = result?.cartCreate;
         if (!cartCreate) {
-            (0, runtimeGuard_1.safeError)("[shopify.checkout] cartCreate empty response");
+            console.error("[shopify.checkout] cartCreate empty response");
             return res
                 .status(502)
                 .json({
@@ -769,7 +772,7 @@ r.post("/checkout", (0, validateBody_1.validateBody)(bodies_1.shopifyCheckoutBod
         }
         const errors = cartCreate.userErrors ?? [];
         if (errors.length) {
-            (0, runtimeGuard_1.safeError)("[shopify.checkout] cartCreate userErrors", new Error(String(errors.length)));
+            console.error("[shopify.checkout] cartCreate userErrors", { count: errors.length });
             const errorMessages = errors.map(e => e.message).join("; ");
             return res.status(400).json({
                 message: "Cart creation failed",
@@ -779,18 +782,18 @@ r.post("/checkout", (0, validateBody_1.validateBody)(bodies_1.shopifyCheckoutBod
         }
         const checkoutUrl = cartCreate.cart?.checkoutUrl;
         if (!checkoutUrl) {
-            (0, runtimeGuard_1.safeError)("[shopify.checkout] missing checkoutUrl");
+            console.error("[shopify.checkout] missing checkoutUrl");
             return res.status(502).json({
                 message: "No checkout URL from Shopify",
                 hint: "Check if SHOPIFY_STOREFRONT_TOKEN has 'unauthenticated_write_checkouts' scope",
                 cartData: cartCreate.cart
             });
         }
-        (0, runtimeGuard_1.devInfo)("[shopify.checkout] ok");
+        console.log("[shopify.checkout] ok");
         return res.json({ webUrl: checkoutUrl });
     }
     catch (e) {
-        (0, runtimeGuard_1.safeError)("[shopify.checkout] failed", e);
+        console.error("[shopify.checkout] failed");
         const errorMessage = e?.message || String(e);
         const isPermissionError = errorMessage.includes("Access denied") ||
             errorMessage.includes("unauthenticated_write_checkouts") ||

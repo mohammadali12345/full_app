@@ -3,9 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const prisma_1 = require("../lib/prisma");
 const auth_1 = require("../middleware/auth");
-const validateBody_1 = require("../middleware/validateBody");
-const bodies_1 = require("../validation/bodies");
-const runtimeGuard_1 = require("../lib/runtimeGuard");
+const push_1 = require("../lib/push");
 const r = (0, express_1.Router)();
 // Get or create a guest user for anonymous device registration
 async function getOrCreateGuestUser() {
@@ -23,18 +21,14 @@ async function getOrCreateGuestUser() {
     return guestUser.id;
 }
 // Register device - works for both authenticated and guest users
-r.post('/register', auth_1.optionalAuth, (0, validateBody_1.validateBody)(bodies_1.deviceRegisterBody), async (req, res) => {
+r.post('/register', auth_1.optionalAuth, async (req, res) => {
     // @ts-ignore
     const uid = req.userId; // Optional - can be undefined for guests
     const { expoToken, platform } = req.body;
+    if (!expoToken || !platform) {
+        return res.status(400).json({ error: 'expoToken and platform required' });
+    }
     try {
-        (0, runtimeGuard_1.devInfo)('[devices/register] incoming', {
-            platform,
-            tokenEmpty: !expoToken?.trim(),
-            tokenPrefix: expoToken?.slice(0, 10),
-            tokenSuffix: expoToken?.slice(-6),
-            hasAuthUser: Boolean(uid),
-        });
         // If user is logged in, use their userId
         // If not, use guest user ID
         const userId = uid || await getOrCreateGuestUser();
@@ -50,26 +44,36 @@ r.post('/register', auth_1.optionalAuth, (0, validateBody_1.validateBody)(bodies
                 platform
             }
         });
-        (0, runtimeGuard_1.devInfo)('[devices/register] ok', { platform, guest: !uid });
+        console.log('[devices/register] ok', { platform, guest: !uid });
         res.json({ ...token, isGuest: !uid });
     }
     catch (_error) {
-        (0, runtimeGuard_1.safeError)('[devices/register] failed', _error);
+        console.error('[devices/register] failed');
         res.status(500).json({ error: 'Failed to register device' });
     }
 });
 // Unregister device - works without auth (anyone can unregister their device)
-r.post('/unregister', (0, validateBody_1.validateBody)(bodies_1.deviceUnregisterBody), async (req, res) => {
+r.post('/unregister', async (req, res) => {
     const { expoToken } = req.body;
+    if (!expoToken)
+        return res.status(400).json({ error: 'expoToken required' });
     try {
         await prisma_1.prisma.deviceToken.deleteMany({ where: { expoToken } });
-        (0, runtimeGuard_1.devInfo)('[devices/unregister] ok');
+        console.log('[devices/unregister] ok');
         res.json({ ok: true });
     }
     catch (_error) {
-        (0, runtimeGuard_1.safeError)('[devices/unregister] failed', _error);
+        console.error('[devices/unregister] failed');
         res.status(500).json({ error: 'Failed to unregister device' });
     }
+});
+// Test notification - requires auth (for testing)
+r.post('/test', auth_1.auth, async (req, res) => {
+    // @ts-ignore
+    const uid = req.userId;
+    const tokens = await prisma_1.prisma.deviceToken.findMany({ where: { userId: uid } });
+    const result = await (0, push_1.sendPush)(tokens.map(t => t.expoToken), { title: 'Test', body: 'Hello from FaceShine!' });
+    res.json(result);
 });
 exports.default = r;
 //# sourceMappingURL=devices.js.map
