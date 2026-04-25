@@ -5,6 +5,8 @@ const express_1 = require("express");
 const prisma_1 = require("../lib/prisma");
 const auth_1 = require("../middleware/auth");
 const adminOnly_1 = require("../middleware/adminOnly");
+const validateBody_1 = require("../middleware/validateBody");
+const bodies_1 = require("../validation/bodies");
 const r = (0, express_1.Router)();
 // Helper to determine tier based on balance
 function getTier(balance) {
@@ -44,11 +46,8 @@ r.get("/balance", auth_1.auth, async (req, res) => {
     });
 });
 // add points (admin or system)
-r.post("/add", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
+r.post("/add", auth_1.auth, adminOnly_1.adminOnly, (0, validateBody_1.validateBody)(bodies_1.loyaltyAddBody), async (req, res) => {
     const { userId, delta, reason, meta } = req.body;
-    if (!userId || typeof delta !== "number" || !reason) {
-        return res.status(400).json({ error: "userId, delta, reason required" });
-    }
     const entry = await prisma_1.prisma.loyaltyPoint.create({
         data: { userId, delta, reason, meta: meta },
     });
@@ -102,11 +101,9 @@ r.get("/ledger", auth_1.auth, async (req, res) => {
     });
 });
 // redeem points (current user)
-r.post("/redeem", auth_1.auth, async (req, res) => {
+r.post("/redeem", auth_1.auth, (0, validateBody_1.validateBody)(bodies_1.loyaltyRedeemBody), async (req, res) => {
     const uid = req.userId;
     const { amount } = req.body;
-    if (!amount || amount <= 0)
-        return res.status(400).json({ error: "amount > 0 required" });
     const agg = await prisma_1.prisma.loyaltyPoint.aggregate({
         where: { userId: uid },
         _sum: { delta: true },

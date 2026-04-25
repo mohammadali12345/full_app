@@ -319,7 +319,6 @@ export default function Push() {
   const loadCollectionOptions = async (opts?: { search?: string; after?: string | null; reset?: boolean }) => {
     try {
       setLoadingCollections(true);
-      console.log("[Push][collection] search value", opts?.search ?? "");
       const res = await api.get<{
         collections?: CollectionOption[];
         pageInfo?: CursorPageInfo;
@@ -330,9 +329,7 @@ export default function Push() {
           after: opts?.after || undefined,
         },
       });
-      console.log("[Push][collection] API response", res.data);
       const incoming = Array.isArray(res.data?.collections) ? res.data.collections : [];
-      console.log("[Push][collection] collections count", incoming.length);
       setCollectionOptions((prev) => {
         if (opts?.reset) return incoming;
         const seen = new Set(prev.map((c) => c.id));
@@ -406,10 +403,6 @@ export default function Push() {
           category,
           ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
         };
-      }
-
-      if (actionType === "product") {
-        console.log("[Push][product] validated payload", data);
       }
 
       await api.post("/admin/push/broadcast", {

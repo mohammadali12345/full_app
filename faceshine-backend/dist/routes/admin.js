@@ -6,11 +6,35 @@ const auth_1 = require("../middleware/auth");
 const adminOnly_1 = require("../middleware/adminOnly");
 const push_1 = require("../lib/push");
 const shopify_1 = require("../lib/shopify");
+const validateBody_1 = require("../middleware/validateBody");
+const bodies_1 = require("../validation/bodies");
+const runtimeGuard_1 = require("../lib/runtimeGuard");
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
 const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
 const ADMIN_API_URL = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}`;
 const r = (0, express_1.Router)();
+function normalizeProductGid(raw) {
+    if (typeof raw !== "string")
+        return null;
+    const v = raw.trim();
+    if (!v)
+        return null;
+    if (v.startsWith("gid://shopify/Product/"))
+        return v;
+    if (/^\d+$/.test(v))
+        return `gid://shopify/Product/${v}`;
+    return null;
+}
+async function productExistsInShopify(productGid) {
+    const query = `
+        query ProductExists($id: ID!) {
+            product(id: $id) { id }
+        }
+    `;
+    const data = await (0, shopify_1.sf)(query, { id: productGid });
+    return !!data.product?.id;
+}
 // Helper function to query Admin API GraphQL (for inventory data)
 async function adminGraphQL(query, variables = {}) {
     const url = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}/graphql.json`;
@@ -94,17 +118,97 @@ r.post("/products/sync", auth_1.auth, adminOnly_1.adminOnly, async (req, res) =>
 /** Products list from Shopify */
 r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
     try {
-        // Use Admin API to get inventory quantities
+        const firstRaw = Number(req.query.first ?? req.query.limit ?? 20);
+        const first = Number.isFinite(firstRaw) ? Math.min(Math.max(Math.floor(firstRaw), 1), 250) : 20;
+        const afterCursor = typeof req.query.after === "string" && req.query.after.trim() ? req.query.after.trim() : null;
+        const search = typeof req.query.search === "string" && req.query.search.trim() ? req.query.search.trim() : null;
+        const storefrontOnly = req.query.storefrontOnly === "1" ||
+            req.query.storefrontOnly === "true" ||
+            req.query.forPush === "1" ||
+            req.query.forPush === "true";
+        /**
+         * Push picker / mobile-aligned catalog: same Storefront `products` connection the app uses.
+         * Excludes draft/archived (never returned here) and products not for sale on this storefront.
+         */
+        if (storefrontOnly) {
+            const sfListQuery = `
+                query StorefrontProductsForPushPicker($first: Int!, $after: String, $query: String) {
+                    products(first: $first, after: $after, query: $query) {
+                        edges {
+                            node {
+                                id
+                                title
+                                handle
+                                availableForSale
+                                priceRange {
+                                    minVariantPrice {
+                                        amount
+                                        currencyCode
+                                    }
+                                }
+                                images(first: 1) {
+                                    edges {
+                                        node {
+                                            url
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        pageInfo {
+                            hasNextPage
+                            endCursor
+                        }
+                    }
+                }
+            `;
+            const esc = search ? search.replace(/\\/g, "\\\\").replace(/"/g, '\\"') : "";
+            const searchFilter = search && search.length
+                ? `available_for_sale:true title:*${esc}*`
+                : "available_for_sale:true";
+            const data = await (0, shopify_1.sf)(sfListQuery, {
+                first,
+                after: afterCursor,
+                query: searchFilter,
+            });
+            const products = data.products.edges
+                .map((e) => e.node)
+                .filter((node) => node.availableForSale)
+                .map((node) => {
+                const image = node.images?.edges?.[0]?.node?.url ?? null;
+                const price = parseFloat(node.priceRange?.minVariantPrice?.amount || "0");
+                return {
+                    id: node.id,
+                    title: node.title,
+                    handle: node.handle,
+                    image,
+                    price,
+                    sku: null,
+                    inventory: null,
+                    status: "active",
+                };
+            });
+            res.json({
+                products,
+                pageInfo: {
+                    hasNextPage: data.products.pageInfo.hasNextPage,
+                    endCursor: data.products.pageInfo.endCursor ?? null,
+                },
+            });
+            return;
+        }
         const query = `
-            query GetProducts($first: Int!, $after: String) {
-                products(first: $first, after: $after) {
+            query GetProducts($first: Int!, $after: String, $query: String) {
+                products(first: $first, after: $after, query: $query) {
                     edges {
                         node {
                             id
                             title
                             handle
+                            featuredImage {
+                                url
+                            }
                             publishedAt
-                            createdAt
                             variants(first: 250) {
                                 edges {
                                     node {
@@ -125,17 +229,8 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
                 }
             }
         `;
-        let allProducts = [];
-        let hasNextPage = true;
-        let after;
-        // Fetch all products with pagination (max 250 per request)
-        while (hasNextPage) {
-            const data = await adminGraphQL(query, { first: 250, after });
-            allProducts.push(...data.products.edges);
-            hasNextPage = data.products.pageInfo.hasNextPage;
-            after = data.products.pageInfo.endCursor;
-        }
-        const products = allProducts.map((edge) => {
+        const data = await adminGraphQL(query, { first, after: afterCursor, query: search });
+        const products = data.products.edges.map((edge) => {
             const variants = edge.node.variants.edges.map((e) => e.node);
             const firstVariant = variants[0];
             // Calculate total inventory across all variants
@@ -152,18 +247,110 @@ r.get("/products", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
             return {
                 id: edge.node.id,
                 title: edge.node.title,
+                handle: edge.node.handle,
+                image: edge.node.featuredImage?.url || null,
                 price: price,
                 sku: firstVariant?.sku || null,
                 inventory: totalInventory,
                 status: edge.node.publishedAt ? 'active' : 'draft',
-                createdAt: edge.node.createdAt,
             };
         });
-        res.json(products);
+        res.json({
+            products,
+            pageInfo: {
+                hasNextPage: data.products.pageInfo.hasNextPage,
+                endCursor: data.products.pageInfo.endCursor ?? null,
+            },
+        });
+        return;
     }
     catch (err) {
         console.error("[/admin/products] failed");
         res.status(500).json({ error: "Failed to fetch products" });
+    }
+});
+/** Collections list from Shopify */
+r.get("/collections", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
+    try {
+        const firstRaw = Number(req.query.first ?? req.query.limit ?? 20);
+        const first = Number.isFinite(firstRaw) ? Math.min(Math.max(Math.floor(firstRaw), 1), 250) : 20;
+        const after = typeof req.query.after === "string" && req.query.after.trim() ? req.query.after.trim() : null;
+        const search = typeof req.query.search === "string" && req.query.search.trim() ? req.query.search.trim() : null;
+        const shopifyQuery = search ? `title:*${search.replace(/"/g, "").trim()}*` : null;
+        const query = `
+            query GetCollections($first: Int!, $after: String, $query: String) {
+                collections(first: $first, after: $after, query: $query) {
+                    edges {
+                        node {
+                            id
+                            handle
+                            title
+                            image {
+                                url
+                            }
+                            products(first: 1) {
+                                edges {
+                                    node {
+                                        featuredImage {
+                                            url
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    pageInfo {
+                        hasNextPage
+                        endCursor
+                    }
+                }
+            }
+        `;
+        const data = await adminGraphQL(query, { first, after, query: shopifyQuery });
+        let collections = data.collections.edges.map((e) => ({
+            id: e.node.id,
+            handle: e.node.handle,
+            title: e.node.title,
+            image: e.node.image?.url ||
+                e.node.products?.edges?.[0]?.node?.featuredImage?.url ||
+                null,
+        }));
+        let pageInfo = {
+            hasNextPage: data.collections.pageInfo.hasNextPage,
+            endCursor: data.collections.pageInfo.endCursor ?? null,
+        };
+        // Fallback for stores/API versions where GraphQL collection search can behave unexpectedly.
+        if (collections.length === 0 && !after) {
+            const params = new URLSearchParams();
+            params.set("limit", String(Math.min(first, 250)));
+            if (search)
+                params.set("title", search);
+            const restRes = await fetch(`${ADMIN_API_URL}/custom_collections.json?${params.toString()}`, {
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Shopify-Access-Token": ADMIN_TOKEN,
+                },
+            });
+            if (restRes.ok) {
+                const restJson = (await restRes.json());
+                const rows = Array.isArray(restJson.custom_collections) ? restJson.custom_collections : [];
+                collections = rows.map((c) => ({
+                    id: `gid://shopify/Collection/${c.id}`,
+                    title: c.title,
+                    handle: c.handle,
+                    image: c.image?.src || null,
+                }));
+                pageInfo = { hasNextPage: false, endCursor: null };
+            }
+        }
+        res.json({
+            collections,
+            pageInfo,
+        });
+    }
+    catch (err) {
+        console.error("[/admin/collections] failed");
+        res.status(500).json({ error: "Failed to fetch collections" });
     }
 });
 /** Users list */
@@ -275,17 +462,78 @@ r.get("/analytics/sales-series", auth_1.auth, adminOnly_1.adminOnly, async (req,
     res.json(Object.entries(bucket).map(([x, y]) => ({ x, y })));
 });
 /** Push: broadcast to all registered devices */
-r.post("/push/broadcast", auth_1.auth, adminOnly_1.adminOnly, async (req, res) => {
+r.post("/push/broadcast", auth_1.auth, adminOnly_1.adminOnly, (0, validateBody_1.validateBody)(bodies_1.adminPushBroadcastBody), async (req, res) => {
     const { title, body, data } = req.body;
-    if (!title || !body)
-        return res.status(400).json({ error: "title and body required" });
-    const tokens = await prisma_1.prisma.deviceToken.findMany({ select: { expoToken: true } });
-    const expoTokens = tokens.map(t => t.expoToken);
+    const payloadData = data && typeof data === "object" ? { ...data } : {};
+    const destination = typeof payloadData.destination === "string" ? payloadData.destination : undefined;
+    const productId = typeof payloadData.productId === "string" ? payloadData.productId : undefined;
+    const collectionHandle = typeof payloadData.collectionHandle === "string" ? payloadData.collectionHandle : undefined;
+    (0, runtimeGuard_1.opInfo)("[admin.push/broadcast] incoming", {
+        title,
+        bodyPreview: body?.slice(0, 120),
+        data: payloadData,
+        destination,
+        productId,
+        collectionHandle,
+    });
+    if (payloadData.destination === "product") {
+        const originalProductId = payloadData.productId;
+        const normalized = normalizeProductGid(payloadData.productId);
+        if (!normalized) {
+            return res.status(400).json({
+                error: "Invalid productId for product push. Expected Shopify Product GID.",
+                details: {
+                    destination: payloadData.destination,
+                    productId: originalProductId ?? null,
+                    normalizedProductId: null,
+                    reason: "invalid_product_id_format",
+                },
+            });
+        }
+        let verificationResult = "verification_error";
+        try {
+            const exists = await productExistsInShopify(normalized);
+            verificationResult = exists ? "exists" : "not_found";
+        }
+        catch (err) {
+            (0, runtimeGuard_1.safeError)("[admin.push/broadcast] product verification failed", err);
+            verificationResult = "verification_error";
+        }
+        if (verificationResult !== "exists") {
+            (0, runtimeGuard_1.opInfo)("[push][product] verification_failed_but_sending", {
+                originalProductId,
+                normalizedProductId: normalized,
+                verificationResult,
+            });
+        }
+        else {
+            (0, runtimeGuard_1.opInfo)("[push][product] verification_ok", {
+                originalProductId,
+                normalizedProductId: normalized,
+                verificationResult,
+            });
+        }
+        payloadData.productId = normalized;
+        (0, runtimeGuard_1.devInfo)("[admin.push/broadcast] product payload validated", {
+            originalProductId,
+            normalizedProductId: normalized,
+            verificationResult,
+        });
+    }
+    const tokens = await prisma_1.prisma.deviceToken.findMany({
+        where: {
+            user: {
+                pushNotificationsEnabled: true,
+            },
+        },
+        select: { expoToken: true },
+    });
+    const expoTokens = tokens.map((t) => t.expoToken);
     if (expoTokens.length === 0) {
-        console.log("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
+        (0, runtimeGuard_1.devInfo)("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
         return res.json({ sent: 0, message: "No devices registered" });
     }
-    console.log(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
+    (0, runtimeGuard_1.devInfo)(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
     const chunkSize = 90;
     const results = [];
     let successCount = 0;
@@ -293,7 +541,7 @@ r.post("/push/broadcast", auth_1.auth, adminOnly_1.adminOnly, async (req, res) =
     for (let i = 0; i < expoTokens.length; i += chunkSize) {
         const batch = expoTokens.slice(i, i + chunkSize);
         try {
-            const resPush = await (0, push_1.sendPush)(batch, { title, body, data });
+            const resPush = await (0, push_1.sendPush)(batch, { title, body, data: payloadData });
             results.push(resPush);
             const tickets = Array.isArray(resPush.data) ? resPush.data : [];
             if (tickets.length === 0) {
@@ -316,7 +564,7 @@ r.post("/push/broadcast", auth_1.auth, adminOnly_1.adminOnly, async (req, res) =
             errorCount += batch.length;
         }
     }
-    console.log(`[admin.push/broadcast] done: ${successCount} delivered, ${errorCount} failed (check response.results for Expo ticket errors)`);
+    (0, runtimeGuard_1.devInfo)(`[admin.push/broadcast] done: ${successCount} delivered, ${errorCount} failed (check response.results for Expo ticket errors)`);
     res.json({
         sent: successCount,
         failed: errorCount,
@@ -336,6 +584,10 @@ r.get("/orders", auth_1.auth, adminOnly_1.adminOnly, async (_req, res) => {
         orderBy: { createdAt: "desc" },
         take: 500,
     });
+    (0, runtimeGuard_1.devInfo)("[/admin/orders] source", {
+        source: "db:loyaltyPoint.reason=order_paid",
+        rowsLength: rows.length,
+    });
     const orders = rows.map((lp) => {
         const meta = (lp.meta ?? {});
         const total = Number(meta.total_price ?? 0);
@@ -348,6 +600,9 @@ r.get("/orders", auth_1.auth, adminOnly_1.adminOnly, async (_req, res) => {
             createdAt: lp.createdAt.toISOString(),
             customerEmail: lp.user?.email,
         };
+    });
+    (0, runtimeGuard_1.devInfo)("[/admin/orders] mapped", {
+        mappedOrdersLength: orders.length,
     });
     res.json(orders);
 });

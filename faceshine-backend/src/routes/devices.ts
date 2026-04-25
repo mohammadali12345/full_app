@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
-import { auth, optionalAuth } from '../middleware/auth';
-import { sendPush } from '../lib/push';
+import { optionalAuth } from '../middleware/auth';
 import { validateBody } from '../middleware/validateBody';
 import { deviceRegisterBody, deviceUnregisterBody } from '../validation/bodies';
 import { devInfo, safeError } from '../lib/runtimeGuard';
@@ -78,15 +77,6 @@ r.post('/unregister', validateBody(deviceUnregisterBody), async (req, res) => {
     safeError('[devices/unregister] failed', _error);
     res.status(500).json({ error: 'Failed to unregister device' });
   }
-});
-
-// Test notification - requires auth (for testing)
-r.post('/test', auth, async (req, res) => {
-  // @ts-ignore
-  const uid = req.userId as string;
-  const tokens = await prisma.deviceToken.findMany({ where: { userId: uid } });
-  const result = await sendPush(tokens.map(t => t.expoToken), { title: 'Test', body: 'Hello from FaceShine!' });
-  res.json(result);
 });
 
 export default r;
