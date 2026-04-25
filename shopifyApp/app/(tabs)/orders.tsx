@@ -335,27 +335,45 @@ export default function OrdersScreen() {
                                         key={`${item.productTitle}-${item.variantTitle ?? ''}-${itemIndex}`}
                                         style={styles.lineItemRow}
                                     >
+                                        {(() => {
+                                            const legacyItem = item as unknown as {
+                                                title?: string;
+                                                variant?: {
+                                                    title?: string;
+                                                    image?: string;
+                                                    price?: { amount?: string | number; currencyCode?: string };
+                                                };
+                                            };
+                                            const safePrice = item.price ?? legacyItem.variant?.price;
+                                            const safeImage = item.imageUrl ?? legacyItem.variant?.image;
+                                            const safeTitle = item.productTitle ?? legacyItem.title ?? 'Product';
+                                            const safeVariantTitle = item.variantTitle ?? legacyItem.variant?.title ?? '';
+                                            return (
+                                                <>
                                         <View style={styles.lineItemImageWrap}>
-                                            {item.imageUrl ? (
-                                                <Image source={{ uri: item.imageUrl }} style={styles.lineItemImage} resizeMode="cover" />
+                                            {safeImage ? (
+                                                <Image source={{ uri: safeImage }} style={styles.lineItemImage} resizeMode="cover" />
                                             ) : (
                                                 <FontAwesome name="image" size={16} color="#9CA3AF" />
                                             )}
                                         </View>
                                         <View style={styles.lineItemBody}>
                                             <Text style={styles.lineItemTitle} numberOfLines={2}>
-                                                {item.productTitle}
+                                                {safeTitle}
                                             </Text>
-                                            {item.variantTitle && item.variantTitle.toLowerCase() !== 'default title' ? (
+                                            {safeVariantTitle && safeVariantTitle.toLowerCase() !== 'default title' ? (
                                                 <Text style={styles.lineItemVariant} numberOfLines={1}>
-                                                    {item.variantTitle}
+                                                    {safeVariantTitle}
                                                 </Text>
                                             ) : null}
                                             <Text style={styles.lineItemMeta}>Qty {item.quantity}</Text>
                                         </View>
                                         <Text style={styles.lineItemPrice}>
-                                            {item.price.currencyCode} {Number(item.price.amount || 0).toFixed(2)}
+                                            {(safePrice?.currencyCode ?? order.totalPrice.currencyCode ?? 'USD')} {Number(safePrice?.amount ?? 0).toFixed(2)}
                                         </Text>
+                                                </>
+                                            );
+                                        })()}
                                     </View>
                                 ))}
 
