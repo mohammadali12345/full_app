@@ -10,7 +10,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CartProvider } from './../context/CartContext';
 import { WishlistProvider } from './../context/WishlistContext';
 import { AuthProvider } from '@/context/AuthContext';
@@ -49,6 +49,7 @@ export default function RootLayout() {
   });
 
   const [showStartupSplash, setShowStartupSplash] = useState(true);
+  const [nativeSplashHidden, setNativeSplashHidden] = useState(false);
 
   useEffect(() => {
     if (error) throw error;
@@ -56,15 +57,19 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (loaded) {
-      SplashScreen.hideAsync();
-      const timer = setTimeout(() => setShowStartupSplash(false), 3000);
-      return () => clearTimeout(timer);
+      SplashScreen.hideAsync().finally(() => setNativeSplashHidden(true));
     }
   }, [loaded]);
 
   if (!loaded) return null;
 
-  if (showStartupSplash) return <StartupSplash />;
+  const handleStartupSplashDone = useCallback(() => {
+    setShowStartupSplash(false);
+  }, []);
+
+  if (!nativeSplashHidden || showStartupSplash) {
+    return <StartupSplash onDone={handleStartupSplashDone} />;
+  }
 
   return <RootLayoutNav />;
 }
