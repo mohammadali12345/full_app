@@ -266,7 +266,7 @@ export default function CartScreen() {
                     {
                         text: 'Continue Shopping',
                         style: 'cancel',
-                        onPress: () => router.push('/(tabs)/'),
+                        onPress: () => router.push('/'),
                     }
                 ]
             );

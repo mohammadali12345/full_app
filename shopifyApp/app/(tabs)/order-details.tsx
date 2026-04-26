@@ -161,9 +161,9 @@ export default function OrderDetailsScreen() {
                     {order.lineItems.map((item) => (
                         <View key={item.id} className="flex-row items-center py-3 border-b border-gray-100 last:border-b-0">
                             <View className="w-16 h-16 bg-gray-100 rounded-lg mr-3">
-                                {item.variant.image ? (
+                                {item.imageUrl || item.variant.image ? (
                                     <Image
-                                        source={{ uri: item.variant.image }}
+                                        source={{ uri: item.imageUrl || item.variant.image }}
                                         style={{ width: 64, height: 64, borderRadius: 8 }}
                                         resizeMode="cover"
                                     />
@@ -176,17 +176,17 @@ export default function OrderDetailsScreen() {
 
                             <View className="flex-1">
                                 <Text className="text-base font-medium text-gray-900" numberOfLines={2}>
-                                    {item.title}
+                                    {item.productTitle || item.title}
                                 </Text>
                                 <Text className="text-sm text-gray-500 mt-1">
-                                    {item.variant.title}
+                                    {item.variantTitle || item.variant.title}
                                 </Text>
                                 <View className="flex-row justify-between items-center mt-2">
                                     <Text className="text-sm text-gray-600">
                                         Qty: {item.quantity}
                                     </Text>
                                     <Text className="text-base font-semibold text-gray-900">
-                                        ${item.variant.price.amount} {item.variant.price.currencyCode}
+                                        ${(item.price.amount || item.variant.price.amount)} {(item.price.currencyCode || item.variant.price.currencyCode)}
                                     </Text>
                                 </View>
                             </View>

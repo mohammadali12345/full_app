@@ -1,4 +1,4 @@
-import { View, Text, Image, TouchableOpacity, ScrollView, StatusBar, StyleSheet, Platform } from 'react-native';
+import { View, Text, Image, TouchableOpacity, ScrollView, StatusBar, StyleSheet, Platform, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FontAwesome } from '@expo/vector-icons';
@@ -189,10 +189,7 @@ export default function Profile() {
                         <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={() =>
-                                router.push({
-                                    pathname: '/(tabs)/orders',
-                                    params: { from: 'profile' },
-                                })
+                                Alert.alert('Orders Coming Soon', 'Order history will be available soon.')
                             }
                             style={styles.actionRow}
                         >

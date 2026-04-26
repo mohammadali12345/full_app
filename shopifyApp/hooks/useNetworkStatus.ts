@@ -17,7 +17,7 @@ export function useNetworkStatus(): NetworkStatus {
 
     useEffect(() => {
         let isMounted = true;
-        let timeoutId: NodeJS.Timeout;
+        let timeoutId: NodeJS.Timeout | null = null;
 
         const checkNetworkStatus = async () => {
             // Throttle checks to avoid too frequent requests

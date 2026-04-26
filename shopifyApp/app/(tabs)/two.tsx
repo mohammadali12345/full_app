@@ -313,7 +313,7 @@ export default function ProfileScreen() {
         <Text style={styles.sectionLabel}>Account</Text>
         <TouchableOpacity
           onPress={() =>
-            router.push({ pathname: '/(tabs)/orders', params: { from: 'two' } })
+            Alert.alert('Orders Coming Soon', 'Order history will be available soon.')
           }
           style={styles.row}
           activeOpacity={0.72}

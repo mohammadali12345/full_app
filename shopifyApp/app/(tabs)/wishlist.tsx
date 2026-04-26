@@ -23,7 +23,7 @@ import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 interface WishlistItem {
     id: string;
     productGid: string;
-    title: string;
+    title?: string;
     imageUrl?: string;
     price?: string;
     currencyCode?: string;
@@ -173,7 +173,7 @@ export default function WishlistScreen() {
 
             const cartItem = {
                 id: productData.id ?? item.productGid,
-                title: item.title,
+                title: item.title ?? '',
                 price,
                 imageUrl: item.imageUrl ?? '',
                 quantity: 1,

@@ -957,7 +957,6 @@ export default function CollectionScreen() {
                                                     }}
                                                     minimumTrackTintColor="#000"
                                                     maximumTrackTintColor="#D1D5DB"
-                                                    thumbStyle={{ backgroundColor: '#000' }}
                                                 />
                                             </View>
 
@@ -977,7 +976,6 @@ export default function CollectionScreen() {
                                                     }}
                                                     minimumTrackTintColor="#000"
                                                     maximumTrackTintColor="#D1D5DB"
-                                                    thumbStyle={{ backgroundColor: '#000' }}
                                                 />
                                             </View>
                                         </View>

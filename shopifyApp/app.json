@@ -2,7 +2,7 @@
   "expo": {
     "name": "FaceShine",
     "slug": "faceshine",
-    "version": "1.0.1",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "faceshine",
@@ -21,7 +21,7 @@
         "NSCameraUsageDescription": "We need access to your camera to allow you to take photos for product reviews.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "3",
+      "buildNumber": "11",
       "runtimeVersion": {
         "policy": "appVersion"
       }
@@ -31,19 +31,11 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#FFD900"
       },
       "package": "com.faceshine.app",
-      "versionCode": 2,
-      "permissions": [
-        "CAMERA",
-        "RECEIVE_BOOT_COMPLETED",
-        "VIBRATE",
-        "CAMERA",
-        "RECEIVE_BOOT_COMPLETED",
-        "VIBRATE"
-      ],
-      "runtimeVersion": "1.0.0"
+      "versionCode": 4,
+      "runtimeVersion": "1.0.9"
     },
     "web": {
       "bundler": "metro",

@@ -8,6 +8,49 @@ import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
 
 const r = Router();
 
+async function resolveOrderLineItemImageUrl(params: {
+  variantId?: string | null;
+  productId?: string | null;
+}): Promise<string | null> {
+  const variantId = params.variantId ?? null;
+  const productId = params.productId ?? null;
+  if (!variantId && !productId) return null;
+
+  try {
+    const data = await adminGraphQL<any>(
+      `
+        query ResolveOrderLineItemImage($variantId: ID, $productId: ID) {
+          productVariant(id: $variantId) {
+            image {
+              url
+            }
+            product {
+              featuredImage {
+                url
+              }
+            }
+          }
+          product(id: $productId) {
+            featuredImage {
+              url
+            }
+          }
+        }
+      `,
+      { variantId, productId }
+    );
+
+    return (
+      data?.productVariant?.image?.url ??
+      data?.productVariant?.product?.featuredImage?.url ??
+      data?.product?.featuredImage?.url ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
 // Create order in Shopify
 r.post("/create", auth, validateBody(orderCreateBody), async (req: Request, res: Response) => {
   try {
@@ -154,6 +197,12 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
                       id
                       title
                       quantity
+                      product {
+                        id
+                        featuredImage {
+                          url
+                        }
+                      }
                       variant {
                         id
                         title
@@ -181,29 +230,34 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
 
     const data = await adminGraphQL(query, { customerId: user.shopifyCustomer, first });
 
-    const orders =
-      data.customer?.orders?.edges?.map((edge: any) => {
+    const orders = await Promise.all(
+      (data.customer?.orders?.edges ?? []).map(async (edge: any) => {
         const node = edge.node;
         const currency = node.totalPriceSet?.shopMoney?.currencyCode ?? "USD";
         const totalPrice = node.totalPriceSet?.shopMoney ?? {
           amount: "0",
           currencyCode: currency,
         };
-        return {
-          id: node.id,
-          name: node.name,
-          createdAt: node.createdAt,
-          totalPrice,
-          fulfillmentStatus: String(node.displayFulfillmentStatus ?? ""),
-          financialStatus: String(node.displayFinancialStatus ?? ""),
-          lineItems: (node.lineItems?.edges ?? []).map((item: any) => {
+        const lineItems = await Promise.all(
+          (node.lineItems?.edges ?? []).map(async (item: any) => {
             const n = item.node;
             const v = n.variant;
             const money = n.originalUnitPriceSet?.shopMoney;
+            const baseImageUrl =
+              v?.image?.url ??
+              n?.product?.featuredImage?.url ??
+              null;
+            const imageUrl =
+              baseImageUrl ??
+              (await resolveOrderLineItemImageUrl({
+                variantId: v?.id ?? null,
+                productId: n?.product?.id ?? null,
+              }));
             return {
               id: n.id,
               title: n.title,
               quantity: n.quantity,
+              imageUrl,
               variant: {
                 id: v?.id ?? "",
                 title: v?.title ?? "",
@@ -214,9 +268,20 @@ r.get("/my-orders", auth, async (req: Request, res: Response) => {
                 },
               },
             };
-          }),
+          })
+        );
+        return {
+          id: node.id,
+          name: node.name,
+          createdAt: node.createdAt,
+          totalPrice,
+          fulfillmentStatus: String(node.displayFulfillmentStatus ?? ""),
+          financialStatus: String(node.displayFinancialStatus ?? ""),
+          lineItems,
         };
-      }) ?? [];
+      })
+    );
+
     opInfo("[/orders/my-orders] fetched", {
       first,
       ordersLength: orders.length,
@@ -305,6 +370,12 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
                 id
                 title
                 quantity
+                product {
+                  id
+                  featuredImage {
+                    url
+                  }
+                }
                 variant {
                   id
                   title
@@ -338,6 +409,39 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
     const o = data.order;
     const currency = o.totalPriceSet?.shopMoney?.currencyCode ?? "USD";
 
+    const lineItems = await Promise.all(
+      (o.lineItems?.edges ?? []).map(async (item: any) => {
+        const n = item.node;
+        const v = n.variant;
+        const money = n.originalUnitPriceSet?.shopMoney;
+        const baseImageUrl =
+          v?.image?.url ??
+          n?.product?.featuredImage?.url ??
+          null;
+        const imageUrl =
+          baseImageUrl ??
+          (await resolveOrderLineItemImageUrl({
+            variantId: v?.id ?? null,
+            productId: n?.product?.id ?? null,
+          }));
+        return {
+          id: n.id,
+          title: n.title,
+          quantity: n.quantity,
+          imageUrl,
+          variant: {
+            id: v?.id ?? "",
+            title: v?.title ?? "",
+            image: v?.image?.url,
+            price: {
+              amount: money?.amount ?? "0",
+              currencyCode: money?.currencyCode ?? currency,
+            },
+          },
+        };
+      })
+    );
+
     res.json({
       id: o.id,
       name: o.name,
@@ -350,25 +454,7 @@ r.get("/:id", auth, async (req: Request, res: Response) => {
       financialStatus: String(o.displayFinancialStatus ?? ""),
       shippingAddress: o.shippingAddress,
       billingAddress: o.billingAddress,
-      lineItems: (o.lineItems?.edges ?? []).map((item: any) => {
-        const n = item.node;
-        const v = n.variant;
-        const money = n.originalUnitPriceSet?.shopMoney;
-        return {
-          id: n.id,
-          title: n.title,
-          quantity: n.quantity,
-          variant: {
-            id: v?.id ?? "",
-            title: v?.title ?? "",
-            image: v?.image?.url,
-            price: {
-              amount: money?.amount ?? "0",
-              currencyCode: money?.currencyCode ?? currency,
-            },
-          },
-        };
-      }),
+      lineItems,
     });
   } catch (err) {
     safeError("[/orders/:id] failed", err);

@@ -37,7 +37,8 @@
                 "autoIncrement": true
             },
             "android": {
-                "buildType": "app-bundle"
+                "buildType": "app-bundle",
+                "autoIncrement": true
             },
             "env": {
                 "EXPO_PUBLIC_API_URL": "https://faceshine.onrender.com",

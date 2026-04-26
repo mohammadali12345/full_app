@@ -5,6 +5,7 @@ import {
     ScrollView,
     TouchableOpacity,
     RefreshControl,
+    Alert,
     ActivityIndicator,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
@@ -101,11 +102,11 @@ export default function RewardsScreen() {
                             { name: 'Glow Ready', icon: 'check', color: '#10B981', points: '0-100' },
                             { name: 'Glow Up', icon: 'arrow-up', color: '#3B82F6', points: '101-500' },
                             { name: 'Glow Pro', icon: 'star', color: '#F59E0B', points: '501-1000' },
-                            { name: 'Glow Expert', icon: 'crown', color: '#8B5CF6', points: '1000+' }
+                            { name: 'Glow Expert', icon: 'star', color: '#8B5CF6', points: '1000+' }
                         ].map((tier, index) => (
                             <View key={index} className="items-center flex-1">
                                 <View className="w-12 h-12 bg-purple-100 rounded-full items-center justify-center mb-2">
-                                    <FontAwesome name={tier.icon as 'check' | 'arrow-up' | 'star' | 'crown'} size={16} color={tier.color} />
+                                    <FontAwesome name={tier.icon as 'check' | 'arrow-up' | 'star'} size={16} color={tier.color} />
                                 </View>
                                 <Text className="text-xs text-gray-600 text-center font-medium">{tier.name}</Text>
                                 <Text className="text-xs text-gray-400 text-center">{tier.points}</Text>
@@ -127,7 +128,7 @@ export default function RewardsScreen() {
 
                     <TouchableOpacity
                         onPress={() =>
-                            router.push({ pathname: '/(tabs)/orders', params: { from: 'rewards' } })
+                            Alert.alert('Orders Coming Soon', 'Order history will be available soon.')
                         }
                         className="bg-white border border-gray-200 rounded-lg p-5 flex-row items-center shadow-sm"
                     >
