@@ -679,23 +679,40 @@ r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody),
                 pushNotificationsEnabled: true,
             },
         },
-        select: { expoToken: true },
+        select: {
+            id: true,
+            userId: true,
+            platform: true,
+            expoToken: true,
+            createdAt: true,
+        },
+        orderBy: { createdAt: "desc" },
     });
-    const expoTokens = tokens.map((t) => t.expoToken);
+    // Guard against stale duplicates: keep latest token per user + platform.
+    const latestByUserPlatform = new Map<string, (typeof tokens)[number]>();
+    for (const t of tokens) {
+        const key = `${t.userId}:${t.platform}`;
+        if (!latestByUserPlatform.has(key)) {
+            latestByUserPlatform.set(key, t);
+        }
+    }
+    const selectedTokens = Array.from(latestByUserPlatform.values());
+    const expoTokens = selectedTokens.map((t) => t.expoToken);
     if (expoTokens.length === 0) {
         devInfo("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
         return res.json({ sent: 0, message: "No devices registered" });
     }
 
-    devInfo(`[admin.push/broadcast] Sending to ${expoTokens.length} devices (including guests)`);
+    devInfo(`[admin.push/broadcast] Sending to ${expoTokens.length} latest user-platform tokens`);
 
     const chunkSize = 90;
     const results: any[] = [];
     let successCount = 0;
     let errorCount = 0;
 
-    for (let i = 0; i < expoTokens.length; i += chunkSize) {
-        const batch = expoTokens.slice(i, i + chunkSize);
+    for (let i = 0; i < selectedTokens.length; i += chunkSize) {
+        const selectedBatch = selectedTokens.slice(i, i + chunkSize);
+        const batch = selectedBatch.map((t) => t.expoToken);
         try {
             const resPush = await sendPush(batch, { title, body, data: payloadData });
             results.push(resPush);
@@ -703,9 +720,20 @@ r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody),
             if (tickets.length === 0) {
                 errorCount += batch.length;
             } else {
-                for (const t of tickets) {
-                    if (t.status === "ok") successCount++;
-                    else errorCount++;
+                for (let j = 0; j < tickets.length; j += 1) {
+                    const t = tickets[j];
+                    if (t?.status === "ok") {
+                        successCount++;
+                        continue;
+                    }
+                    errorCount++;
+                    const failedToken = selectedBatch[j];
+                    const expoError = t?.details?.error;
+                    if (failedToken && expoError === "DeviceNotRegistered") {
+                        await prisma.deviceToken.deleteMany({
+                            where: { expoToken: failedToken.expoToken },
+                        });
+                    }
                 }
                 if (tickets.length < batch.length) {
                     errorCount += batch.length - tickets.length;

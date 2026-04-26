@@ -45,6 +45,7 @@ r.post('/register', optionalAuth, validateBody(deviceRegisterBody), async (req, 
     // If not, use guest user ID
     const userId = uid || await getOrCreateGuestUser();
 
+    const normalizedToken = expoToken.trim();
     const token = await prisma.deviceToken.upsert({
       where: { expoToken },
       update: {
@@ -53,9 +54,19 @@ r.post('/register', optionalAuth, validateBody(deviceRegisterBody), async (req, 
       },
       create: {
         userId,
-        expoToken,
+        expoToken: normalizedToken,
         platform
       }
+    });
+
+    // Keep only the latest token for this user/platform to avoid stale Expo Go/dev tokens
+    // receiving pushes after users install a new TestFlight/production build.
+    await prisma.deviceToken.deleteMany({
+      where: {
+        userId,
+        platform,
+        expoToken: { not: normalizedToken },
+      },
     });
 
     devInfo('[devices/register] ok', { platform, guest: !uid });
