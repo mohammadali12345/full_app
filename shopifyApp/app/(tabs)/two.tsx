@@ -18,6 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLoyaltyContext } from '@/context/LoyaltyContext';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 import { getMyOrders } from '@/api/orders';
+import { deleteAccount } from '@/api/users';
 import { logger } from '@/utils/logger';
 import { PushNotificationsToggle } from '@/components/PushNotificationsToggle';
 
@@ -182,6 +183,7 @@ export default function ProfileScreen() {
   const { user, logout, loading: authLoading } = useAuth();
   const { balance, ledger, refresh, loading: loyaltyLoading } = useLoyaltyContext();
   const [refreshing, setRefreshing] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [orderCount, setOrderCount] = useState<number | null>(null);
   const orderCountInFlightRef = React.useRef(false);
 
@@ -223,6 +225,39 @@ export default function ProfileScreen() {
       await Promise.all([refresh(), loadOrderCount()]);
       setRefreshing(false);
     }
+  };
+
+  const performDeleteAccount = async () => {
+    if (deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      await deleteAccount();
+      await logout();
+      Alert.alert('Account deleted', 'Your account has been permanently deleted.');
+      router.replace('/login');
+    } catch (error) {
+      logger.error('[account] delete account failed', error);
+      Alert.alert('Delete failed', 'Unable to delete account right now. Please try again.');
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
+  const confirmDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'Are you sure? This is permanent.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void performDeleteAccount();
+          },
+        },
+      ]
+    );
   };
 
   if (authLoading) {
@@ -370,6 +405,21 @@ export default function ProfileScreen() {
         </TouchableOpacity>
 
         <Text style={styles.sectionLabel}>Session</Text>
+        <TouchableOpacity
+          onPress={confirmDeleteAccount}
+          style={[styles.row, { borderColor: 'rgba(239, 68, 68, 0.35)' }]}
+          activeOpacity={0.72}
+          disabled={deletingAccount}
+        >
+          <View style={[styles.rowIcon, { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}>
+            <FontAwesome name="trash" size={18} color="#DC2626" />
+          </View>
+          <Text style={[styles.rowTitle, { color: '#DC2626' }]}>
+            {deletingAccount ? 'Deleting account…' : 'Delete Account'}
+          </Text>
+          <FontAwesome name="chevron-right" size={12} color="#DC2626" />
+        </TouchableOpacity>
+
         <TouchableOpacity
           onPress={logout}
           style={[styles.row, { borderColor: 'rgba(239, 68, 68, 0.35)', marginBottom: 24 }]}

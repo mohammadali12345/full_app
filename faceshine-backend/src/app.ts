@@ -15,8 +15,10 @@ import productsRoutes from "./routes/products";
 import ordersRoutes from "./routes/orders";
 import wishlistRoutes from "./routes/wishlist";
 import { optionalAuth } from "./middleware/optionalAuth";
+import { auth } from "./middleware/auth";
 import { rateLimit } from "./middleware/rateLimit";
 import { IS_PRODUCTION, devInfo, safeWarn } from "./lib/runtimeGuard";
+import { prisma } from "./lib/prisma";
 
 const app = express();
 
@@ -208,6 +210,13 @@ if (allowDebugRoutes) {
 }
 
 // App routes
+app.delete("/api/delete-account", auth, async (req, res) => {
+  const userId = req.userId;
+  if (!userId) return res.status(401).json({ error: "Auth required" });
+  await prisma.user.delete({ where: { id: userId } });
+  return res.status(204).send();
+});
+
 app.use("/auth", authRoutes);
 app.use("/loyalty", loyaltyRoutes);
 app.use("/devices", deviceRoutes);

@@ -37,3 +37,9 @@ export async function updatePushNotificationsPreference(
     body: JSON.stringify({ pushNotificationsEnabled }),
   });
 }
+
+export async function deleteAccount(): Promise<void> {
+  await apiFetch<void>(endpoints.account.delete, {
+    method: "DELETE",
+  });
+}

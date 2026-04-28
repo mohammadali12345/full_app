@@ -19,6 +19,9 @@ export const endpoints = {
     me: "/users/me",
     notifications: "/users/me/notifications",
   },
+  account: {
+    delete: "/api/delete-account",
+  },
   products: {
     list: "/products",
     search: (query: string) => `/products/search/${encodeURIComponent(query)}`,
