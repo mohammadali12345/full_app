@@ -16,6 +16,7 @@
             }
         },
         "preview": {
+            "channel": "preview",
             "distribution": "internal",
             "ios": {
                 "resourceClass": "m-medium"
@@ -32,6 +33,7 @@
             }
         },
         "production": {
+            "channel": "production",
             "ios": {
                 "resourceClass": "m-medium",
                 "autoIncrement": true

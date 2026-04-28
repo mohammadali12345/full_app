@@ -248,12 +248,11 @@ export default function CollectionScreen() {
     const [toastVisible, setToastVisible] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
     const [showFilters, setShowFilters] = useState(false);
-    const [selectedFilter, setSelectedFilter] = useState('Brand');
+    const [selectedFilter, setSelectedFilter] = useState('Price');
     const [searchQuery, setSearchQuery] = useState('');
     const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
-    const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
     const [priceRange, setPriceRange] = useState([0, 1000]);
     const [maxPrice, setMaxPrice] = useState(1000);
     const [sortBy, setSortBy] = useState('featured');
@@ -285,46 +284,14 @@ export default function CollectionScreen() {
 
     const collectionFiltersActive = useMemo(() => {
         return (
-            selectedBrands.length > 0 ||
             sortBy !== 'featured' ||
             searchQuery.trim().length > 0 ||
             priceRange[0] > 0 ||
             (maxPrice > 0 && priceRange[1] < maxPrice)
         );
-    }, [selectedBrands, sortBy, searchQuery, priceRange, maxPrice]);
+    }, [sortBy, searchQuery, priceRange, maxPrice]);
 
     const headerPadTop = Math.max(insets.top + 8, 44);
-
-    // Get unique brands from products
-    const getUniqueBrands = () => {
-        const brandMap = new Map();
-        const knownBrands = [
-            'L\'Oréal', 'Maybelline', 'Revlon', 'Covergirl', 'NYX', 'MAC', 'Urban Decay',
-            'Clinique', 'Estée Lauder', 'Lancôme', 'Chanel', 'Dior', 'Yves Saint Laurent',
-            'Tom Ford', 'NARS', 'Benefit', 'Too Faced', 'Tarte', 'BareMinerals'
-        ];
-
-        products.forEach(product => {
-            const title = product.title.toLowerCase();
-
-            knownBrands.forEach(brand => {
-                const brandLower = brand.toLowerCase();
-                if (title.includes(brandLower)) {
-                    brandMap.set(brand, (brandMap.get(brand) || 0) + 1);
-                }
-            });
-        });
-
-        // If no brands detected, return some default brands for testing
-        if (brandMap.size === 0) {
-            return ['L\'Oréal', 'Maybelline', 'Revlon', 'NYX', 'MAC', 'Urban Decay'];
-        }
-
-        // Return brands sorted by frequency (most common first)
-        return Array.from(brandMap.entries())
-            .sort((a, b) => b[1] - a[1])
-            .map(([brand]) => brand);
-    };
 
     // Generate search suggestions based on product titles
     const generateSearchSuggestions = (query: string) => {
@@ -377,19 +344,6 @@ export default function CollectionScreen() {
             );
         }
 
-
-        // Filter by selected brands
-        if (selectedBrands.length > 0) {
-            filtered = filtered.filter(product => {
-                const title = product.title.toLowerCase();
-                return selectedBrands.some(brand => {
-                    const brandLower = brand.toLowerCase();
-                    // Simple brand matching - check if brand name appears in title
-                    return title.includes(brandLower);
-                });
-            });
-        }
-
         // Filter by price range
         filtered = filtered.filter(product => {
             const price = parseFloat(product.price.replace('$', ''));
@@ -418,7 +372,7 @@ export default function CollectionScreen() {
         });
 
         setFilteredProducts(filtered);
-    }, [products, searchQuery, selectedBrands, priceRange, sortBy]);
+    }, [products, searchQuery, priceRange, sortBy]);
 
     // Calculate actual price range from products
     const calculatePriceRange = useCallback(() => {
@@ -841,7 +795,6 @@ export default function CollectionScreen() {
                             }}>
                                 {(
                                     [
-                                        { id: 'Brand' as const, icon: 'tags' as const },
                                         { id: 'Price' as const, icon: 'money' as const },
                                         { id: 'Sort' as const, icon: 'sort' as const },
                                     ] as const
@@ -887,47 +840,6 @@ export default function CollectionScreen() {
 
                             {/* Right Side - Filter Options */}
                             <View style={{ flex: 1, padding: 20 }}>
-                                {selectedFilter === 'Brand' && (
-                                    <View>
-                                        {getUniqueBrands().map((brand) => (
-                                            <TouchableOpacity
-                                                key={brand}
-                                                onPress={() => {
-                                                    if (selectedBrands.includes(brand)) {
-                                                        setSelectedBrands(selectedBrands.filter(b => b !== brand));
-                                                    } else {
-                                                        setSelectedBrands([...selectedBrands, brand]);
-                                                    }
-                                                }}
-                                                style={{
-                                                    flexDirection: 'row',
-                                                    justifyContent: 'space-between',
-                                                    alignItems: 'center',
-                                                    paddingVertical: 12,
-                                                    borderBottomWidth: 1,
-                                                    borderBottomColor: '#F3F4F6'
-                                                }}
-                                            >
-                                                <Text style={{ fontSize: 16, color: '#000' }}>{brand}</Text>
-                                                <View style={{
-                                                    width: 20,
-                                                    height: 20,
-                                                    borderWidth: 2,
-                                                    borderColor: selectedBrands.includes(brand) ? '#000' : '#D1D5DB',
-                                                    backgroundColor: selectedBrands.includes(brand) ? '#000' : 'transparent',
-                                                    borderRadius: 4,
-                                                    justifyContent: 'center',
-                                                    alignItems: 'center'
-                                                }}>
-                                                    {selectedBrands.includes(brand) && (
-                                                        <FontAwesome name="check" size={12} color="white" />
-                                                    )}
-                                                </View>
-                                            </TouchableOpacity>
-                                        ))}
-                                    </View>
-                                )}
-
                                 {selectedFilter === 'Price' && (
                                     <View>
                                         <Text style={{ fontSize: 16, color: '#000', marginBottom: 20 }}>
@@ -1064,7 +976,6 @@ export default function CollectionScreen() {
                             <TouchableOpacity
                                 onPress={() => {
                                     Keyboard.dismiss();
-                                    setSelectedBrands([]);
                                     setPriceRange([0, 1000]);
                                     setSortBy('featured');
                                     setSearchQuery('');

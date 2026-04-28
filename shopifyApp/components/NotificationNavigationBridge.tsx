@@ -46,7 +46,7 @@ function openProduct(
     params: {
       id: productId,
       from: "notification",
-      returnTo: "/(tabs)/index",
+      returnTo: "/",
     },
   };
   console.log("[Push OTA debug] final route (router.push)", JSON.stringify(route));

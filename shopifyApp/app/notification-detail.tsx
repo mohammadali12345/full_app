@@ -133,7 +133,7 @@ export default function NotificationDetailScreen() {
       if (ctaType === "product") {
         router.push({
           pathname: "/(tabs)/product-details",
-          params: { id: ctaValue, from: "notification", returnTo: "/(tabs)/index" },
+          params: { id: ctaValue, from: "notification", returnTo: "/" },
         });
         return;
       }

@@ -383,6 +383,11 @@ export default function ProductDetailsScreen() {
         const sectionBack = firstParam(returnSection as string | string[] | undefined);
         const titleBack = firstParam(returnTitle as string | string[] | undefined);
 
+        if (fromParam === 'notification') {
+            router.replace('/' as any);
+            return;
+        }
+
         if (fromParam === 'product-details' && router.canGoBack()) {
             router.back();
             return;
@@ -399,7 +404,12 @@ export default function ProductDetailsScreen() {
             return;
         }
 
-        if (returnToParam && typeof returnToParam === 'string' && returnToParam.startsWith('/')) {
+        if (
+            returnToParam &&
+            typeof returnToParam === 'string' &&
+            returnToParam.startsWith('/') &&
+            !returnToParam.includes('/(')
+        ) {
             router.replace(returnToParam as any);
             return;
         }
@@ -416,13 +426,13 @@ export default function ProductDetailsScreen() {
         } else if (fromParam === 'wishlist') {
             router.replace('/(tabs)/wishlist' as any);
         } else if (fromParam === 'home') {
-            router.replace('/(tabs)/' as any);
+            router.replace('/' as any);
         } else if (fromParam === 'product-list') {
             router.replace('/(tabs)/categories' as any);
         } else if (fromParam === 'product-details') {
-            router.replace('/(tabs)/' as any);
+            router.replace('/' as any);
         } else {
-            router.replace('/(tabs)/' as any);
+            router.replace('/' as any);
         }
     }, [router, returnTo, from, returnSection, returnTitle]);
 
