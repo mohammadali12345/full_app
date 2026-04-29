@@ -19,8 +19,11 @@ import { auth } from "./middleware/auth";
 import { rateLimit } from "./middleware/rateLimit";
 import { IS_PRODUCTION, devInfo, safeWarn } from "./lib/runtimeGuard";
 import { prisma } from "./lib/prisma";
+import { adminGraphQL } from "./lib/shopify";
+import { hash } from "./lib/hash";
 
 const app = express();
+const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
 
 app.use(helmet());
 
@@ -213,8 +216,101 @@ if (allowDebugRoutes) {
 app.delete("/api/delete-account", auth, async (req, res) => {
   const userId = req.userId;
   if (!userId) return res.status(401).json({ error: "Auth required" });
-  await prisma.user.delete({ where: { id: userId } });
-  return res.status(204).send();
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, shopifyCustomer: true },
+  });
+  if (!user) return res.status(404).json({ error: "User not found" });
+
+  const shopifyCustomerId = user.shopifyCustomer;
+  if (shopifyCustomerId) {
+    const data = await adminGraphQL<{
+      customer: {
+        id: string;
+        orders: { edges: Array<{ node: { id: string } }> };
+      } | null;
+    }>(
+      `
+        query DeleteAccountCustomerMeta($id: ID!) {
+          customer(id: $id) {
+            id
+            orders(first: 1) {
+              edges {
+                node {
+                  id
+                }
+              }
+            }
+          }
+        }
+      `,
+      { id: shopifyCustomerId }
+    );
+
+    const hasOrders = Boolean(data.customer?.orders?.edges?.length);
+
+    const deleteResp = await adminGraphQL<{
+      customerDelete: {
+        deletedCustomerId: string | null;
+        userErrors: Array<{ message: string }>;
+      };
+    }>(
+      `
+        mutation DeleteAccountCustomer($id: ID!) {
+          customerDelete(input: { id: $id }) {
+            deletedCustomerId
+            userErrors {
+              message
+            }
+          }
+        }
+      `,
+      { id: shopifyCustomerId }
+    );
+
+    const deleteFailed = Boolean(deleteResp.customerDelete.userErrors?.length);
+    if (hasOrders && deleteFailed) {
+      const anonEmail = `deleted+${user.id}@faceshine.invalid`;
+      await adminGraphQL(
+        `
+          mutation DisableCustomerAfterDeleteRefusal($input: CustomerInput!) {
+            customerUpdate(input: $input) {
+              user {
+                id
+              }
+              userErrors {
+                message
+              }
+            }
+          }
+        `,
+        {
+          input: {
+            id: shopifyCustomerId,
+            email: anonEmail,
+            firstName: "Deleted",
+            lastName: "User",
+            tags: ["faceshine_deleted"],
+            note: "Deleted in FaceShine app (orders existed).",
+          },
+        }
+      );
+    }
+  }
+
+  await prisma.$transaction([
+    prisma.session.deleteMany({ where: { userId: user.id } }),
+    prisma.user.update({
+      where: { id: user.id },
+      data: {
+        name: DELETED_ACCOUNT_BLOCK_MARKER,
+        passwordHash: await hash(`${user.id}-${Date.now()}-deleted`),
+        shopifyCustomer: user.shopifyCustomer,
+      },
+    }),
+  ]);
+
+  return res.json({ ok: true });
 });
 
 app.use("/auth", authRoutes);

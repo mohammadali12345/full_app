@@ -44,6 +44,11 @@ const selectUserSafe = {
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const SHOPIFY_API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
 const SHOPIFY_ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
+const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
+
+function isDeletedAccountBlockedUser(u: { name?: string | null } | null | undefined): boolean {
+    return (u?.name ?? "") === DELETED_ACCOUNT_BLOCK_MARKER;
+}
 
 async function createShopifyCustomer(email: string, password: string, fullName: string | null) {
     if (!SHOPIFY_ADMIN_TOKEN) {
@@ -159,6 +164,9 @@ r.post("/signup", rateLimitAuthSignup, validateBody(authSignupBody), async (req:
         const nameNorm: string | null = name ?? null;
 
         const exists = await prisma.user.findUnique({ where: { email } });
+        if (isDeletedAccountBlockedUser(exists)) {
+            return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+        }
         if (exists) return res.status(409).json({ error: "Email in use" });
 
         let shopifyCustomerId: string | null = null;
@@ -232,6 +240,9 @@ r.post("/login", rateLimitAuthLogin, validateBody(authLoginBody), async (req: Re
         // If user exists in database with passwordHash, validate against database password first
         // This handles cases where user exists in app but not in Shopify
         if (existingUser && existingUser.passwordHash) {
+            if (isDeletedAccountBlockedUser(existingUser)) {
+                return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+            }
             let isValidPassword = false;
             try {
                 isValidPassword = await compare(password, existingUser.passwordHash);
@@ -295,6 +306,9 @@ r.post("/login", rateLimitAuthLogin, validateBody(authLoginBody), async (req: Re
                 // Password doesn't match in database, continue to Shopify validation
             }
         } else if (existingUser && !existingUser.passwordHash) {
+            if (isDeletedAccountBlockedUser(existingUser)) {
+                return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+            }
             // User exists but no password hash, must validate with Shopify
         }
 
@@ -383,6 +397,9 @@ r.post("/login", rateLimitAuthLogin, validateBody(authLoginBody), async (req: Re
                 return clientJson(res, 500, { error: "Failed to create user" }, { detail: createError?.message });
             }
         } else {
+            if (isDeletedAccountBlockedUser(user)) {
+                return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+            }
             try {
                 user = await prisma.user.update({
                     where: { id: user.id },
@@ -487,6 +504,8 @@ r.post("/shopify/login", rateLimitAuthShopifyLogin, validateBody(authShopifyLogi
             user = await prisma.user.create({
                 data: { email: normalizedEmail, name: fullName, shopifyCustomer: shopifyId },
             });
+        } else if (isDeletedAccountBlockedUser(user)) {
+            return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
         } else if (!user.shopifyCustomer) {
             user = await prisma.user.update({
                 where: { id: user.id },
