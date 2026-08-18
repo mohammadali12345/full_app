@@ -449,11 +449,22 @@ export default function SearchScreen() {
                                         onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: product.id, from: 'search', returnTo: pathname } })}
                                     >
                                         <View className="bg-white rounded-xl shadow-sm border border-gray-100 p-3">
-                                            <View className="relative mb-2">
+                                            <View
+                                                className="relative mb-2"
+                                                style={{
+                                                    width: '100%',
+                                                    aspectRatio: 1,
+                                                    backgroundColor: '#f9f9f9',
+                                                    borderRadius: 10,
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    padding: 4,
+                                                }}
+                                            >
                                                 <Image
                                                     source={{ uri: product.image }}
-                                                    style={{ width: '100%', height: 104, borderRadius: 10 }}
-                                                    resizeMode="cover"
+                                                    style={{ width: '100%', height: '100%', borderRadius: 7 }}
+                                                    resizeMode="contain"
                                                     onError={(error) => {
                                                         logger.debug('Image load error for product:', product.id);
                                                     }}
@@ -591,11 +602,24 @@ export default function SearchScreen() {
                                         onPress={() => router.push({ pathname: '/(tabs)/product-details', params: { id: item.id, from: 'search', returnTo: pathname } })}
                                     >
                                         <View className="flex-row">
-                                            <Image
-                                                source={{ uri: item.image }}
-                                                style={{ width: 80, height: 80, borderRadius: 12, marginRight: 16 }}
-                                                resizeMode="cover"
-                                            />
+                                            <View
+                                                style={{
+                                                    width: 80,
+                                                    height: 80,
+                                                    marginRight: 16,
+                                                    backgroundColor: '#f9f9f9',
+                                                    borderRadius: 12,
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    padding: 4,
+                                                }}
+                                            >
+                                                <Image
+                                                    source={{ uri: item.image }}
+                                                    style={{ width: 72, height: 72, borderRadius: 8 }}
+                                                    resizeMode="contain"
+                                                />
+                                            </View>
                                             <View className="flex-1">
                                                 <Text className="text-base font-medium text-black mb-1" numberOfLines={2}>
                                                     {item.title}

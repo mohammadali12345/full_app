@@ -503,17 +503,29 @@ export default function ProductListScreen() {
                   collapsable={Platform.OS === 'android' ? false : undefined}
                 >
                   <TouchableOpacity activeOpacity={0.92} onPress={() => openProductDetails(item)}>
-                    <Image
-                      source={{ uri: image }}
+                    <View
                       style={{
                         width: gridCardWidth - 20,
-                        height: 102,
-                        borderRadius: 8,
-                        marginBottom: 6,
+                        height: gridCardWidth - 20,
                         alignSelf: 'center',
+                        marginBottom: 6,
+                        backgroundColor: '#f9f9f9',
+                        borderRadius: 8,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 4,
                       }}
-                      resizeMode="cover"
-                    />
+                    >
+                      <Image
+                        source={{ uri: image }}
+                        style={{
+                          width: gridCardWidth - 28,
+                          height: gridCardWidth - 28,
+                          borderRadius: 6,
+                        }}
+                        resizeMode="contain"
+                      />
+                    </View>
                   </TouchableOpacity>
                   <TouchableOpacity
                     activeOpacity={0.85}

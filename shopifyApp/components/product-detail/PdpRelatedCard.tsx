@@ -16,8 +16,18 @@ const styles = StyleSheet.create({
         shadowRadius: 3,
         elevation: 2,
     },
-    imgWrap: { position: 'relative', marginBottom: 6 },
-    img: { width: '100%', height: 100, borderRadius: 7 },
+    imgWrap: {
+        position: 'relative',
+        marginBottom: 6,
+        width: '100%',
+        aspectRatio: 1,
+        backgroundColor: '#f9f9f9',
+        borderRadius: 7,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 4,
+    },
+    img: { width: '100%', height: '100%', borderRadius: 5 },
     overlayBtn: {
         position: 'absolute',
         width: 32,
@@ -73,7 +83,7 @@ function PdpRelatedCardInner({ item, wishlisted, onOpen, onWishlist, onAddToCart
         >
             <View style={styles.card}>
                 <View style={styles.imgWrap}>
-                    <Image source={{ uri: item.imageUrl }} style={styles.img} resizeMode="cover" />
+                    <Image source={{ uri: item.imageUrl }} style={styles.img} resizeMode="contain" />
                     <TouchableOpacity
                         onPress={() => onWishlist(item.id)}
                         style={[styles.overlayBtn, { top: 6, left: 6 }]}

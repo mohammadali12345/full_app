@@ -175,6 +175,19 @@ const collectionStyles = StyleSheet.create({
             android: { elevation: 2 },
         }),
     },
+    gridProductImageWrap: {
+        alignSelf: 'center',
+        position: 'relative',
+        marginBottom: 8,
+        backgroundColor: '#f9f9f9',
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 4,
+    },
+    gridProductImage: {
+        borderRadius: 7,
+    },
     gridOos: {
         position: 'absolute',
         top: 8,
@@ -537,11 +550,22 @@ export default function CollectionScreen() {
             }}
         >
             <View style={collectionStyles.gridCard}>
-                <View style={{ width: innerImg, alignSelf: 'center', position: 'relative', marginBottom: 8 }}>
+                <View
+                    style={[
+                        collectionStyles.gridProductImageWrap,
+                        { width: innerImg, height: innerImg },
+                    ]}
+                >
                     <Image
                         source={{ uri: item.image }}
-                        style={{ width: innerImg, height: 108, borderRadius: 10 }}
-                        resizeMode="cover"
+                        style={[
+                            collectionStyles.gridProductImage,
+                            {
+                                width: innerImg - 8,
+                                height: innerImg - 8,
+                            },
+                        ]}
+                        resizeMode="contain"
                     />
                     {!item.availableForSale && (
                         <View style={collectionStyles.gridOos}>

@@ -565,7 +565,9 @@ export default function HomeScreen() {
   const HOME_CARD_W = 168;
   const HOME_CARD_PAD = 24;
   const HOME_CARD_INNER = HOME_CARD_W - HOME_CARD_PAD;
-  const HOME_CARD_IMAGE_H = 124;
+  /** Square image stage inside the card (144×144); image inset by `HOME_CARD_IMAGE_INSET`. */
+  const HOME_CARD_IMAGE_H = HOME_CARD_INNER;
+  const HOME_CARD_IMAGE_INSET = 4;
 
   // Render collection section
   const renderCollection = (collection: any) => (
@@ -591,8 +593,12 @@ export default function HomeScreen() {
               <View style={homeStyles.productImageWrap}>
                 <Image
                   source={{ uri: product.image }}
-                  style={{ width: HOME_CARD_INNER, height: HOME_CARD_IMAGE_H, borderRadius: 10 }}
-                  resizeMode="cover"
+                  style={{
+                    width: HOME_CARD_INNER - HOME_CARD_IMAGE_INSET * 2,
+                    height: HOME_CARD_IMAGE_H - HOME_CARD_IMAGE_INSET * 2,
+                    borderRadius: 7,
+                  }}
+                  resizeMode="contain"
                 />
                 {!product.availableForSale && (
                   <View style={homeStyles.productOosPill}>
@@ -861,8 +867,12 @@ export default function HomeScreen() {
                     <View style={homeStyles.productImageWrap}>
                       <Image
                         source={{ uri: product.image }}
-                        style={{ width: HOME_CARD_INNER, height: HOME_CARD_IMAGE_H, borderRadius: 10 }}
-                        resizeMode="cover"
+                        style={{
+                          width: HOME_CARD_INNER - HOME_CARD_IMAGE_INSET * 2,
+                          height: HOME_CARD_IMAGE_H - HOME_CARD_IMAGE_INSET * 2,
+                          borderRadius: 7,
+                        }}
+                        resizeMode="contain"
                       />
                       <TouchableOpacity
                         onPress={() => handleWishlist(product)}
@@ -1051,9 +1061,15 @@ const homeStyles = StyleSheet.create({
   },
   productImageWrap: {
     width: 144,
+    height: 144,
     alignSelf: 'center',
     position: 'relative',
     marginBottom: 8,
+    backgroundColor: '#f9f9f9',
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
   },
   productOosPill: {
     position: 'absolute',
