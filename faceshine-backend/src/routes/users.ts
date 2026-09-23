@@ -6,6 +6,12 @@ import { wishlistUpsertBody } from "../validation/bodies";
 
 const r = Router();
 
+const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
+
+function isDeletedAccountBlockedUser(u: { name?: string | null } | null | undefined): boolean {
+    return (u?.name ?? "") === DELETED_ACCOUNT_BLOCK_MARKER;
+}
+
 const selectUserPublic = {
     id: true,
     email: true,
@@ -30,6 +36,9 @@ r.get("/me", auth, async (req: Request, res: Response) => {
         });
         if (!user) {
             return res.status(404).json({ error: "User not found" });
+        }
+        if (isDeletedAccountBlockedUser(user)) {
+            return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
         }
         return res.json({ user });
     } catch {

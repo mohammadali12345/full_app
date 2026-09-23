@@ -1,29 +1,34 @@
-    // prisma/seed.js
-    const { PrismaClient } = require('@prisma/client');
-    const bcrypt = require('bcryptjs');
-    const prisma = new PrismaClient();
+// prisma/seed.js — development/staging only. Requires env vars; never commit real passwords.
+const { PrismaClient } = require('@prisma/client');
+const bcrypt = require('bcryptjs');
+const prisma = new PrismaClient();
 
-    (async () => {
-    const email = '1@ahmadcheaib51@gmail.com';   // change if you want
-    const password = 'Yazahraa@@7';          // change & remember
-    const name = 'Admin';
+(async () => {
+    const email = process.env.SEED_ADMIN_EMAIL?.trim();
+    const password = process.env.SEED_ADMIN_PASSWORD;
+    const name = process.env.SEED_ADMIN_NAME?.trim() || 'Admin';
+
+    if (!email || !password) {
+        console.log(
+            'Seed skipped: set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in the environment to create an admin user.'
+        );
+        await prisma.$disconnect();
+        process.exit(0);
+    }
 
     const passwordHash = bcrypt.hashSync(password, 10);
 
-    // Adjust field names to match your schema:
-    // If your column is "password" instead of "passwordHash", replace the key below.
-    // If you don't have "role", remove role: 'ADMIN'
     await prisma.user.upsert({
-        where: { email },
+        where: { email: email.toLowerCase() },
         update: { passwordHash, name, role: 'ADMIN' },
-        create: { email, passwordHash, name, role: 'ADMIN' },
+        create: { email: email.toLowerCase(), passwordHash, name, role: 'ADMIN' },
     });
 
-    console.log('Seeded admin:', email, 'password:', password);
+    console.log('Seeded admin user:', email);
     await prisma.$disconnect();
     process.exit(0);
-    })().catch(async (e) => {
+})().catch(async (e) => {
     console.error(e);
     await prisma.$disconnect();
     process.exit(1);
-    });
+});

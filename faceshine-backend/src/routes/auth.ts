@@ -119,6 +119,45 @@ async function createShopifyCustomer(email: string, password: string, fullName: 
     return gid;
 }
 
+function shopifyCustomerGidToNumericId(gid: string): string | null {
+    const m = /^gid:\/\/shopify\/Customer\/(\d+)$/.exec(gid.trim());
+    return m?.[1] ?? null;
+}
+
+/** Best-effort delete of a Shopify customer created during this signup attempt only. */
+async function deleteShopifyCustomerByGid(gid: string): Promise<void> {
+    const numericId = shopifyCustomerGidToNumericId(gid);
+    if (!numericId || !SHOPIFY_ADMIN_TOKEN || !SHOPIFY_DOMAIN) return;
+
+    const url = `https://${SHOPIFY_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/customers/${numericId}.json`;
+    try {
+        const response = await fetch(url, {
+            method: "DELETE",
+            headers: { "X-Shopify-Access-Token": SHOPIFY_ADMIN_TOKEN },
+        });
+        if (!response.ok) {
+            safeWarn("[deleteShopifyCustomerByGid] cleanup failed", { status: response.status });
+        } else {
+            devInfo("[deleteShopifyCustomerByGid] compensating delete ok");
+        }
+    } catch (err) {
+        safeWarn("[deleteShopifyCustomerByGid] cleanup error", err);
+    }
+}
+
+async function pruneExpiredSessionsForUser(userId: string): Promise<void> {
+    await prisma.session.deleteMany({
+        where: { userId, expiresAt: { lt: new Date() } },
+    });
+}
+
+async function createSessionForUser(userId: string) {
+    await pruneExpiredSessionsForUser(userId);
+    return prisma.session.create({
+        data: { userId, jwtId: randomUUID(), expiresAt: exp30d() },
+    });
+}
+
 async function getCustomerFromAccessToken(customerAccessToken: string) {
     const query = `query GetCustomer($token: String!) {
         customer(customerAccessToken: $token) {
@@ -154,7 +193,7 @@ r.post("/logout", async (req: Request, res: Response) => {
 });
 
 // ---------- (A) Email/password signup ----------
-r.post("/signup", rateLimitAuthSignup, validateBody(authSignupBody), async (req: Request, res: Response) => {
+r.post("/signup", validateBody(authSignupBody), rateLimitAuthSignup, async (req: Request, res: Response) => {
     try {
         const { email, password, name } = req.body as {
             email: string;
@@ -170,8 +209,10 @@ r.post("/signup", rateLimitAuthSignup, validateBody(authSignupBody), async (req:
         if (exists) return res.status(409).json({ error: "Email in use" });
 
         let shopifyCustomerId: string | null = null;
+        let createdNewShopifyCustomer = false;
         try {
             shopifyCustomerId = await createShopifyCustomer(email, password, nameNorm);
+            createdNewShopifyCustomer = true;
             devInfo("[/auth/signup] Shopify customer ok");
         } catch (err: any) {
             const status = err?.status ?? 500;
@@ -194,18 +235,25 @@ r.post("/signup", rateLimitAuthSignup, validateBody(authSignupBody), async (req:
             );
         }
 
-        const user = await prisma.user.create({
-            data: {
-                email,
-                name: nameNorm,
-                passwordHash: await hash(password),
-                shopifyCustomer: shopifyCustomerId,
-            },
-        });
+        let user;
+        try {
+            user = await prisma.user.create({
+                data: {
+                    email,
+                    name: nameNorm,
+                    passwordHash: await hash(password),
+                    shopifyCustomer: shopifyCustomerId,
+                },
+            });
+        } catch (dbErr) {
+            if (createdNewShopifyCustomer && shopifyCustomerId) {
+                await deleteShopifyCustomerByGid(shopifyCustomerId);
+            }
+            safeError("[/auth/signup] db user create failed", dbErr);
+            return res.status(500).json({ error: "Signup failed" });
+        }
 
-        const session = await prisma.session.create({
-            data: { userId: user.id, jwtId: randomUUID(), expiresAt: exp30d() },
-        });
+        const session = await createSessionForUser(user.id);
 
         // No signup bonus; loyalty is purchase-only
 
@@ -222,7 +270,7 @@ r.post("/signup", rateLimitAuthSignup, validateBody(authSignupBody), async (req:
 });
 
 // ---------- (B) Email/password login ----------
-r.post("/login", rateLimitAuthLogin, validateBody(authLoginBody), async (req: Request, res: Response) => {
+r.post("/login", validateBody(authLoginBody), rateLimitAuthLogin, async (req: Request, res: Response) => {
     try {
         const { email, password } = req.body as { email: string; password: string };
 
@@ -255,9 +303,7 @@ r.post("/login", rateLimitAuthLogin, validateBody(authLoginBody), async (req: Re
                 // Create session
                 let session;
                 try {
-                    session = await prisma.session.create({
-                        data: { userId: existingUser.id, jwtId: randomUUID(), expiresAt: exp30d() },
-                    });
+                    session = await createSessionForUser(existingUser.id);
                 } catch (sessionError: any) {
                     safeError("[/auth/login] session create failed", sessionError);
                     return clientJson(
@@ -417,9 +463,7 @@ r.post("/login", rateLimitAuthLogin, validateBody(authLoginBody), async (req: Re
 
         let session;
         try {
-            session = await prisma.session.create({
-                data: { userId: user.id, jwtId: randomUUID(), expiresAt: exp30d() },
-            });
+            session = await createSessionForUser(user.id);
         } catch (sessionError: any) {
             safeError("[/auth/login] session create failed", sessionError);
             return clientJson(res, 500, { error: "Failed to create session" }, { detail: sessionError?.message });
@@ -513,9 +557,7 @@ r.post("/shopify/login", rateLimitAuthShopifyLogin, validateBody(authShopifyLogi
             });
         }
 
-        const session = await prisma.session.create({
-            data: { userId: user.id, jwtId: randomUUID(), expiresAt: exp30d() },
-        });
+        const session = await createSessionForUser(user.id);
 
         const userSafe = await prisma.user.findUnique({
             where: { id: user.id },

@@ -8,7 +8,7 @@ const buckets = new Map<string, Bucket>();
 
 function getKey(req: Request): string {
     if (req.userId) return `user:${req.userId}`;
-    return `ip:${req.ip}`;
+    return `ip:${req.ip || req.socket?.remoteAddress || "unknown"}`;
 }
 
 export function rateLimit(req: Request, res: Response, next: NextFunction) {

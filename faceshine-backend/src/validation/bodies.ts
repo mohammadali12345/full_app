@@ -6,11 +6,21 @@ export const authLoginBody = z.object({
     password: z.string().min(1).max(256),
 });
 
+const signupPassword = z
+    .string()
+    .min(8)
+    .max(256)
+    .refine((pwd) => /[A-Z]/.test(pwd), { message: "Password must include an uppercase letter" })
+    .refine((pwd) => /[a-z]/.test(pwd), { message: "Password must include a lowercase letter" })
+    .refine((pwd) => /\d/.test(pwd), { message: "Password must include a number" });
+
 /** POST /auth/signup */
 export const authSignupBody = z.object({
     email: z.string().trim().min(1).max(320).email().transform((e) => e.toLowerCase()),
-    password: z.string().min(8).max(256),
-    name: z.union([z.string().trim().max(200), z.null()]).optional(),
+    password: signupPassword,
+    name: z
+        .union([z.string().trim().min(2).max(200), z.null()])
+        .optional(),
 });
 
 /** POST /auth/shopify/login */

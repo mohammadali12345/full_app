@@ -25,6 +25,9 @@ import { hash } from "./lib/hash";
 const app = express();
 const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
 
+/** Render (and similar) terminate TLS and forward one proxy hop — required for accurate req.ip rate limits. */
+app.set("trust proxy", 1);
+
 app.use(helmet());
 
 /** Comma-separated list, e.g. https://admin.yoursite.com,http://localhost:5173 */

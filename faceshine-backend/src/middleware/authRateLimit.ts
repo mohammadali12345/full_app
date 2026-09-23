@@ -1,20 +1,61 @@
 import type { Request, Response, NextFunction } from "express";
+import { createHash } from "node:crypto";
 
 type Bucket = { count: number; expiresAt: number };
 
+/**
+ * Client IP after Express `trust proxy` (Render: set trust proxy to 1 in app.ts).
+ * Do not trust raw X-Forwarded-For from clients without trust proxy.
+ */
 function clientIp(req: Request): string {
-    const xf = req.headers["x-forwarded-for"];
-    if (typeof xf === "string" && xf.trim()) {
-        return xf.split(",")[0]?.trim() || "unknown";
-    }
-    if (Array.isArray(xf) && xf[0]) return xf[0].trim();
-    return req.socket?.remoteAddress || req.ip || "unknown";
+    return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
-function createAuthIpLimiter(options: { windowMs: number; max: number; name: string }) {
+function hashEmail(email: string): string {
+    return createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 16);
+}
+
+function createEmailIpLimiter(options: {
+    windowMs: number;
+    max: number;
+    name: string;
+    emailFromBody: (req: Request) => string | null;
+}) {
     const buckets = new Map<string, Bucket>();
 
-    return function authIpRateLimit(req: Request, res: Response, next: NextFunction) {
+    return function emailIpRateLimit(req: Request, res: Response, next: NextFunction) {
+        const email = options.emailFromBody(req);
+        if (!email) {
+            return next();
+        }
+
+        const ip = clientIp(req);
+        const key = `${options.name}:${hashEmail(email)}:${ip}`;
+        const now = Date.now();
+        const bucket = buckets.get(key);
+
+        if (!bucket || bucket.expiresAt <= now) {
+            buckets.set(key, { count: 1, expiresAt: now + options.windowMs });
+            return next();
+        }
+
+        if (bucket.count >= options.max) {
+            const retryAfter = Math.ceil((bucket.expiresAt - now) / 1000);
+            res.set("Retry-After", String(retryAfter));
+            return res.status(429).json({
+                error: "Too many attempts. Please wait before trying again.",
+            });
+        }
+
+        bucket.count += 1;
+        return next();
+    };
+}
+
+function createIpLimiter(options: { windowMs: number; max: number; name: string }) {
+    const buckets = new Map<string, Bucket>();
+
+    return function ipRateLimit(req: Request, res: Response, next: NextFunction) {
         const ip = clientIp(req);
         const key = `${options.name}:${ip}`;
         const now = Date.now();
@@ -38,23 +79,41 @@ function createAuthIpLimiter(options: { windowMs: number; max: number; name: str
     };
 }
 
-/** Login: 5 attempts / 15 minutes / IP (credential stuffing mitigation). */
-export const rateLimitAuthLogin = createAuthIpLimiter({
-    windowMs: 15 * 60 * 1000,
-    max: 5,
+const WINDOW_MS = 15 * 60 * 1000;
+
+/** Login: 12 attempts / 15 min / normalized email + IP (after body validation). */
+export const rateLimitAuthLogin = createEmailIpLimiter({
+    windowMs: WINDOW_MS,
+    max: 12,
     name: "auth-login",
+    emailFromBody: (req) => {
+        const email = (req.body as { email?: string })?.email;
+        return typeof email === "string" && email.trim() ? email : null;
+    },
 });
 
-/** Signup: 3 attempts / 15 minutes / IP. */
-export const rateLimitAuthSignup = createAuthIpLimiter({
-    windowMs: 15 * 60 * 1000,
-    max: 3,
+/** Signup: 10 attempts / 15 min / normalized email + IP (after body validation). */
+export const rateLimitAuthSignup = createEmailIpLimiter({
+    windowMs: WINDOW_MS,
+    max: 10,
     name: "auth-signup",
+    emailFromBody: (req) => {
+        const email = (req.body as { email?: string })?.email;
+        return typeof email === "string" && email.trim() ? email : null;
+    },
 });
 
-/** Shopify token login: 10 attempts / 15 minutes / IP. */
-export const rateLimitAuthShopifyLogin = createAuthIpLimiter({
-    windowMs: 15 * 60 * 1000,
+/** Shopify token login: 10 / 15 min / IP (no email in body). */
+export const rateLimitAuthShopifyLogin = createIpLimiter({
+    windowMs: WINDOW_MS,
     max: 10,
     name: "auth-shopify-login",
 });
+
+/**
+ * Rate limit configuration (documented):
+ * - Signup: 10 req / 15 min / SHA256(email)+IP
+ * - Login: 12 req / 15 min / SHA256(email)+IP
+ * - Shopify login: 10 req / 15 min / IP
+ * - IP from req.ip with trust proxy enabled (Render)
+ */
