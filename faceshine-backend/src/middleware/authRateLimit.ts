@@ -110,10 +110,22 @@ export const rateLimitAuthShopifyLogin = createIpLimiter({
     name: "auth-shopify-login",
 });
 
+/** Forgot password: 5 / 15 min / normalized email + IP (after body validation). */
+export const rateLimitAuthForgotPassword = createEmailIpLimiter({
+    windowMs: WINDOW_MS,
+    max: 5,
+    name: "auth-forgot-password",
+    emailFromBody: (req) => {
+        const email = (req.body as { email?: string })?.email;
+        return typeof email === "string" && email.trim() ? email : null;
+    },
+});
+
 /**
  * Rate limit configuration (documented):
  * - Signup: 10 req / 15 min / SHA256(email)+IP
  * - Login: 12 req / 15 min / SHA256(email)+IP
+ * - Forgot password: 5 req / 15 min / SHA256(email)+IP
  * - Shopify login: 10 req / 15 min / IP
  * - IP from req.ip with trust proxy enabled (Render)
  */

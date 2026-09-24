@@ -6,6 +6,11 @@ export const authLoginBody = z.object({
     password: z.string().min(1).max(256),
 });
 
+/** POST /auth/forgot-password */
+export const authForgotPasswordBody = z.object({
+    email: z.string().trim().min(1).max(320).email().transform((e) => e.toLowerCase()),
+});
+
 const signupPassword = z
     .string()
     .min(8)

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
+import { Role } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { hash, compare } from "../lib/hash";
 import { sign, verify } from "../lib/jwt";
@@ -8,10 +9,16 @@ import {
     rateLimitAuthLogin,
     rateLimitAuthSignup,
     rateLimitAuthShopifyLogin,
+    rateLimitAuthForgotPassword,
 } from "../middleware/authRateLimit";
 import { devInfo, safeError, safeWarn, clientJson, IS_PRODUCTION } from "../lib/runtimeGuard";
 import { validateBody } from "../middleware/validateBody";
-import { authLoginBody, authSignupBody, authShopifyLoginBody } from "../validation/bodies";
+import {
+    authLoginBody,
+    authSignupBody,
+    authShopifyLoginBody,
+    authForgotPasswordBody,
+} from "../validation/bodies";
 
 const r = Router();
 
@@ -48,6 +55,25 @@ const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
 
 function isDeletedAccountBlockedUser(u: { name?: string | null } | null | undefined): boolean {
     return (u?.name ?? "") === DELETED_ACCOUNT_BLOCK_MARKER;
+}
+
+const FORGOT_PASSWORD_GENERIC_MESSAGE =
+    "If an account exists for this email, a password reset email has been sent.";
+
+function hasLinkedShopifyCustomer(user: { shopifyCustomer: string | null }): boolean {
+    return Boolean(user.shopifyCustomer?.trim());
+}
+
+/**
+ * Storefront customers linked to Shopify must authenticate against Shopify (password source of truth).
+ * Prisma-only admins and unlinked legacy users may use bcrypt-first when applicable.
+ */
+function shouldValidatePasswordViaShopify(
+    user: { role: Role; shopifyCustomer: string | null } | null
+): boolean {
+    if (!user) return true;
+    if (user.role === Role.ADMIN) return false;
+    return hasLinkedShopifyCustomer(user);
 }
 
 async function createShopifyCustomer(email: string, password: string, fullName: string | null) {
@@ -269,6 +295,44 @@ r.post("/signup", validateBody(authSignupBody), rateLimitAuthSignup, async (req:
     }
 });
 
+// ---------- Forgot password (Shopify customerRecover) ----------
+r.post(
+    "/forgot-password",
+    validateBody(authForgotPasswordBody),
+    rateLimitAuthForgotPassword,
+    async (req: Request, res: Response) => {
+        const { email } = req.body as { email: string };
+
+        const recoverMutation = `mutation customerRecover($email: String!) {
+            customerRecover(email: $email) {
+                customerUserErrors { code field message }
+            }
+        }`;
+
+        try {
+            const data = await sf<{
+                customerRecover?: {
+                    customerUserErrors?: Array<{ message: string; code?: string }>;
+                };
+            }>(recoverMutation, { email });
+
+            const userErrors = data?.customerRecover?.customerUserErrors ?? [];
+            if (userErrors.length) {
+                safeWarn("[/auth/forgot-password] Shopify customerUserErrors", {
+                    count: userErrors.length,
+                });
+            }
+        } catch (err) {
+            safeError("[/auth/forgot-password] Shopify recover request failed", err);
+            return res.status(503).json({
+                error: "Unable to process your request right now. Please try again later.",
+            });
+        }
+
+        return res.json({ message: FORGOT_PASSWORD_GENERIC_MESSAGE });
+    }
+);
+
 // ---------- (B) Email/password login ----------
 r.post("/login", validateBody(authLoginBody), rateLimitAuthLogin, async (req: Request, res: Response) => {
     try {
@@ -285,22 +349,91 @@ r.post("/login", validateBody(authLoginBody), rateLimitAuthLogin, async (req: Re
             return res.status(500).json({ error: "Database error" });
         }
 
-        // If user exists in database with passwordHash, validate against database password first
-        // This handles cases where user exists in app but not in Shopify
-        if (existingUser && existingUser.passwordHash) {
-            if (isDeletedAccountBlockedUser(existingUser)) {
-                return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+        if (existingUser && isDeletedAccountBlockedUser(existingUser)) {
+            return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+        }
+
+        const useShopifyForPassword = shouldValidatePasswordViaShopify(existingUser);
+
+        // Prisma-only admin/staff: bcrypt only (never fall through to Shopify on failure).
+        if (existingUser?.role === Role.ADMIN) {
+            if (!existingUser.passwordHash) {
+                return res.status(401).json({ error: "Invalid credentials" });
             }
             let isValidPassword = false;
             try {
                 isValidPassword = await compare(password, existingUser.passwordHash);
             } catch (_hashError: unknown) {
-                // If password comparison fails due to error, try Shopify validation
+                safeWarn("[/auth/login] admin password compare error");
+                return res.status(401).json({ error: "Invalid credentials" });
+            }
+            if (!isValidPassword) {
+                return res.status(401).json({ error: "Invalid credentials" });
+            }
+
+            let session;
+            try {
+                session = await createSessionForUser(existingUser.id);
+            } catch (sessionError: any) {
+                safeError("[/auth/login] session create failed", sessionError);
+                return clientJson(
+                    res,
+                    500,
+                    { error: "Failed to create session" },
+                    { detail: sessionError?.message }
+                );
+            }
+
+            let userSafe;
+            try {
+                userSafe = await prisma.user.findUnique({
+                    where: { id: existingUser.id },
+                    select: selectUserSafe,
+                });
+            } catch (userError: any) {
+                safeError("[/auth/login] user load failed", userError);
+                return clientJson(
+                    res,
+                    500,
+                    { error: "Failed to fetch user data" },
+                    { detail: userError?.message }
+                );
+            }
+
+            if (!userSafe) {
+                safeError("[/auth/login] user missing after session");
+                return res.status(500).json({ error: "User data error" });
+            }
+
+            try {
+                const token = sign(existingUser.id, session.jwtId);
+                devInfo("[/auth/login] ok (admin db password)");
+                return res.json({ token, user: userSafe });
+            } catch (signError: any) {
+                safeError("[/auth/login] jwt sign failed", signError);
+                return clientJson(
+                    res,
+                    500,
+                    { error: "Failed to generate token" },
+                    { detail: signError?.message }
+                );
+            }
+        }
+
+        // Unlinked legacy USER rows (no Shopify GID): bcrypt first, then Shopify fallback.
+        if (
+            existingUser &&
+            !useShopifyForPassword &&
+            existingUser.passwordHash
+        ) {
+            let isValidPassword = false;
+            try {
+                isValidPassword = await compare(password, existingUser.passwordHash);
+            } catch (_hashError: unknown) {
                 safeWarn("[/auth/login] password compare error; trying Shopify");
             }
 
             if (isValidPassword) {
-                // Create session
                 let session;
                 try {
                     session = await createSessionForUser(existingUser.id);
@@ -337,7 +470,7 @@ r.post("/login", validateBody(authLoginBody), rateLimitAuthLogin, async (req: Re
 
                 try {
                     const token = sign(existingUser.id, session.jwtId);
-                    devInfo("[/auth/login] ok (db password)");
+                    devInfo("[/auth/login] ok (db password, unlinked user)");
                     return res.json({ token, user: userSafe });
                 } catch (signError: any) {
                     safeError("[/auth/login] jwt sign failed", signError);
@@ -348,14 +481,7 @@ r.post("/login", validateBody(authLoginBody), rateLimitAuthLogin, async (req: Re
                         { detail: signError?.message }
                     );
                 }
-            } else {
-                // Password doesn't match in database, continue to Shopify validation
             }
-        } else if (existingUser && !existingUser.passwordHash) {
-            if (isDeletedAccountBlockedUser(existingUser)) {
-                return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
-            }
-            // User exists but no password hash, must validate with Shopify
         }
 
         // For regular users, validate with Shopify
