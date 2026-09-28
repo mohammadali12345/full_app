@@ -14,6 +14,62 @@ const r = Router();
 const upstreamFail = (res: Response, e: any) =>
   res.status(502).json({ message: "Shopify upstream failed", error: String(e) });
 
+function parseMoneyAmount(amount: string | number | null | undefined): number {
+  const n = typeof amount === "number" ? amount : parseFloat(String(amount ?? ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function formatMoney(
+  amount: string | number | null | undefined,
+  currencyCode = "USD"
+): string {
+  const n = parseMoneyAmount(amount);
+  return currencyCode === "USD" ? `$${n.toFixed(2)}` : `${n.toFixed(2)} ${currencyCode}`;
+}
+
+/** Sale fields from a single Shopify variant (price + compareAtPrice on same variant). */
+function pricingFromVariantNode(
+  vNode: {
+    price?: { amount?: string; currencyCode?: string };
+    compareAtPrice?: { amount?: string; currencyCode?: string } | null;
+  } | null
+  | undefined
+) {
+  const amount = vNode?.price?.amount ?? "0.00";
+  const currencyCode = vNode?.price?.currencyCode ?? "USD";
+  const priceNum = parseMoneyAmount(amount);
+  const compareRaw = vNode?.compareAtPrice?.amount;
+  const compareNum = compareRaw != null ? parseMoneyAmount(compareRaw) : NaN;
+  const hasCompare =
+    compareRaw != null && Number.isFinite(compareNum) && compareNum > priceNum;
+  return {
+    priceAmount: amount,
+    currencyCode,
+    compareAtPriceAmount: hasCompare ? compareRaw : null,
+    price: formatMoney(amount, currencyCode),
+    compareAtPrice: hasCompare ? formatMoney(compareRaw, currencyCode) : null,
+  };
+}
+
+function mapVariantNode(vNode: any, withTitle = true) {
+  if (!vNode?.id) return null;
+  const pricing = pricingFromVariantNode(vNode);
+  return {
+    id: vNode.id,
+    ...(withTitle ? { title: vNode.title || "Default Title" } : {}),
+    availableForSale: vNode.availableForSale,
+    price: { amount: pricing.priceAmount, currencyCode: pricing.currencyCode },
+    compareAtPrice: pricing.compareAtPriceAmount
+      ? { amount: pricing.compareAtPriceAmount, currencyCode: pricing.currencyCode }
+      : null,
+  };
+}
+
+function listingPricingFromNode(node: any) {
+  const vNode = node?.variants?.edges?.[0]?.node ?? null;
+  return pricingFromVariantNode(vNode);
+}
+
 const PRODUCT_LIST_NODE_FIELDS = `
           id
           title
@@ -21,7 +77,7 @@ const PRODUCT_LIST_NODE_FIELDS = `
           productType
           tags
           images(first: 1) { edges { node { url } } }
-          variants(first: 1) { edges { node { id price { amount currencyCode } } } }
+          variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } } } }
 `;
 
 r.get("/products", async (req, res) => {
@@ -104,6 +160,10 @@ r.get("/search", async (req, res) => {
                   amount
                   currencyCode
                 }
+                compareAtPrice {
+                  amount
+                  currencyCode
+                }
               }
             }
           }
@@ -116,18 +176,20 @@ r.get("/search", async (req, res) => {
     const json = await sf<any>(searchQuery, { query });
     const products = json.products.edges.map((edge: any) => {
       const variantEdges = edge.node.variants?.edges ?? [];
-      const variants = variantEdges.map((variantEdge: any) => ({
-        id: variantEdge?.node?.id ?? null,
-        title: variantEdge?.node?.title ?? null,
-        availableForSale: variantEdge?.node?.availableForSale ?? null,
-        price: variantEdge?.node?.price ?? null,
-      }));
+      const variants = variantEdges
+        .map((variantEdge: any) => mapVariantNode(variantEdge?.node))
+        .filter(Boolean);
+      const pricing = pricingFromVariantNode(variantEdges[0]?.node);
 
       return {
         id: edge.node.id,
         title: edge.node.title,
         description: edge.node.description,
-        price: `$${edge.node.priceRange?.minVariantPrice?.amount || "0.00"}`,
+        price: pricing.price,
+        compareAtPrice: pricing.compareAtPrice,
+        priceAmount: pricing.priceAmount,
+        compareAtPriceAmount: pricing.compareAtPriceAmount,
+        currencyCode: pricing.currencyCode,
         image:
           edge.node.images?.edges?.[0]?.node?.url ||
           "https://via.placeholder.com/300",
@@ -159,7 +221,7 @@ r.get("/products/:id/recommendations", async (req, res) => {
       productType
       tags
       images(first: 1) { edges { node { url } } }
-      variants(first: 1) { edges { node { id price { amount currencyCode } availableForSale } } }
+      variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
     }
   }`;
   try {
@@ -182,7 +244,7 @@ r.get("/products/:id", async (req, res) => {
       productType
       tags
       images(first: 10) { edges { node { url } } }
-      variants(first: 25) { edges { node { id title price { amount currencyCode } availableForSale selectedOptions { name value } } } }
+      variants(first: 25) { edges { node { id title price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale selectedOptions { name value } } } }
       priceRange {
         minVariantPrice {
           amount
@@ -397,6 +459,10 @@ r.get("/categories", async (req, res) => {
                           amount
                           currencyCode
                         }
+                        compareAtPrice {
+                          amount
+                          currencyCode
+                        }
                         availableForSale
                       }
                     }
@@ -479,25 +545,22 @@ r.get("/categories", async (req, res) => {
           // Get sample products (first few for preview) — flat array for mobile (not GraphQL edges shape)
           const sampleProducts = firstBatch.slice(0, productsPerCollection).map((p: any) => {
             const v = p.node.variants?.edges?.[0]?.node;
+            const pricing = pricingFromVariantNode(v);
             return {
               id: p.node.id,
               title: p.node.title,
               image: p.node.images?.edges?.[0]?.node?.url || null,
-              price: p.node.priceRange?.minVariantPrice?.amount
-                ? `$${parseFloat(p.node.priceRange.minVariantPrice.amount).toFixed(2)}`
-                : "$0.00",
+              price: pricing.price,
+              compareAtPrice: pricing.compareAtPrice,
+              priceAmount: pricing.priceAmount,
+              compareAtPriceAmount: pricing.compareAtPriceAmount,
+              currencyCode: pricing.currencyCode,
               variantId: v?.id ?? null,
               availableForSale:
                 Boolean(p.node.availableForSale) && Boolean(v?.availableForSale ?? true),
-              variants: (p.node.variants?.edges ?? []).map((ve: any) => ({
-                id: ve.node.id,
-                title: ve.node.title || "Default Title",
-                price: {
-                  amount: ve.node.price?.amount || "0.00",
-                  currencyCode: ve.node.price?.currencyCode || "USD",
-                },
-                availableForSale: ve.node.availableForSale,
-              })),
+              variants: (p.node.variants?.edges ?? [])
+                .map((ve: any) => mapVariantNode(ve.node))
+                .filter(Boolean),
             };
           });
 
@@ -549,6 +612,7 @@ r.get("/categories/:id/products", async (req, res) => {
                   title
                   availableForSale
                   price { amount currencyCode }
+                  compareAtPrice { amount currencyCode }
                 }
               }
             }
@@ -567,38 +631,21 @@ r.get("/categories/:id/products", async (req, res) => {
       const node = edge?.node ?? {};
       const variantEdges = node.variants?.edges ?? [];
       const variants = variantEdges
-        .map((variantEdge: any) => {
-          const vNode = variantEdge?.node;
-          if (!vNode?.id) return null;
-          return {
-            id: vNode.id,
-            title: vNode.title || "Default Title",
-            availableForSale: vNode.availableForSale ?? null,
-            price: {
-              amount: vNode.price?.amount ?? "0.00",
-              currencyCode: vNode.price?.currencyCode ?? "USD",
-            },
-          };
-        })
+        .map((variantEdge: any) => mapVariantNode(variantEdge?.node))
         .filter(Boolean);
 
+      const primaryVariantNode = variantEdges[0]?.node ?? null;
+      const pricing = pricingFromVariantNode(primaryVariantNode);
       const primaryVariant = variants[0] ?? null;
-      const minPriceAmount =
-        primaryVariant?.price?.amount ??
-        node.priceRange?.minVariantPrice?.amount ??
-        "0.00";
-      const currency =
-        primaryVariant?.price?.currencyCode ??
-        node.priceRange?.minVariantPrice?.currencyCode ??
-        "USD";
 
       return {
         id: node.id,
         title: node.title,
-        price:
-          currency === "USD"
-            ? `$${minPriceAmount}`
-            : `${minPriceAmount} ${currency}`,
+        price: pricing.price,
+        compareAtPrice: pricing.compareAtPrice,
+        priceAmount: pricing.priceAmount,
+        compareAtPriceAmount: pricing.compareAtPriceAmount,
+        currencyCode: pricing.currencyCode,
         image:
           node.images?.edges?.[0]?.node?.url ||
           "https://via.placeholder.com/300",
@@ -633,7 +680,7 @@ r.get("/collections/all/products", async (req, res) => {
           productType
           tags
           images(first: 1) { edges { node { url } } }
-          variants(first: 1) { edges { node { id price { amount currencyCode } availableForSale } } }
+          variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
           availableForSale
         }
       }
@@ -647,26 +694,30 @@ r.get("/collections/all/products", async (req, res) => {
     const json = await sf<any>(q, { first: limit, after: after || null });
     const edges = json?.products?.edges ?? [];
     const pageInfo = json?.products?.pageInfo;
-    const items = edges.map((e: any) => ({
-      id: e.node.id,
-      title: e.node.title,
-      price: `$${e.node.variants?.edges?.[0]?.node?.price?.amount ?? "0.00"}`,
-      image: e.node.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300',
-      variantId: e.node.variants?.edges?.[0]?.node?.id,
-      category: e.node.productType || 'Featured',
-      tags: (e.node.tags || []).map((t: string) => t.toLowerCase()),
-      availableForSale: e.node.availableForSale && e.node.variants?.edges?.[0]?.node?.availableForSale,
-      rating: Math.floor(Math.random() * 5) + 1,
-      variants: e.node.variants?.edges?.map((variantEdge: any) => ({
-        id: variantEdge.node.id,
-        title: variantEdge.node.title || 'Default Title',
-        price: {
-          amount: variantEdge.node.price?.amount || "0.00",
-          currencyCode: variantEdge.node.price?.currencyCode || "USD"
-        },
-        availableForSale: variantEdge.node.availableForSale
-      })) || []
-    }));
+    const items = edges.map((e: any) => {
+      const node = e.node;
+      const pricing = listingPricingFromNode(node);
+      const variants =
+        node.variants?.edges?.map((variantEdge: any) => mapVariantNode(variantEdge.node)).filter(Boolean) ??
+        [];
+      return {
+        id: node.id,
+        title: node.title,
+        price: pricing.price,
+        compareAtPrice: pricing.compareAtPrice,
+        priceAmount: pricing.priceAmount,
+        compareAtPriceAmount: pricing.compareAtPriceAmount,
+        currencyCode: pricing.currencyCode,
+        image: node.images?.edges?.[0]?.node?.url || "https://via.placeholder.com/300",
+        variantId: node.variants?.edges?.[0]?.node?.id,
+        category: node.productType || "Featured",
+        tags: (node.tags || []).map((t: string) => t.toLowerCase()),
+        availableForSale:
+          node.availableForSale && node.variants?.edges?.[0]?.node?.availableForSale,
+        rating: Math.floor(Math.random() * 5) + 1,
+        variants,
+      };
+    });
     return res.json({
       products: items,
       pageInfo: {
@@ -693,7 +744,7 @@ r.get("/collections/:handle/products", async (req, res) => {
             productType
             tags
             images(first: 1) { edges { node { url } } }
-            variants(first: 1) { edges { node { id price { amount currencyCode } availableForSale } } }
+            variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
             availableForSale
           }
         }
@@ -704,17 +755,26 @@ r.get("/collections/:handle/products", async (req, res) => {
     const json = await sf<any>(q, { handle });
     const collection = json?.collectionByHandle;
     const edges = collection?.products?.edges ?? [];
-    const items = edges.map((e: any) => ({
-      id: e.node.id,
-      title: e.node.title,
-      price: `$${e.node.variants?.edges?.[0]?.node?.price?.amount ?? "0.00"}`,
-      image: e.node.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300',
-      variantId: e.node.variants?.edges?.[0]?.node?.id,
-      category: collection.title,
-      tags: (e.node.tags || []).map((t: string) => t.toLowerCase()),
-      availableForSale: e.node.availableForSale && e.node.variants?.edges?.[0]?.node?.availableForSale,
-      rating: Math.floor(Math.random() * 5) + 1,
-    }));
+    const items = edges.map((e: any) => {
+      const node = e.node;
+      const pricing = listingPricingFromNode(node);
+      return {
+        id: node.id,
+        title: node.title,
+        price: pricing.price,
+        compareAtPrice: pricing.compareAtPrice,
+        priceAmount: pricing.priceAmount,
+        compareAtPriceAmount: pricing.compareAtPriceAmount,
+        currencyCode: pricing.currencyCode,
+        image: node.images?.edges?.[0]?.node?.url || "https://via.placeholder.com/300",
+        variantId: node.variants?.edges?.[0]?.node?.id,
+        category: collection.title,
+        tags: (node.tags || []).map((t: string) => t.toLowerCase()),
+        availableForSale:
+          node.availableForSale && node.variants?.edges?.[0]?.node?.availableForSale,
+        rating: Math.floor(Math.random() * 5) + 1,
+      };
+    });
     return res.json(items);
   } catch (e) {
     safeError("[shopify/collections/:handle/products] failed", e);
@@ -740,7 +800,7 @@ r.post("/collections/:handle/filters", validateBody(collectionFiltersBody), asyn
             productType
             tags
             images(first: 1) { edges { node { url } } }
-            variants(first: 1) { edges { node { id price { amount currencyCode } } } }
+            variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } } } }
           }
         }
       }
@@ -749,16 +809,24 @@ r.post("/collections/:handle/filters", validateBody(collectionFiltersBody), asyn
   try {
     const json = await sf<any>(q, { handle });
     const edges = json?.collectionByHandle?.products?.edges ?? [];
-    const items = edges.map((e: any) => ({
-      id: e.node.id,
-      title: e.node.title,
-      price: `$${e.node.variants?.edges?.[0]?.node?.price?.amount ?? "0.00"}`,
-      imageUrl: e.node.images?.edges?.[0]?.node?.url,
-      variantId: e.node.variants?.edges?.[0]?.node?.id,
-      category: (e.node.productType || "").toLowerCase(),
-      tags: (e.node.tags || []).map((t: string) => t.toLowerCase()),
-      rating: Math.floor(Math.random() * 5) + 1,
-    }));
+    const items = edges.map((e: any) => {
+      const node = e.node;
+      const pricing = listingPricingFromNode(node);
+      return {
+        id: node.id,
+        title: node.title,
+        price: pricing.price,
+        compareAtPrice: pricing.compareAtPrice,
+        priceAmount: pricing.priceAmount,
+        compareAtPriceAmount: pricing.compareAtPriceAmount,
+        currencyCode: pricing.currencyCode,
+        imageUrl: node.images?.edges?.[0]?.node?.url,
+        variantId: node.variants?.edges?.[0]?.node?.id,
+        category: (node.productType || "").toLowerCase(),
+        tags: (node.tags || []).map((t: string) => t.toLowerCase()),
+        rating: Math.floor(Math.random() * 5) + 1,
+      };
+    });
     const filtered = items.filter((p: any) => {
       const price = parseFloat((p.price || "$0").replace("$", ""));
       if (price < priceRange[0] || price > priceRange[1]) return false;
