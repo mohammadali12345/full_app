@@ -17,7 +17,11 @@ export type AppUsersListResponse = {
   items: AppUserRow[];
 };
 
-export type GiveawayWinner = { name: string | null; email: string };
+export type GiveawayWinner = {
+  userId?: string;
+  name: string | null;
+  email: string;
+};
 
 export type GiveawayDrawResult = {
   drawId: string;
@@ -43,9 +47,12 @@ export const listAppUsers = (params: { page?: number; limit?: number; q?: string
     .get<AppUsersListResponse>("/admin/app-users", { params })
     .then((r) => r.data);
 
-export const runGiveawayDraw = (winnerCount: number) =>
+export const runGiveawayDraw = (selectedUserIds: string[], winnerCount: number) =>
   api
-    .post<GiveawayDrawResult>("/admin/app-users/giveaway/draw", { winnerCount })
+    .post<GiveawayDrawResult>("/admin/app-users/giveaway/draw", {
+      selectedUserIds,
+      winnerCount,
+    })
     .then((r) => r.data);
 
 export const listGiveawayHistory = () =>
