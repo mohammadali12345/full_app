@@ -13,6 +13,7 @@ import {
   runGiveawayDraw,
   listGiveawayHistory,
   downloadAppUsersCsv,
+  downloadSelectedAppUsersCsv,
   downloadGiveawayCsv,
   type AppUserRow,
   type GiveawayDrawResult,
@@ -36,6 +37,10 @@ export default function AppUsers() {
 
   const [selectionMode, setSelectionMode] = useState<SelectionMode>("selected");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  /** Row snapshot for each selected id (persists across pagination/search). */
+  const [selectedUsersById, setSelectedUsersById] = useState<
+    Record<string, AppUserRow>
+  >({});
 
   const [winnerCount, setWinnerCount] = useState(1);
   const [drawing, setDrawing] = useState(false);
@@ -69,6 +74,21 @@ export default function AppUsers() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (allEligibleMode || items.length === 0) return;
+    setSelectedUsersById((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const u of items) {
+        if (selectedIds.has(u.id) && prev[u.id] !== u) {
+          next[u.id] = u;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [items, selectedIds, allEligibleMode]);
+
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
     setPage(1);
@@ -95,38 +115,70 @@ export default function AppUsers() {
 
   const isRowChecked = (id: string) => allEligibleMode || selectedIds.has(id);
 
-  const toggleUser = (id: string) => {
-    if (allEligibleMode) return;
+  const addSelectedUser = (user: AppUserRow) => {
+    setSelectedIds((prev) => new Set(prev).add(user.id));
+    setSelectedUsersById((prev) => ({ ...prev, [user.id]: user }));
+  };
+
+  const removeSelectedUser = (id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      next.delete(id);
+      return next;
+    });
+    setSelectedUsersById((prev) => {
+      const next = { ...prev };
+      delete next[id];
       return next;
     });
   };
 
+  const toggleUser = (user: AppUserRow) => {
+    if (allEligibleMode) return;
+    if (selectedIds.has(user.id)) removeSelectedUser(user.id);
+    else addSelectedUser(user);
+  };
+
   const togglePageSelection = () => {
     if (allEligibleMode) return;
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (pageAllSelected) {
-        for (const u of items) next.delete(u.id);
-      } else {
-        for (const u of items) next.add(u.id);
-      }
-      return next;
-    });
+    if (pageAllSelected) {
+      for (const u of items) removeSelectedUser(u.id);
+    } else {
+      for (const u of items) addSelectedUser(u);
+    }
   };
 
   const selectAllEligible = () => {
     setSelectionMode("allEligible");
     setSelectedIds(new Set());
+    setSelectedUsersById({});
   };
 
   const clearSelection = () => {
     setSelectionMode("selected");
     setSelectedIds(new Set());
+    setSelectedUsersById({});
   };
+
+  const exportDisabled = participantCount === 0;
+
+  const handleExportCsv = async () => {
+    if (exportDisabled) return;
+    if (allEligibleMode) {
+      await downloadAppUsersCsv();
+      return;
+    }
+    const rows = [...selectedIds]
+      .map((id) => selectedUsersById[id])
+      .filter((u): u is AppUserRow => Boolean(u));
+    downloadSelectedAppUsersCsv(rows);
+  };
+
+  const exportButtonLabel = allEligibleMode
+    ? `Export All Eligible CSV (${nf.format(totalEligible)})`
+    : selectedIds.size > 0
+      ? `Export Selected CSV (${nf.format(selectedIds.size)})`
+      : "Export Selected CSV";
 
   const drawDisabled =
     drawing ||
@@ -247,10 +299,11 @@ export default function AppUsers() {
 
           <button
             type="button"
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-            onClick={() => downloadAppUsersCsv(q || undefined)}
+            disabled={exportDisabled}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 text-sm font-medium"
+            onClick={() => void handleExportCsv()}
           >
-            Export Users CSV
+            {exportButtonLabel}
           </button>
         </div>
 
@@ -296,7 +349,7 @@ export default function AppUsers() {
                         type="checkbox"
                         aria-label={`Select ${u.email}`}
                         checked={isRowChecked(u.id)}
-                        onChange={() => toggleUser(u.id)}
+                        onChange={() => toggleUser(u)}
                         disabled={allEligibleMode}
                         className="h-4 w-4 rounded border-gray-300 disabled:opacity-70"
                       />

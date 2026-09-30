@@ -68,20 +68,58 @@ export const listGiveawayHistory = () =>
     .get<GiveawayHistoryRow[]>("/admin/app-users/giveaway/history")
     .then((r) => r.data);
 
-export async function downloadAppUsersCsv(q?: string) {
-  const res = await api.get<string>("/admin/app-users/export.csv", {
-    params: q ? { q } : undefined,
-    responseType: "text",
-  });
-  const blob = new Blob([res.data], { type: "text/csv;charset=utf-8" });
+function escapeCsvCell(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+function triggerCsvDownload(csv: string, filename: string) {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "faceshine_app_users.csv";
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Full eligible pool export (server-generated). */
+export async function downloadAppUsersCsv() {
+  const res = await api.get<string>("/admin/app-users/export.csv", {
+    responseType: "text",
+  });
+  triggerCsvDownload(res.data, "faceshine_app_users.csv");
+}
+
+/** Selected users only (client-generated from admin list row data). */
+export function downloadSelectedAppUsersCsv(users: AppUserRow[]) {
+  const header =
+    "Name,Email,Created At,Updated At,Shopify Linked,Device Platforms\n";
+  const uniqueById = new Map<string, AppUserRow>();
+  for (const u of users) uniqueById.set(u.id, u);
+
+  const lines = [...uniqueById.values()]
+    .sort((a, b) => a.email.localeCompare(b.email))
+    .map((u) => {
+      const platforms = u.devicePlatforms.join("; ");
+      return [
+        escapeCsvCell(u.name ?? ""),
+        escapeCsvCell(u.email),
+        escapeCsvCell(u.createdAt),
+        escapeCsvCell(u.updatedAt),
+        u.shopifyLinked ? "yes" : "no",
+        escapeCsvCell(platforms),
+      ].join(",");
+    });
+
+  triggerCsvDownload(
+    header + lines.join("\n"),
+    "faceshine_app_users_selected.csv"
+  );
 }
 
 export async function downloadGiveawayCsv(drawId: string) {
