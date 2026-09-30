@@ -133,11 +133,20 @@ export const adminPushBroadcastBody = z.object({
     data: z.record(z.string(), z.unknown()).optional(),
 });
 
+const giveawayWinnerCount = z.coerce.number().int().min(1).max(500);
+
 /** POST /admin/app-users/giveaway/draw */
-export const adminGiveawayDrawBody = z.object({
-    selectedUserIds: z
-        .array(z.string().trim().min(1).max(64))
-        .min(1, "At least one participant must be selected")
-        .max(5000),
-    winnerCount: z.coerce.number().int().min(1).max(500),
-});
+export const adminGiveawayDrawBody = z.discriminatedUnion("selectionMode", [
+    z.object({
+        selectionMode: z.literal("selected"),
+        selectedUserIds: z
+            .array(z.string().trim().min(1).max(64))
+            .min(1, "At least one participant must be selected")
+            .max(5000),
+        winnerCount: giveawayWinnerCount,
+    }),
+    z.object({
+        selectionMode: z.literal("allEligible"),
+        winnerCount: giveawayWinnerCount,
+    }),
+]);

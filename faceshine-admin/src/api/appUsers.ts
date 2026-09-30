@@ -47,12 +47,20 @@ export const listAppUsers = (params: { page?: number; limit?: number; q?: string
     .get<AppUsersListResponse>("/admin/app-users", { params })
     .then((r) => r.data);
 
-export const runGiveawayDraw = (selectedUserIds: string[], winnerCount: number) =>
+export type GiveawayDrawRequest =
+  | {
+      selectionMode: "selected";
+      selectedUserIds: string[];
+      winnerCount: number;
+    }
+  | {
+      selectionMode: "allEligible";
+      winnerCount: number;
+    };
+
+export const runGiveawayDraw = (payload: GiveawayDrawRequest) =>
   api
-    .post<GiveawayDrawResult>("/admin/app-users/giveaway/draw", {
-      selectedUserIds,
-      winnerCount,
-    })
+    .post<GiveawayDrawResult>("/admin/app-users/giveaway/draw", payload)
     .then((r) => r.data);
 
 export const listGiveawayHistory = () =>

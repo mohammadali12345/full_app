@@ -180,24 +180,41 @@ r.post(
   validateBody(adminGiveawayDrawBody),
   async (req, res) => {
     try {
-      const { winnerCount, selectedUserIds } = req.body as {
-        winnerCount: number;
-        selectedUserIds: string[];
-      };
+      const body = req.body as
+        | {
+            selectionMode: "selected";
+            selectedUserIds: string[];
+            winnerCount: number;
+          }
+        | { selectionMode: "allEligible"; winnerCount: number };
 
-      const uniqueIds = [...new Set(selectedUserIds.map((id) => id.trim()).filter(Boolean))];
-      if (uniqueIds.length === 0) {
-        return res.status(400).json({ error: "No participant IDs provided" });
+      const { winnerCount } = body;
+
+      let participants: { id: string; email: string; name: string | null }[];
+
+      if (body.selectionMode === "allEligible") {
+        participants = await prisma.user.findMany({
+          where: appUserWhere(),
+          select: { id: true, email: true, name: true },
+          orderBy: { id: "asc" },
+        });
+      } else {
+        const uniqueIds = [
+          ...new Set(body.selectedUserIds.map((id) => id.trim()).filter(Boolean)),
+        ];
+        if (uniqueIds.length === 0) {
+          return res.status(400).json({ error: "No participant IDs provided" });
+        }
+
+        participants = await prisma.user.findMany({
+          where: {
+            ...appUserWhere(),
+            id: { in: uniqueIds },
+          },
+          select: { id: true, email: true, name: true },
+          orderBy: { id: "asc" },
+        });
       }
-
-      const participants = await prisma.user.findMany({
-        where: {
-          ...appUserWhere(),
-          id: { in: uniqueIds },
-        },
-        select: { id: true, email: true, name: true },
-        orderBy: { id: "asc" },
-      });
 
       if (participants.length === 0) {
         return res.status(400).json({

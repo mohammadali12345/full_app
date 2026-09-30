@@ -21,6 +21,8 @@ import {
 
 const nf = new Intl.NumberFormat();
 
+type SelectionMode = "selected" | "allEligible";
+
 export default function AppUsers() {
   const [items, setItems] = useState<AppUserRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -32,6 +34,7 @@ export default function AppUsers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>("selected");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const [winnerCount, setWinnerCount] = useState(1);
@@ -39,7 +42,8 @@ export default function AppUsers() {
   const [lastDraw, setLastDraw] = useState<GiveawayDrawResult | null>(null);
   const [history, setHistory] = useState<GiveawayHistoryRow[]>([]);
 
-  const selectedCount = selectedIds.size;
+  const allEligibleMode = selectionMode === "allEligible";
+  const participantCount = allEligibleMode ? totalEligible : selectedIds.size;
 
   const load = useCallback(async () => {
     try {
@@ -74,16 +78,25 @@ export default function AppUsers() {
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const pageAllSelected = useMemo(
-    () => items.length > 0 && items.every((u) => selectedIds.has(u.id)),
-    [items, selectedIds]
+    () =>
+      !allEligibleMode &&
+      items.length > 0 &&
+      items.every((u) => selectedIds.has(u.id)),
+    [items, selectedIds, allEligibleMode]
   );
 
   const pageSomeSelected = useMemo(
-    () => items.some((u) => selectedIds.has(u.id)) && !pageAllSelected,
-    [items, selectedIds, pageAllSelected]
+    () =>
+      !allEligibleMode &&
+      items.some((u) => selectedIds.has(u.id)) &&
+      !pageAllSelected,
+    [items, selectedIds, pageAllSelected, allEligibleMode]
   );
 
+  const isRowChecked = (id: string) => allEligibleMode || selectedIds.has(id);
+
   const toggleUser = (id: string) => {
+    if (allEligibleMode) return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -93,6 +106,7 @@ export default function AppUsers() {
   };
 
   const togglePageSelection = () => {
+    if (allEligibleMode) return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (pageAllSelected) {
@@ -104,20 +118,35 @@ export default function AppUsers() {
     });
   };
 
-  const clearSelection = () => setSelectedIds(new Set());
+  const selectAllEligible = () => {
+    setSelectionMode("allEligible");
+    setSelectedIds(new Set());
+  };
+
+  const clearSelection = () => {
+    setSelectionMode("selected");
+    setSelectedIds(new Set());
+  };
 
   const drawDisabled =
     drawing ||
-    selectedCount === 0 ||
+    participantCount === 0 ||
     winnerCount < 1 ||
-    winnerCount > selectedCount;
+    winnerCount > participantCount;
 
   const handleDraw = async () => {
     if (drawDisabled) return;
     setDrawing(true);
     setError("");
     try {
-      const result = await runGiveawayDraw([...selectedIds], winnerCount);
+      const result =
+        selectionMode === "allEligible"
+          ? await runGiveawayDraw({ selectionMode: "allEligible", winnerCount })
+          : await runGiveawayDraw({
+              selectionMode: "selected",
+              selectedUserIds: [...selectedIds],
+              winnerCount,
+            });
       setLastDraw(result);
       await load();
     } catch (err: unknown) {
@@ -164,19 +193,58 @@ export default function AppUsers() {
         </button>
       </form>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm">
-        <p className="text-gray-800 font-medium">
-          Selected: {nf.format(selectedCount)} user{selectedCount === 1 ? "" : "s"}
-        </p>
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-3 text-sm">
+        {allEligibleMode ? (
+          <p className="text-gray-900 font-semibold">
+            All eligible users selected: {nf.format(totalEligible)}
+          </p>
+        ) : (
+          <p className="text-gray-800 font-medium">
+            Selected: {nf.format(selectedIds.size)} user{selectedIds.size === 1 ? "" : "s"}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <label
+            className={`inline-flex items-center gap-2 ${allEligibleMode ? "opacity-50" : ""}`}
+            title={
+              allEligibleMode
+                ? "Clear selection first to select individual users or the current page"
+                : undefined
+            }
+          >
+            <input
+              type="checkbox"
+              aria-label="Select current page"
+              checked={allEligibleMode ? false : pageAllSelected}
+              ref={(el) => {
+                if (el) el.indeterminate = pageSomeSelected;
+              }}
+              onChange={togglePageSelection}
+              disabled={loading || items.length === 0 || allEligibleMode}
+              className="h-4 w-4 rounded border-gray-300"
+            />
+            <span>Select current page</span>
+          </label>
+
           <button
             type="button"
-            disabled={selectedCount === 0}
+            disabled={totalEligible === 0}
+            className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 font-medium"
+            onClick={selectAllEligible}
+          >
+            Select all {nf.format(totalEligible)} eligible users
+          </button>
+
+          <button
+            type="button"
+            disabled={participantCount === 0}
             className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40"
             onClick={clearSelection}
           >
             Clear Selection
           </button>
+
           <button
             type="button"
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
@@ -185,6 +253,12 @@ export default function AppUsers() {
             Export Users CSV
           </button>
         </div>
+
+        {allEligibleMode ? (
+          <p className="text-xs text-gray-500">
+            Row checkboxes show all eligible users. Use Clear Selection before picking individuals or a single page.
+          </p>
+        ) : null}
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
@@ -192,19 +266,7 @@ export default function AppUsers() {
           <table className="min-w-full text-sm">
             <thead className="bg-gray-50 text-left text-gray-600">
               <tr>
-                <th className="px-4 py-3 w-10">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all on current page"
-                    checked={pageAllSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = pageSomeSelected;
-                    }}
-                    onChange={togglePageSelection}
-                    disabled={loading || items.length === 0}
-                    className="h-4 w-4 rounded border-gray-300"
-                  />
-                </th>
+                <th className="px-4 py-3 w-10" aria-hidden="true" />
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Email</th>
                 <th className="px-4 py-3 font-medium">Created</th>
@@ -233,9 +295,10 @@ export default function AppUsers() {
                       <input
                         type="checkbox"
                         aria-label={`Select ${u.email}`}
-                        checked={selectedIds.has(u.id)}
+                        checked={isRowChecked(u.id)}
                         onChange={() => toggleUser(u.id)}
-                        className="h-4 w-4 rounded border-gray-300"
+                        disabled={allEligibleMode}
+                        className="h-4 w-4 rounded border-gray-300 disabled:opacity-70"
                       />
                     </td>
                     <td className="px-4 py-3 text-gray-900">{u.name || "—"}</td>
@@ -284,10 +347,16 @@ export default function AppUsers() {
       <section className="bg-white border border-gray-200 rounded-lg p-6 space-y-4">
         <h2 className="text-lg font-semibold text-gray-900">Giveaway</h2>
         <p className="text-sm text-gray-500">
-          Select participants with the checkboxes above. Winners are chosen randomly on the server from your validated selection only; no customer records are modified.
+          Choose participants with the controls above. Winners are picked randomly on the server from the validated pool only; no customer records are modified.
         </p>
         <p className="text-sm font-medium text-gray-800">
-          Selected participants: {nf.format(selectedCount)}
+          Participants: {nf.format(participantCount)}
+          {allEligibleMode ? (
+            <span className="text-gray-500 font-normal">
+              {" "}
+              (all eligible — server confirms count at draw time)
+            </span>
+          ) : null}
         </p>
         <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-end">
           <label className="text-sm">
@@ -295,7 +364,7 @@ export default function AppUsers() {
             <input
               type="number"
               min={1}
-              max={Math.max(1, selectedCount || 500)}
+              max={Math.max(1, participantCount || 500)}
               value={winnerCount}
               onChange={(e) => setWinnerCount(parseInt(e.target.value, 10) || 1)}
               className="px-3 py-2 border border-gray-300 rounded-lg w-32"
@@ -309,9 +378,9 @@ export default function AppUsers() {
           >
             {drawing
               ? "Drawing…"
-              : selectedCount === 0
-                ? "Draw From Selected Users"
-                : `Draw From ${nf.format(selectedCount)} Selected User${selectedCount === 1 ? "" : "s"}`}
+              : participantCount === 0
+                ? "Draw From Participants"
+                : `Draw From ${nf.format(participantCount)} Participant${participantCount === 1 ? "" : "s"}`}
           </button>
         </div>
 
