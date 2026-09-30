@@ -3,6 +3,12 @@ import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { collectionFiltersBody, shopifyCheckoutBody } from "../validation/bodies";
 import { devInfo, safeError } from "../lib/runtimeGuard";
+import { prisma } from "../lib/prisma";
+import {
+  CART_ATTR_APP_USER_EMAIL,
+  CART_ATTR_SOURCE,
+  FACE_SHINE_APP_SOURCE,
+} from "../lib/appUsers";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -842,10 +848,11 @@ r.post("/collections/:handle/filters", validateBody(collectionFiltersBody), asyn
 });
 
 r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
-  const { items, userEmail } = req.body as {
+  const { items, userEmail: bodyUserEmail } = req.body as {
     items: { variantId: string; quantity: number }[];
     userEmail: string | null;
   };
+  const authUserId = (req as { userId?: string }).userId;
 
   try {
     const lines = items
@@ -866,10 +873,29 @@ r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
         .json({ message: "Valid Shopify variant IDs are required." });
     }
 
-    // Add user email as cart attribute so webhook can match it later
-    const attributes = userEmail ? [
-      { key: "_app_user_email", value: userEmail }
-    ] : [];
+    let resolvedUserEmail: string | null =
+      typeof bodyUserEmail === "string" && bodyUserEmail.trim()
+        ? bodyUserEmail.trim().toLowerCase()
+        : null;
+    if (authUserId) {
+      const authUser = await prisma.user.findUnique({
+        where: { id: authUserId },
+        select: { email: true },
+      });
+      if (authUser?.email) {
+        resolvedUserEmail = authUser.email.trim().toLowerCase();
+      }
+    }
+
+    const attributes: { key: string; value: string }[] = [
+      { key: CART_ATTR_SOURCE, value: FACE_SHINE_APP_SOURCE },
+    ];
+    if (resolvedUserEmail) {
+      attributes.push({
+        key: CART_ATTR_APP_USER_EMAIL,
+        value: resolvedUserEmail,
+      });
+    }
 
     const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!, $attributes: [AttributeInput!]) {
       cartCreate(input: { lines: $lines, attributes: $attributes }) {
@@ -889,7 +915,7 @@ r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
         cart?: { id?: string | null; checkoutUrl?: string | null } | null;
         userErrors?: Array<{ field?: string[] | null; message: string }>;
       } | null;
-    }>(createCartMutation, { lines, attributes: attributes.length > 0 ? attributes : undefined });
+    }>(createCartMutation, { lines, attributes });
 
     const cartCreate = result?.cartCreate;
     if (!cartCreate) {

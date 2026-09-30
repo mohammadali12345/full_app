@@ -132,3 +132,8 @@ export const adminPushBroadcastBody = z.object({
     body: z.string().trim().min(1).max(4000),
     data: z.record(z.string(), z.unknown()).optional(),
 });
+
+/** POST /admin/app-users/giveaway/draw */
+export const adminGiveawayDrawBody = z.object({
+    winnerCount: z.coerce.number().int().min(1).max(500),
+});

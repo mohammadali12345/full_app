@@ -68,3 +68,36 @@ model WishlistItem {
   addedAt   DateTime @default(now())
   @@unique([userId, productGid])
 }
+
+/// Shopify orders that originated from the FaceShine mobile app checkout (cart attribute _faceshine_source=mobile_app).
+model AppOrder {
+  id                  String   @id @default(cuid())
+  shopifyOrderId      String   @unique
+  orderNumber         Int?
+  orderName           String?
+  source              String   @default("mobile_app")
+  customerName        String?
+  customerEmail       String?
+  shopifyCustomerId   String?
+  totalAmount         String
+  currency            String   @default("USD")
+  financialStatus     String?
+  fulfillmentStatus   String?
+  orderCreatedAt      DateTime?
+  lineItems           Json
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([orderCreatedAt])
+  @@index([customerEmail])
+  @@index([source])
+}
+
+/// Admin giveaway draw history (selection only; no customer record changes).
+model GiveawayDraw {
+  id            String   @id @default(cuid())
+  drawnAt       DateTime @default(now())
+  eligibleCount Int
+  winnerCount   Int
+  winners       Json
+}

@@ -7,6 +7,8 @@ import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { adminPushBroadcastBody } from "../validation/bodies";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
+import adminAppUsers from "./adminAppUsers";
+import adminAppSales from "./adminAppSales";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -985,5 +987,8 @@ r.get("/loyalty/stats", auth, adminOnly, async (_req, res) => {
         topEarners: topEarnersWithDetails,
     });
 });
+
+r.use(adminAppUsers);
+r.use(adminAppSales);
 
 export default r;

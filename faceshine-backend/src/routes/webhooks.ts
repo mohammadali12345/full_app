@@ -4,6 +4,12 @@ import crypto from "node:crypto";
 import { prisma } from "../lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
+import { upsertAppOrderFromWebhook } from "../lib/appOrderSync";
+import {
+  CART_ATTR_APP_USER_EMAIL,
+  getAttributeValue,
+  getOrderNoteAttributes,
+} from "../lib/appUsers";
 
 const r = Router();
 
@@ -86,6 +92,12 @@ r.post("/", async (req: Request, res: Response) => {
             return res.status(200).send("ignored: unsupported financial_status");
         }
 
+        try {
+            await upsertAppOrderFromWebhook(order as Record<string, unknown>);
+        } catch (appOrderErr) {
+            safeError("[webhook] app order upsert failed", appOrderErr);
+        }
+
         // Identify the customer
         const email: string | undefined =
             order.email ?? order.contact_email ?? order.customer?.email;
@@ -103,11 +115,11 @@ r.post("/", async (req: Request, res: Response) => {
             [order.customer?.first_name, order.customer?.last_name].filter(Boolean).join(" ") ||
             null;
 
-        // Check for app user email in cart attributes (if user was logged in during checkout)
-        const cartAttributes = (order as any).cart_attributes || (order as any).note_attributes || [];
-        const appUserEmail = cartAttributes.find((attr: any) => 
-            attr?.name === "_app_user_email" || attr?.key === "_app_user_email"
-        )?.value;
+        const orderAttributes = getOrderNoteAttributes(order);
+        const appUserEmail = getAttributeValue(
+            orderAttributes,
+            CART_ATTR_APP_USER_EMAIL
+        );
 
         // Find user by priority:
         // 1. shopifyCustomer ID (most reliable)
@@ -211,6 +223,27 @@ r.post("/", async (req: Request, res: Response) => {
         devInfo("[webhook] loyalty", { points });
 
         if (points > 0) {
+            const orderIdStr = order.id != null ? String(order.id) : "";
+            const existingLoyalty =
+                orderIdStr &&
+                (await prisma.loyaltyPoint.findFirst({
+                    where: {
+                        userId: user.id,
+                        reason: "order_paid",
+                        meta: {
+                            path: ["order_id"],
+                            equals: orderIdStr,
+                        },
+                    },
+                }));
+
+            if (existingLoyalty) {
+                devInfo("[webhook] loyalty skipped (duplicate order_id)", {
+                    orderId: orderIdStr,
+                });
+                return res.status(200).send("ok");
+            }
+
             const meta: Prisma.InputJsonValue = {
                 order_id: order.id,
                 order_number: order.order_number,

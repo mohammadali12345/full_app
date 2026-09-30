@@ -21,6 +21,8 @@ import Push from "./pages/Push";
 import Analytics from "./pages/Analytics";
 import SettingsPage from "./pages/Settings";
 import Collections from "./pages/Collections";
+import AppUsers from "./pages/AppUsers";
+import AppSales from "./pages/AppSales";
 import { TOKEN_KEY } from "./api/client";
 
 // -------------------
@@ -102,6 +104,8 @@ export default function App() {
 
           {/* Users & Loyalty */}
           <Route path="users" element={<Users />} />
+          <Route path="app-users" element={<AppUsers />} />
+          <Route path="app-sales" element={<AppSales />} />
           <Route path="user-loyalty" element={<UserLoyalty />} />
 
           {/* Orders */}
