@@ -29,21 +29,20 @@ export default function OrderDetails() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold text-gray-900">Order {orderId}</h1>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 break-all">Order {orderId}</h1>
                     <p className="text-sm text-gray-600 mt-1">
                         Order placed through the mobile app and processed by Shopify store
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <button
-                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                        onClick={() => window.history.back()}
-                    >
-                        Back to Orders
-                    </button>
-                </div>
+                <button
+                    type="button"
+                    className="w-full sm:w-auto min-h-[44px] px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                    onClick={() => window.history.back()}
+                >
+                    Back to Orders
+                </button>
             </div>
 
             {err && (
@@ -92,15 +91,17 @@ export default function OrderDetails() {
                         </div>
 
                         <div className="mt-6 pt-6 border-t border-gray-200">
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                                 <button
-                                    className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
+                                    type="button"
+                                    className="min-h-[44px] px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
                                     onClick={doFulfill}
                                 >
                                     Mark Fulfilled
                                 </button>
                                 <button
-                                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                                    type="button"
+                                    className="min-h-[44px] px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
                                     onClick={doRefund}
                                 >
                                     Process Refund
@@ -117,7 +118,7 @@ export default function OrderDetails() {
                         </div>
 
                         <div className="overflow-x-auto">
-                            <table className="w-full">
+                            <table className="w-full min-w-[480px]">
                                 <thead className="bg-gray-50 border-b border-gray-200">
                                     <tr>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>

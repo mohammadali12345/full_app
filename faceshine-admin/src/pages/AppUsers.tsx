@@ -19,6 +19,7 @@ import {
   type GiveawayDrawResult,
   type GiveawayHistoryRow,
 } from "../api/appUsers";
+import DataTableScroll from "../components/DataTableScroll";
 
 const nf = new Intl.NumberFormat();
 
@@ -216,7 +217,7 @@ export default function AppUsers() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-gray-900">App Users</h1>
+        <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">App Users</h1>
         <p className="text-sm text-gray-500 mt-1">
           Customers who signed up or logged in through the FaceShine mobile app (not website-only webhook accounts).
         </p>
@@ -235,12 +236,15 @@ export default function AppUsers() {
 
       <form onSubmit={onSearch} className="flex flex-col sm:flex-row gap-3">
         <input
-          className="flex-1 px-3 py-2 border border-gray-300 rounded-lg"
+          className="flex-1 min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg"
           placeholder="Search name or email…"
           value={searchInput}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchInput(e.target.value)}
         />
-        <button type="submit" className="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm">
+        <button
+          type="submit"
+          className="min-h-[44px] px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium"
+        >
           Search
         </button>
       </form>
@@ -256,9 +260,9 @@ export default function AppUsers() {
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
           <label
-            className={`inline-flex items-center gap-2 ${allEligibleMode ? "opacity-50" : ""}`}
+            className={`inline-flex items-center gap-2 min-h-[44px] ${allEligibleMode ? "opacity-50" : ""}`}
             title={
               allEligibleMode
                 ? "Clear selection first to select individual users or the current page"
@@ -274,7 +278,7 @@ export default function AppUsers() {
               }}
               onChange={togglePageSelection}
               disabled={loading || items.length === 0 || allEligibleMode}
-              className="h-4 w-4 rounded border-gray-300"
+              className="h-5 w-5 rounded border-gray-300"
             />
             <span>Select current page</span>
           </label>
@@ -282,7 +286,7 @@ export default function AppUsers() {
           <button
             type="button"
             disabled={totalEligible === 0}
-            className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 font-medium"
+            className="min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 font-medium text-left sm:text-center"
             onClick={selectAllEligible}
           >
             Select all {nf.format(totalEligible)} eligible users
@@ -291,7 +295,7 @@ export default function AppUsers() {
           <button
             type="button"
             disabled={participantCount === 0}
-            className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40"
+            className="min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40"
             onClick={clearSelection}
           >
             Clear Selection
@@ -300,7 +304,7 @@ export default function AppUsers() {
           <button
             type="button"
             disabled={exportDisabled}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 text-sm font-medium"
+            className="min-h-[44px] px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 text-sm font-medium"
             onClick={() => void handleExportCsv()}
           >
             {exportButtonLabel}
@@ -315,8 +319,8 @@ export default function AppUsers() {
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
+        <DataTableScroll>
+          <table className="w-full min-w-[800px] text-sm">
             <thead className="bg-gray-50 text-left text-gray-600">
               <tr>
                 <th className="px-4 py-3 w-10" aria-hidden="true" />
@@ -351,7 +355,7 @@ export default function AppUsers() {
                         checked={isRowChecked(u.id)}
                         onChange={() => toggleUser(u)}
                         disabled={allEligibleMode}
-                        className="h-4 w-4 rounded border-gray-300 disabled:opacity-70"
+                        className="h-5 w-5 rounded border-gray-300 disabled:opacity-70"
                       />
                     </td>
                     <td className="px-4 py-3 text-gray-900">{u.name || "—"}</td>
@@ -371,8 +375,8 @@ export default function AppUsers() {
               )}
             </tbody>
           </table>
-        </div>
-        <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-sm">
+        </DataTableScroll>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-t border-gray-100 text-sm">
           <span className="text-gray-600">
             Page {page} of {totalPages} ({nf.format(total)} users)
           </span>
@@ -380,7 +384,7 @@ export default function AppUsers() {
             <button
               type="button"
               disabled={page <= 1}
-              className="px-3 py-1 border rounded disabled:opacity-40"
+              className="flex-1 sm:flex-none min-h-[44px] px-3 py-2 border rounded disabled:opacity-40"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               Previous
@@ -388,7 +392,7 @@ export default function AppUsers() {
             <button
               type="button"
               disabled={page >= totalPages}
-              className="px-3 py-1 border rounded disabled:opacity-40"
+              className="flex-1 sm:flex-none min-h-[44px] px-3 py-2 border rounded disabled:opacity-40"
               onClick={() => setPage((p) => p + 1)}
             >
               Next
@@ -397,7 +401,7 @@ export default function AppUsers() {
         </div>
       </div>
 
-      <section className="bg-white border border-gray-200 rounded-lg p-6 space-y-4">
+      <section className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6 space-y-4">
         <h2 className="text-lg font-semibold text-gray-900">Giveaway</h2>
         <p className="text-sm text-gray-500">
           Choose participants with the controls above. Winners are picked randomly on the server from the validated pool only; no customer records are modified.
@@ -420,14 +424,14 @@ export default function AppUsers() {
               max={Math.max(1, participantCount || 500)}
               value={winnerCount}
               onChange={(e) => setWinnerCount(parseInt(e.target.value, 10) || 1)}
-              className="px-3 py-2 border border-gray-300 rounded-lg w-32"
+              className="min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg w-full sm:w-32"
             />
           </label>
           <button
             type="button"
             disabled={drawDisabled}
             onClick={() => void handleDraw()}
-            className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 text-sm font-medium"
+            className="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 text-sm font-medium"
           >
             {drawing
               ? "Drawing…"

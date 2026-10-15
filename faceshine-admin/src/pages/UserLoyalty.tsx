@@ -37,9 +37,9 @@ export default function UserLoyalty() {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-2xl font-semibold text-gray-900">User Loyalty Management</h1>
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-start">
+                <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">User Loyalty Management</h1>
                     <p className="text-sm text-gray-600 mt-1">
                         Loyalty points earned from orders placed through the app. Points are awarded automatically when orders are paid.
                     </p>
@@ -54,7 +54,7 @@ export default function UserLoyalty() {
                     <h3 className="text-lg font-semibold text-gray-900">Users & Loyalty Points</h3>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full">
+                    <table className="w-full min-w-[640px]">
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>

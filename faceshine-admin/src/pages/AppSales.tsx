@@ -7,6 +7,7 @@ import {
   type AppOrderRow,
   type AppSalesSummary,
 } from "../api/appSales";
+import DataTableScroll from "../components/DataTableScroll";
 
 const money = (n: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "USD" }).format(n);
@@ -70,7 +71,7 @@ export default function AppSales() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900">App Sales</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">App Sales</h1>
           <p className="text-sm text-gray-500 mt-1">
             Orders from mobile app checkout only (<code className="text-xs">_faceshine_source=mobile_app</code>).
             Browser cart fallback is not included.
@@ -78,7 +79,7 @@ export default function AppSales() {
         </div>
         <button
           type="button"
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+          className="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
           onClick={() => downloadAppSalesCsv(q || undefined)}
         >
           Export CSV
@@ -90,7 +91,7 @@ export default function AppSales() {
       ) : null}
 
       {summary ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Stat label="Total app orders" value={String(summary.totalOrders)} />
           <Stat
             label="Total app revenue"
@@ -106,19 +107,22 @@ export default function AppSales() {
 
       <form onSubmit={onSearch} className="flex flex-col sm:flex-row gap-3">
         <input
-          className="flex-1 px-3 py-2 border border-gray-300 rounded-lg"
+          className="flex-1 min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg"
           placeholder="Search order #, customer, email…"
           value={searchInput}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setSearchInput(e.target.value)}
         />
-        <button type="submit" className="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm">
+        <button
+          type="submit"
+          className="min-h-[44px] px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium"
+        >
           Search
         </button>
       </form>
 
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
+        <DataTableScroll>
+          <table className="w-full min-w-[880px] text-sm">
             <thead className="bg-gray-50 text-left text-gray-600">
               <tr>
                 <th className="px-4 py-3 font-medium">Order</th>
@@ -161,7 +165,7 @@ export default function AppSales() {
                     <td className="px-4 py-3">
                       <button
                         type="button"
-                        className="text-blue-600 hover:underline"
+                        className="text-blue-600 hover:underline min-h-[44px] py-2"
                         onClick={() => void openDetail(o.id)}
                       >
                         View
@@ -172,8 +176,8 @@ export default function AppSales() {
               )}
             </tbody>
           </table>
-        </div>
-        <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-sm">
+        </DataTableScroll>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-t border-gray-100 text-sm">
           <span className="text-gray-600">
             Page {page} of {totalPages} ({total} orders)
           </span>
@@ -181,7 +185,7 @@ export default function AppSales() {
             <button
               type="button"
               disabled={page <= 1}
-              className="px-3 py-1 border rounded disabled:opacity-40"
+              className="flex-1 sm:flex-none min-h-[44px] px-3 py-2 border rounded disabled:opacity-40"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               Previous
@@ -189,7 +193,7 @@ export default function AppSales() {
             <button
               type="button"
               disabled={page >= totalPages}
-              className="px-3 py-1 border rounded disabled:opacity-40"
+              className="flex-1 sm:flex-none min-h-[44px] px-3 py-2 border rounded disabled:opacity-40"
               onClick={() => setPage((p) => p + 1)}
             >
               Next
@@ -199,23 +203,35 @@ export default function AppSales() {
       </div>
 
       {(detail || detailLoading) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6">
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4"
+          role="presentation"
+          onClick={() => !detailLoading && setDetail(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="app-sales-order-detail-title"
+            className="bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             {detailLoading || !detail ? (
               <p className="text-gray-500">Loading order…</p>
             ) : (
               <>
-                <div className="flex justify-between items-start mb-4">
-                  <h2 className="text-lg font-semibold">Order {detail.orderName}</h2>
+                <div className="flex justify-between items-start gap-3 mb-4">
+                  <h2 id="app-sales-order-detail-title" className="text-lg font-semibold min-w-0">
+                    Order {detail.orderName}
+                  </h2>
                   <button
                     type="button"
-                    className="text-gray-500 hover:text-gray-800"
+                    className="shrink-0 min-h-[44px] min-w-[44px] px-3 text-gray-500 hover:text-gray-800 rounded-lg hover:bg-gray-100"
                     onClick={() => setDetail(null)}
                   >
                     Close
                   </button>
                 </div>
-                <dl className="grid grid-cols-2 gap-2 text-sm mb-4">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-sm mb-4">
                   <dt className="text-gray-500">Date</dt>
                   <dd>{new Date(detail.orderDate).toLocaleString()}</dd>
                   <dt className="text-gray-500">Customer</dt>

@@ -534,9 +534,9 @@ export default function Push() {
 
       {/* Enhanced Send New Notification */}
       <div className="bg-white rounded-lg border border-gray-200 p-6">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
           <h3 className="text-lg font-semibold text-gray-900">Create New Campaign</h3>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPriorityColor(priority)}`}>
               {priority.toUpperCase()} Priority
             </span>
@@ -977,7 +977,7 @@ export default function Push() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <table className="w-full min-w-[640px]">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Campaign</th>

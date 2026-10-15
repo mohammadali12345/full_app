@@ -65,9 +65,9 @@ export default function Wishlist() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold text-gray-900">Wishlist Management</h1>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">Wishlist Management</h1>
                     <p className="text-sm text-gray-600 mt-1">
                         Products saved to wishlist by app users. This is an app-specific feature.
                     </p>
@@ -75,16 +75,14 @@ export default function Wishlist() {
             </div>
 
             {/* Search Bar */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <input
-                        value={q}
-                        onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)}
-                        className="w-64 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="Search by product or user..."
-                        aria-label="Search wishlist"
-                    />
-                </div>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <input
+                    value={q}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)}
+                    className="w-full sm:max-w-md min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    placeholder="Search by product or user..."
+                    aria-label="Search wishlist"
+                />
             </div>
 
             {error && <div className="text-sm text-red-600">{error}</div>}
@@ -95,7 +93,7 @@ export default function Wishlist() {
                     <h3 className="text-lg font-semibold text-gray-900">All Wishlist Items</h3>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full">
+                    <table className="w-full min-w-[640px]">
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>

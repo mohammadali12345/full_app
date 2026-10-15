@@ -267,12 +267,12 @@ export default function SettingsPage() {
     return (
         <div className="space-y-6">
             {/* Enhanced Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">Settings Dashboard</h1>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 dark:text-gray-100">Settings Dashboard</h1>
                     <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Configure your FaceShine application settings</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                     {form._dirty && (
                         <motion.span
                             className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800"
@@ -303,7 +303,10 @@ export default function SettingsPage() {
                             {err}
                         </motion.span>
                     )}
-                    <button className="bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 transition-colors">
+                    <button
+                        type="button"
+                        className="min-h-[44px] bg-gray-100 hover:bg-gray-200 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 transition-colors"
+                    >
                         Export Settings
                     </button>
                 </div>
@@ -339,11 +342,11 @@ export default function SettingsPage() {
 
             {/* Action Buttons */}
             <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="text-sm text-gray-600 dark:text-gray-400">
                         {form._dirty ? "You have unsaved changes" : "All changes saved"}
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
                         <button
                             className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 transition-colors"
                             onClick={reset}

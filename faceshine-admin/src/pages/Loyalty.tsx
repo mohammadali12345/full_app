@@ -72,22 +72,20 @@ export default function Loyalty() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold text-gray-900">Loyalty Program</h1>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">Loyalty Program</h1>
                     <p className="text-sm text-gray-600 mt-1">
                         App-specific loyalty system. Points are automatically awarded when orders are placed through the app and paid in Shopify store.
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <input
-                        value={q}
-                        onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)}
-                        className="w-64 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="Search users..."
-                        aria-label="Search loyalty users"
-                    />
-                </div>
+                <input
+                    value={q}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)}
+                    className="w-full lg:max-w-xs min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shrink-0"
+                    placeholder="Search users..."
+                    aria-label="Search loyalty users"
+                />
             </div>
 
             {error && <div className="text-sm text-red-600">{error}</div>}
@@ -193,7 +191,7 @@ export default function Loyalty() {
                     <h3 className="text-lg font-semibold text-gray-900">All Loyalty Users</h3>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full">
+                    <table className="w-full min-w-[640px]">
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>

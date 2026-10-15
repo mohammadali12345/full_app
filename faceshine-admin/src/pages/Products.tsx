@@ -55,18 +55,18 @@ export default function Products() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold text-gray-900">Products</h1>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">Products</h1>
                     <p className="text-sm text-gray-600 mt-1">
                         View products from your Shopify store (read-only). Products are managed in Shopify Admin.
                         This view helps you see what products are available in the mobile app.
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-stretch sm:items-center gap-3 w-full sm:w-auto">
                     <button
                         type="button"
-                        className={`px-4 py-2 rounded-lg font-medium transition-colors ${syncing
+                        className={`w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-lg font-medium transition-colors ${syncing
                             ? 'bg-gray-400 text-white cursor-not-allowed'
                             : 'bg-blue-600 text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2'
                             }`}
@@ -175,16 +175,16 @@ export default function Products() {
 
             {/* Search */}
             <div className="bg-white rounded-lg border border-gray-200 p-6">
-                <form onSubmit={onSearch} className="flex gap-3">
+                <form onSubmit={onSearch} className="flex flex-col sm:flex-row gap-3">
                     <input
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="flex-1 min-h-[44px] px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         placeholder="Search products by name..."
                         value={q}
                         onChange={e => setQ(e.target.value)}
                     />
                     <button
                         type="submit"
-                        className="px-6 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
+                        className="min-h-[44px] px-6 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
                     >
                         Search
                     </button>
@@ -207,7 +207,7 @@ export default function Products() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full">
+                        <table className="w-full min-w-[720px]">
                             <thead className="bg-gray-50 border-b border-gray-200">
                                 <tr>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>

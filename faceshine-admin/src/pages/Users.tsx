@@ -128,9 +128,9 @@ export default function Users() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold text-gray-900">App Users</h1>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-gray-900">App Users</h1>
                     <p className="text-sm text-gray-600 mt-1">
                         Users who signed up in the mobile app. Accounts are synced with Shopify store customers.
                     </p>
@@ -211,32 +211,33 @@ export default function Users() {
             </div>
 
             {/* Search and Filter Bar */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full sm:flex-1 min-w-0">
                     <input
                         value={q}
                         onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)}
-                        className="w-64 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full sm:max-w-xs min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         placeholder="Search by email or name..."
                         aria-label="Search users"
                     />
                     <select
                         value={sortBy}
                         onChange={(e: ChangeEvent<HTMLSelectElement>) => setSortBy(e.target.value as "name" | "email" | "createdAt")}
-                        className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        className="w-full sm:w-auto min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                     >
                         <option value="createdAt">Sort by Date</option>
                         <option value="name">Sort by Name</option>
                         <option value="email">Sort by Email</option>
                     </select>
                     <button
+                        type="button"
                         onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
-                        className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center gap-2"
+                        className="w-full sm:w-auto min-h-[44px] px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center justify-center gap-2"
                     >
                         {sortOrder === "asc" ? "↑" : "↓"} {sortOrder === "asc" ? "Ascending" : "Descending"}
                     </button>
                 </div>
-                <div className="text-sm text-gray-500">
+                <div className="text-sm text-gray-500 shrink-0">
                     {filtered.length} of {rows.length} users
                 </div>
             </div>
@@ -253,7 +254,7 @@ export default function Users() {
                     <h3 className="text-lg font-semibold text-gray-900">All Users</h3>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full">
+                    <table className="w-full min-w-[640px]">
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">

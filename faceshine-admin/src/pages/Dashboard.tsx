@@ -175,10 +175,10 @@ export default function Dashboard() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Revenue Chart */}
                 <div className="bg-white rounded-lg border border-gray-200 p-6">
-                    <div className="flex items-center justify-between mb-6">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
                         <h3 className="text-lg font-semibold text-gray-900">Revenue Trends</h3>
                         <select
-                            className="bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                            className="w-full sm:w-auto min-h-[44px] bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm"
                             value={range}
                             onChange={(e: ChangeEvent<HTMLSelectElement>) => setRange(asRange(e.target.value))}
                         >
@@ -279,7 +279,7 @@ export default function Dashboard() {
                     </div>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full">
+                    <table className="w-full min-w-[560px]">
                         <thead className="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order</th>
