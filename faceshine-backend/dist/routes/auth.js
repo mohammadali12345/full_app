@@ -2,10 +2,15 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const node_crypto_1 = require("node:crypto");
+const client_1 = require("@prisma/client");
 const prisma_1 = require("../lib/prisma");
 const hash_1 = require("../lib/hash");
 const jwt_1 = require("../lib/jwt");
 const shopify_1 = require("../lib/shopify");
+const authRateLimit_1 = require("../middleware/authRateLimit");
+const runtimeGuard_1 = require("../lib/runtimeGuard");
+const validateBody_1 = require("../middleware/validateBody");
+const bodies_1 = require("../validation/bodies");
 const r = (0, express_1.Router)();
 // ---------- Helpers ----------
 const exp30d = () => new Date(Date.now() + 30 * 24 * 3600 * 1000);
@@ -16,19 +21,39 @@ const selectUserSafe = {
     name: true,
     role: true,
     shopifyCustomer: true,
+    pushNotificationsEnabled: true,
     createdAt: true,
     updatedAt: true,
 };
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
 const SHOPIFY_API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
 const SHOPIFY_ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
+const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
+function isDeletedAccountBlockedUser(u) {
+    return (u?.name ?? "") === DELETED_ACCOUNT_BLOCK_MARKER;
+}
+const FORGOT_PASSWORD_GENERIC_MESSAGE = "If an account exists for this email, a password reset email has been sent.";
+function hasLinkedShopifyCustomer(user) {
+    return Boolean(user.shopifyCustomer?.trim());
+}
+/**
+ * Storefront customers linked to Shopify must authenticate against Shopify (password source of truth).
+ * Prisma-only admins and unlinked legacy users may use bcrypt-first when applicable.
+ */
+function shouldValidatePasswordViaShopify(user) {
+    if (!user)
+        return true;
+    if (user.role === client_1.Role.ADMIN)
+        return false;
+    return hasLinkedShopifyCustomer(user);
+}
 async function createShopifyCustomer(email, password, fullName) {
     if (!SHOPIFY_ADMIN_TOKEN) {
-        console.error("[createShopifyCustomer] missing SHOPIFY_ADMIN_TOKEN");
+        (0, runtimeGuard_1.safeError)("[createShopifyCustomer] missing SHOPIFY_ADMIN_TOKEN");
         throw new Error("Missing SHOPIFY_ADMIN_TOKEN");
     }
     if (!SHOPIFY_DOMAIN) {
-        console.error("[createShopifyCustomer] missing SHOPIFY_STORE_DOMAIN");
+        (0, runtimeGuard_1.safeError)("[createShopifyCustomer] missing SHOPIFY_STORE_DOMAIN");
         throw new Error("Missing SHOPIFY_STORE_DOMAIN");
     }
     const [firstName, ...rest] = (fullName ?? "").trim().split(" ").filter(Boolean);
@@ -62,24 +87,61 @@ async function createShopifyCustomer(email, password, fullName) {
     }
     if (!response.ok) {
         if (response.status === 422) {
-            console.error("[createShopifyCustomer] customer exists (422)");
+            (0, runtimeGuard_1.safeError)("[createShopifyCustomer] customer exists (422)");
             throw Object.assign(new Error("Customer already exists"), { status: 409, detail: json });
         }
         const message = typeof json === "object" && json?.errors
             ? JSON.stringify(json.errors)
             : text || "Failed to create Shopify customer";
-        console.error("[createShopifyCustomer] Shopify API error", { status: response.status });
+        (0, runtimeGuard_1.safeError)("[createShopifyCustomer] Shopify API error", new Error(`status ${response.status}`));
         throw Object.assign(new Error(message), { status: response.status, detail: json });
     }
     const customerId = json?.customer?.id;
     if (!customerId) {
-        console.error("[createShopifyCustomer] success response missing customer id");
+        (0, runtimeGuard_1.safeError)("[createShopifyCustomer] success response missing customer id");
         throw new Error("Shopify customer creation succeeded without id");
     }
     const gid = `gid://shopify/Customer/${customerId}`;
-    console.log("[createShopifyCustomer] ok");
+    (0, runtimeGuard_1.devInfo)("[createShopifyCustomer] ok");
     // REST Admin returns numeric ID; convert to GraphQL gid for consistency
     return gid;
+}
+function shopifyCustomerGidToNumericId(gid) {
+    const m = /^gid:\/\/shopify\/Customer\/(\d+)$/.exec(gid.trim());
+    return m?.[1] ?? null;
+}
+/** Best-effort delete of a Shopify customer created during this signup attempt only. */
+async function deleteShopifyCustomerByGid(gid) {
+    const numericId = shopifyCustomerGidToNumericId(gid);
+    if (!numericId || !SHOPIFY_ADMIN_TOKEN || !SHOPIFY_DOMAIN)
+        return;
+    const url = `https://${SHOPIFY_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/customers/${numericId}.json`;
+    try {
+        const response = await fetch(url, {
+            method: "DELETE",
+            headers: { "X-Shopify-Access-Token": SHOPIFY_ADMIN_TOKEN },
+        });
+        if (!response.ok) {
+            (0, runtimeGuard_1.safeWarn)("[deleteShopifyCustomerByGid] cleanup failed", { status: response.status });
+        }
+        else {
+            (0, runtimeGuard_1.devInfo)("[deleteShopifyCustomerByGid] compensating delete ok");
+        }
+    }
+    catch (err) {
+        (0, runtimeGuard_1.safeWarn)("[deleteShopifyCustomerByGid] cleanup error", err);
+    }
+}
+async function pruneExpiredSessionsForUser(userId) {
+    await prisma_1.prisma.session.deleteMany({
+        where: { userId, expiresAt: { lt: new Date() } },
+    });
+}
+async function createSessionForUser(userId) {
+    await pruneExpiredSessionsForUser(userId);
+    return prisma_1.prisma.session.create({
+        data: { userId, jwtId: (0, node_crypto_1.randomUUID)(), expiresAt: exp30d() },
+    });
 }
 async function getCustomerFromAccessToken(customerAccessToken) {
     const query = `query GetCustomer($token: String!) {
@@ -97,56 +159,67 @@ async function getCustomerFromAccessToken(customerAccessToken) {
     }
     return customer;
 }
-r.post("/logout", async (_req, res) => {
-    // Client removes token; nothing to invalidate server-side yet
+r.post("/logout", async (req, res) => {
+    const hdr = req.headers.authorization;
+    if (hdr?.startsWith("Bearer ")) {
+        try {
+            const token = hdr.slice(7);
+            const { sub, jti } = (0, jwt_1.verify)(token);
+            await prisma_1.prisma.session.deleteMany({
+                where: { jwtId: jti, userId: sub },
+            });
+        }
+        catch {
+            /* Expired/malformed JWT or session already gone — still 204 for client */
+        }
+    }
     res.status(204).send();
 });
 // ---------- (A) Email/password signup ----------
-r.post("/signup", async (req, res) => {
+r.post("/signup", (0, validateBody_1.validateBody)(bodies_1.authSignupBody), authRateLimit_1.rateLimitAuthSignup, async (req, res) => {
     try {
-        const rawEmail = (req.body?.email ?? "").trim();
-        const email = rawEmail.toLowerCase();
-        const password = (req.body?.password ?? "");
-        const name = (req.body?.name ?? null);
-        if (!email)
-            return res.status(400).json({ error: "Email required" });
-        if (!password)
-            return res.status(400).json({ error: "Password required" });
+        const { email, password, name } = req.body;
+        const nameNorm = name ?? null;
         const exists = await prisma_1.prisma.user.findUnique({ where: { email } });
+        if (isDeletedAccountBlockedUser(exists)) {
+            return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+        }
         if (exists)
             return res.status(409).json({ error: "Email in use" });
         let shopifyCustomerId = null;
+        let createdNewShopifyCustomer = false;
         try {
-            shopifyCustomerId = await createShopifyCustomer(email, password, name);
-            console.log("[/auth/signup] Shopify customer ok");
+            shopifyCustomerId = await createShopifyCustomer(email, password, nameNorm);
+            createdNewShopifyCustomer = true;
+            (0, runtimeGuard_1.devInfo)("[/auth/signup] Shopify customer ok");
         }
         catch (err) {
             const status = err?.status ?? 500;
-            console.error("[/auth/signup] Shopify customer failed", { status });
+            (0, runtimeGuard_1.safeError)("[/auth/signup] Shopify customer failed", new Error(`status ${status}`));
             if (status === 409) {
-                return res.status(409).json({
-                    error: "A Shopify customer already exists for this email.",
-                    detail: err?.detail
-                });
+                return (0, runtimeGuard_1.clientJson)(res, 409, { error: "A Shopify customer already exists for this email." }, { detail: err?.detail });
             }
-            // Return more detailed error for debugging
-            return res.status(status).json({
-                error: "Shopify customer creation failed",
-                message: err?.message || "Unknown error",
-                detail: err?.detail
+            return (0, runtimeGuard_1.clientJson)(res, status, { error: "Shopify customer creation failed" }, { message: err?.message || "Unknown error", detail: err?.detail });
+        }
+        let user;
+        try {
+            user = await prisma_1.prisma.user.create({
+                data: {
+                    email,
+                    name: nameNorm,
+                    passwordHash: await (0, hash_1.hash)(password),
+                    shopifyCustomer: shopifyCustomerId,
+                },
             });
         }
-        const user = await prisma_1.prisma.user.create({
-            data: {
-                email,
-                name,
-                passwordHash: await (0, hash_1.hash)(password),
-                shopifyCustomer: shopifyCustomerId,
-            },
-        });
-        const session = await prisma_1.prisma.session.create({
-            data: { userId: user.id, jwtId: (0, node_crypto_1.randomUUID)(), expiresAt: exp30d() },
-        });
+        catch (dbErr) {
+            if (createdNewShopifyCustomer && shopifyCustomerId) {
+                await deleteShopifyCustomerByGid(shopifyCustomerId);
+            }
+            (0, runtimeGuard_1.safeError)("[/auth/signup] db user create failed", dbErr);
+            return res.status(500).json({ error: "Signup failed" });
+        }
+        const session = await createSessionForUser(user.id);
         // No signup bonus; loyalty is purchase-only
         const userSafe = await prisma_1.prisma.user.findUnique({
             where: { id: user.id },
@@ -155,19 +228,39 @@ r.post("/signup", async (req, res) => {
         return res.json({ token: (0, jwt_1.sign)(user.id, session.jwtId), user: userSafe });
     }
     catch (err) {
-        console.error("[/auth/signup] failed");
+        (0, runtimeGuard_1.safeError)("[/auth/signup] failed", err);
         return res.status(500).json({ error: "Signup failed" });
     }
 });
-// ---------- (B) Email/password login ----------
-r.post("/login", async (req, res) => {
+// ---------- Forgot password (Shopify customerRecover) ----------
+r.post("/forgot-password", (0, validateBody_1.validateBody)(bodies_1.authForgotPasswordBody), authRateLimit_1.rateLimitAuthForgotPassword, async (req, res) => {
+    const { email } = req.body;
+    const recoverMutation = `mutation customerRecover($email: String!) {
+            customerRecover(email: $email) {
+                customerUserErrors { code field message }
+            }
+        }`;
     try {
-        const rawEmail = (req.body?.email ?? "").trim();
-        const email = rawEmail.toLowerCase();
-        const password = (req.body?.password ?? "");
-        if (!email || !password) {
-            return res.status(400).json({ error: "Email and password required" });
+        const data = await (0, shopify_1.sf)(recoverMutation, { email });
+        const userErrors = data?.customerRecover?.customerUserErrors ?? [];
+        if (userErrors.length) {
+            (0, runtimeGuard_1.safeWarn)("[/auth/forgot-password] Shopify customerUserErrors", {
+                count: userErrors.length,
+            });
         }
+    }
+    catch (err) {
+        (0, runtimeGuard_1.safeError)("[/auth/forgot-password] Shopify recover request failed", err);
+        return res.status(503).json({
+            error: "Unable to process your request right now. Please try again later.",
+        });
+    }
+    return res.json({ message: FORGOT_PASSWORD_GENERIC_MESSAGE });
+});
+// ---------- (B) Email/password login ----------
+r.post("/login", (0, validateBody_1.validateBody)(bodies_1.authLoginBody), authRateLimit_1.rateLimitAuthLogin, async (req, res) => {
+    try {
+        const { email, password } = req.body;
         // Check if user exists in database first (for admin users who might not be in Shopify)
         let existingUser;
         try {
@@ -176,31 +269,81 @@ r.post("/login", async (req, res) => {
             });
         }
         catch (dbError) {
-            console.error("[/auth/login] db lookup failed");
+            (0, runtimeGuard_1.safeError)("[/auth/login] db lookup failed", dbError);
             return res.status(500).json({ error: "Database error" });
         }
-        // If user exists in database with passwordHash, validate against database password first
-        // This handles cases where user exists in app but not in Shopify
-        if (existingUser && existingUser.passwordHash) {
+        if (existingUser && isDeletedAccountBlockedUser(existingUser)) {
+            return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+        }
+        const useShopifyForPassword = shouldValidatePasswordViaShopify(existingUser);
+        // Prisma-only admin/staff: bcrypt only (never fall through to Shopify on failure).
+        if (existingUser?.role === client_1.Role.ADMIN) {
+            if (!existingUser.passwordHash) {
+                return res.status(401).json({ error: "Invalid credentials" });
+            }
             let isValidPassword = false;
             try {
                 isValidPassword = await (0, hash_1.compare)(password, existingUser.passwordHash);
             }
             catch (_hashError) {
-                // If password comparison fails due to error, try Shopify validation
-                console.warn("[/auth/login] password compare error; trying Shopify");
+                (0, runtimeGuard_1.safeWarn)("[/auth/login] admin password compare error");
+                return res.status(401).json({ error: "Invalid credentials" });
+            }
+            if (!isValidPassword) {
+                return res.status(401).json({ error: "Invalid credentials" });
+            }
+            let session;
+            try {
+                session = await createSessionForUser(existingUser.id);
+            }
+            catch (sessionError) {
+                (0, runtimeGuard_1.safeError)("[/auth/login] session create failed", sessionError);
+                return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to create session" }, { detail: sessionError?.message });
+            }
+            let userSafe;
+            try {
+                userSafe = await prisma_1.prisma.user.findUnique({
+                    where: { id: existingUser.id },
+                    select: selectUserSafe,
+                });
+            }
+            catch (userError) {
+                (0, runtimeGuard_1.safeError)("[/auth/login] user load failed", userError);
+                return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to fetch user data" }, { detail: userError?.message });
+            }
+            if (!userSafe) {
+                (0, runtimeGuard_1.safeError)("[/auth/login] user missing after session");
+                return res.status(500).json({ error: "User data error" });
+            }
+            try {
+                const token = (0, jwt_1.sign)(existingUser.id, session.jwtId);
+                (0, runtimeGuard_1.devInfo)("[/auth/login] ok (admin db password)");
+                return res.json({ token, user: userSafe });
+            }
+            catch (signError) {
+                (0, runtimeGuard_1.safeError)("[/auth/login] jwt sign failed", signError);
+                return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to generate token" }, { detail: signError?.message });
+            }
+        }
+        // Unlinked legacy USER rows (no Shopify GID): bcrypt first, then Shopify fallback.
+        if (existingUser &&
+            !useShopifyForPassword &&
+            existingUser.passwordHash) {
+            let isValidPassword = false;
+            try {
+                isValidPassword = await (0, hash_1.compare)(password, existingUser.passwordHash);
+            }
+            catch (_hashError) {
+                (0, runtimeGuard_1.safeWarn)("[/auth/login] password compare error; trying Shopify");
             }
             if (isValidPassword) {
-                // Create session
                 let session;
                 try {
-                    session = await prisma_1.prisma.session.create({
-                        data: { userId: existingUser.id, jwtId: (0, node_crypto_1.randomUUID)(), expiresAt: exp30d() },
-                    });
+                    session = await createSessionForUser(existingUser.id);
                 }
                 catch (sessionError) {
-                    console.error("[/auth/login] session create failed");
-                    return res.status(500).json({ error: "Failed to create session", detail: sessionError?.message });
+                    (0, runtimeGuard_1.safeError)("[/auth/login] session create failed", sessionError);
+                    return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to create session" }, { detail: sessionError?.message });
                 }
                 let userSafe;
                 try {
@@ -210,29 +353,23 @@ r.post("/login", async (req, res) => {
                     });
                 }
                 catch (userError) {
-                    console.error("[/auth/login] user load failed");
-                    return res.status(500).json({ error: "Failed to fetch user data", detail: userError?.message });
+                    (0, runtimeGuard_1.safeError)("[/auth/login] user load failed", userError);
+                    return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to fetch user data" }, { detail: userError?.message });
                 }
                 if (!userSafe) {
-                    console.error("[/auth/login] user missing after session");
+                    (0, runtimeGuard_1.safeError)("[/auth/login] user missing after session");
                     return res.status(500).json({ error: "User data error" });
                 }
                 try {
                     const token = (0, jwt_1.sign)(existingUser.id, session.jwtId);
-                    console.log("[/auth/login] ok (db password)");
+                    (0, runtimeGuard_1.devInfo)("[/auth/login] ok (db password, unlinked user)");
                     return res.json({ token, user: userSafe });
                 }
                 catch (signError) {
-                    console.error("[/auth/login] jwt sign failed");
-                    return res.status(500).json({ error: "Failed to generate token", detail: signError?.message });
+                    (0, runtimeGuard_1.safeError)("[/auth/login] jwt sign failed", signError);
+                    return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to generate token" }, { detail: signError?.message });
                 }
             }
-            else {
-                // Password doesn't match in database, continue to Shopify validation
-            }
-        }
-        else if (existingUser && !existingUser.passwordHash) {
-            // User exists but no password hash, must validate with Shopify
         }
         // For regular users, validate with Shopify
         const tokenMutation = `mutation customerAccessTokenCreate($input: CustomerAccessTokenCreateInput!) {
@@ -248,7 +385,7 @@ r.post("/login", async (req, res) => {
             });
         }
         catch (_sfError) {
-            console.error("[/auth/login] Shopify token request failed");
+            (0, runtimeGuard_1.safeError)("[/auth/login] Shopify token request failed", _sfError);
             // If user exists in DB but Shopify validation fails, return proper error
             if (existingUser) {
                 return res.status(401).json({ error: "Invalid credentials" });
@@ -260,14 +397,14 @@ r.post("/login", async (req, res) => {
         const customerAccessToken = tokenData?.customerAccessToken?.accessToken;
         if (!customerAccessToken || tokenErrors.length) {
             const message = tokenErrors.map((e) => e.message).join("; ") || "Invalid credentials";
-            return res.status(401).json({ error: message });
+            return (0, runtimeGuard_1.clientJson)(res, 401, { error: runtimeGuard_1.IS_PRODUCTION ? "Invalid credentials" : message }, runtimeGuard_1.IS_PRODUCTION ? undefined : { messages: tokenErrors });
         }
         let customer;
         try {
             customer = await getCustomerFromAccessToken(customerAccessToken);
         }
         catch (_err) {
-            console.error("[/auth/login] Shopify customer load failed");
+            (0, runtimeGuard_1.safeError)("[/auth/login] Shopify customer load failed", _err);
             return res.status(401).json({ error: "Invalid credentials" });
         }
         const shopifyId = customer?.id ?? null;
@@ -285,8 +422,8 @@ r.post("/login", async (req, res) => {
             })) ?? null;
         }
         catch (dbError) {
-            console.error("[/auth/login] db lookup failed (post-Shopify)");
-            return res.status(500).json({ error: "Database error", detail: dbError?.message });
+            (0, runtimeGuard_1.safeError)("[/auth/login] db lookup failed (post-Shopify)", dbError);
+            return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Database error" }, { detail: dbError?.message });
         }
         if (!user) {
             try {
@@ -300,11 +437,14 @@ r.post("/login", async (req, res) => {
                 });
             }
             catch (createError) {
-                console.error("[/auth/login] user create failed");
-                return res.status(500).json({ error: "Failed to create user", detail: createError?.message });
+                (0, runtimeGuard_1.safeError)("[/auth/login] user create failed", createError);
+                return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to create user" }, { detail: createError?.message });
             }
         }
         else {
+            if (isDeletedAccountBlockedUser(user)) {
+                return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+            }
             try {
                 user = await prisma_1.prisma.user.update({
                     where: { id: user.id },
@@ -316,19 +456,17 @@ r.post("/login", async (req, res) => {
                 });
             }
             catch (updateError) {
-                console.error("[/auth/login] user update failed");
-                return res.status(500).json({ error: "Failed to update user", detail: updateError?.message });
+                (0, runtimeGuard_1.safeError)("[/auth/login] user update failed", updateError);
+                return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to update user" }, { detail: updateError?.message });
             }
         }
         let session;
         try {
-            session = await prisma_1.prisma.session.create({
-                data: { userId: user.id, jwtId: (0, node_crypto_1.randomUUID)(), expiresAt: exp30d() },
-            });
+            session = await createSessionForUser(user.id);
         }
         catch (sessionError) {
-            console.error("[/auth/login] session create failed");
-            return res.status(500).json({ error: "Failed to create session", detail: sessionError?.message });
+            (0, runtimeGuard_1.safeError)("[/auth/login] session create failed", sessionError);
+            return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to create session" }, { detail: sessionError?.message });
         }
         let userSafe;
         try {
@@ -338,36 +476,33 @@ r.post("/login", async (req, res) => {
             });
         }
         catch (userError) {
-            console.error("[/auth/login] user load failed");
-            return res.status(500).json({ error: "Failed to fetch user data", detail: userError?.message });
+            (0, runtimeGuard_1.safeError)("[/auth/login] user load failed", userError);
+            return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to fetch user data" }, { detail: userError?.message });
         }
         if (!userSafe) {
-            console.error("[/auth/login] user safe null");
+            (0, runtimeGuard_1.safeError)("[/auth/login] user safe null");
             return res.status(500).json({ error: "User data not found" });
         }
         // No daily login bonus; loyalty is purchase-only
         try {
             const token = (0, jwt_1.sign)(user.id, session.jwtId);
-            console.log("[/auth/login] ok (Shopify)");
+            (0, runtimeGuard_1.devInfo)("[/auth/login] ok (Shopify)");
             return res.json({ token, user: userSafe });
         }
         catch (signError) {
-            console.error("[/auth/login] jwt sign failed");
-            return res.status(500).json({ error: "Failed to generate token", detail: signError?.message });
+            (0, runtimeGuard_1.safeError)("[/auth/login] jwt sign failed", signError);
+            return (0, runtimeGuard_1.clientJson)(res, 500, { error: "Failed to generate token" }, { detail: signError?.message });
         }
     }
     catch (_err) {
-        console.error("[/auth/login] failed");
+        (0, runtimeGuard_1.safeError)("[/auth/login] failed", _err);
         return res.status(500).json({ error: "Login failed" });
     }
 });
 // ---------- (C) Shopify login via customerAccessToken ----------
-r.post("/shopify/login", async (req, res) => {
+r.post("/shopify/login", authRateLimit_1.rateLimitAuthShopifyLogin, (0, validateBody_1.validateBody)(bodies_1.authShopifyLoginBody), async (req, res) => {
     try {
-        const customerAccessToken = (req.body?.customerAccessToken ?? "");
-        if (!customerAccessToken) {
-            return res.status(400).json({ error: "Missing token" });
-        }
+        const { customerAccessToken } = req.body;
         let data;
         try {
             data = await (0, shopify_1.sf)(`query GetCustomer($token: String!) {
@@ -380,8 +515,8 @@ r.post("/shopify/login", async (req, res) => {
             }`, { token: customerAccessToken });
         }
         catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
-            return res.status(401).json({ error: "Shopify auth failed", detail: msg });
+            (0, runtimeGuard_1.safeError)("[/auth/shopify/login] storefront customer query failed", e);
+            return (0, runtimeGuard_1.clientJson)(res, 401, { error: "Shopify auth failed" }, { detail: e instanceof Error ? e.message : String(e) });
         }
         const c = data.customer;
         if (!c?.email)
@@ -399,15 +534,16 @@ r.post("/shopify/login", async (req, res) => {
                 data: { email: normalizedEmail, name: fullName, shopifyCustomer: shopifyId },
             });
         }
+        else if (isDeletedAccountBlockedUser(user)) {
+            return res.status(403).json({ error: "Account deleted. Sign in is disabled for this account." });
+        }
         else if (!user.shopifyCustomer) {
             user = await prisma_1.prisma.user.update({
                 where: { id: user.id },
                 data: { shopifyCustomer: shopifyId },
             });
         }
-        const session = await prisma_1.prisma.session.create({
-            data: { userId: user.id, jwtId: (0, node_crypto_1.randomUUID)(), expiresAt: exp30d() },
-        });
+        const session = await createSessionForUser(user.id);
         const userSafe = await prisma_1.prisma.user.findUnique({
             where: { id: user.id },
             select: selectUserSafe,
@@ -416,7 +552,7 @@ r.post("/shopify/login", async (req, res) => {
         return res.json({ token: (0, jwt_1.sign)(user.id, session.jwtId), user: userSafe });
     }
     catch (_err) {
-        console.error("[/auth/shopify/login] failed");
+        (0, runtimeGuard_1.safeError)("[/auth/shopify/login] failed", _err);
         return res.status(500).json({ error: "Shopify login failed" });
     }
 });

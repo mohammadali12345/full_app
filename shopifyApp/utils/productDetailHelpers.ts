@@ -42,13 +42,22 @@ export function normalizeRelatedCarouselItem(p: any) {
         typeof p.price === 'string'
             ? p.price.replace(/^\$/, '').trim()
             : String(p.price ?? '0');
+    const compareAmt = p.compareAtPriceAmount ?? null;
     const img = p.imageUrl || p.image || 'https://via.placeholder.com/150';
     const vid = p.variantId;
     return {
         id: p.id,
         title: p.title,
         variants: {
-            edges: [{ node: { id: vid, price: { amount: amt, currencyCode: 'USD' } } }],
+            edges: [{
+                node: {
+                    id: vid,
+                    price: { amount: p.priceAmount ?? amt, currencyCode: p.currencyCode ?? 'USD' },
+                    compareAtPrice: compareAmt
+                        ? { amount: compareAmt, currencyCode: p.currencyCode ?? 'USD' }
+                        : null,
+                },
+            }],
         },
         images: { edges: [{ node: { url: img } }] },
     };

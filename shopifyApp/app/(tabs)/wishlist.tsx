@@ -19,6 +19,8 @@ import { EmptyWishlist } from '@/components/EmptyStates';
 import { fetchProductById } from '../../api/shopify';
 import { logger } from '@/utils/logger';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
+import { formatMoney } from '@/utils/money';
 
 interface WishlistItem {
     id: string;
@@ -122,23 +124,6 @@ export default function WishlistScreen() {
         Alert.alert('Success', 'Item removed from wishlist');
     };
 
-    const formatPrice = (
-        amount?: string | number,
-        currencyCode: string = 'USD'
-    ): string => {
-        if (amount === undefined || amount === null) {
-            return '$0.00';
-        }
-        const numeric =
-            typeof amount === 'number' ? amount : parseFloat(String(amount));
-        if (Number.isNaN(numeric)) {
-            return typeof amount === 'string' ? amount : '$0.00';
-        }
-        return currencyCode === 'USD'
-            ? `$${numeric.toFixed(2)}`
-            : `${numeric.toFixed(2)} ${currencyCode}`;
-    };
-
     const handleAddToCart = async (item: WishlistItem) => {
         try {
             const productResponse = await fetchProductById(item.productGid);
@@ -166,7 +151,7 @@ export default function WishlistScreen() {
 
             const price =
                 item.price ||
-                formatPrice(
+                formatMoney(
                     primaryVariant?.price?.amount ?? primaryVariant?.price,
                     primaryVariant?.price?.currencyCode ?? 'USD'
                 );
@@ -252,9 +237,10 @@ export default function WishlistScreen() {
                                     <Text style={wl.title} numberOfLines={3}>
                                         {item.title}
                                     </Text>
-                                    <Text style={wl.price}>
-                                        {item.price} each
-                                    </Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                                        <ProductPriceDisplay size="md" price={item.price ?? '$0.00'} />
+                                        <Text style={[wl.price, { marginLeft: 4, fontWeight: '500' }]}>each</Text>
+                                    </View>
                                     {item.availableForSale === false && (
                                         <View style={wl.oosBadge}>
                                             <Text style={wl.oosText}>Out of Stock</Text>

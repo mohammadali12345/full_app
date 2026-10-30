@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { useRouter } from 'expo-router';
-import { signup } from '@/api/auth';
-import { enablePushRegistration } from '@/hooks/usePushNotifications';
-import { logger } from '@/utils/logger';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
+import { useAuth } from '@/hooks/useAuth';
+import type { ApiRequestError } from '@/api/http';
 import {
     AuthScreenShell,
     AuthField,
@@ -10,10 +10,37 @@ import {
     AuthFooterLink,
     AuthErrorBanner,
     AuthHint,
+    AUTH_TEXT,
+    AUTH_MUTED,
 } from '@/components/auth/AuthLayout';
+
+function mapSignupError(e: unknown): string {
+    const status = (e as ApiRequestError)?.status;
+    const msg = (e instanceof Error ? e.message : '').trim();
+    if (status === 409 || msg.toLowerCase().includes('already registered')) {
+        return 'EXISTING_ACCOUNT';
+    }
+    if (status === 403) {
+        return msg || 'This account cannot be created. Sign in may be disabled.';
+    }
+    if (status === 429) {
+        return msg || 'Too many attempts. Please wait and try again.';
+    }
+    if (status === 400 || status === 422) {
+        return msg || 'Please check your details and try again.';
+    }
+    if (status === 500) {
+        return 'Server busy. Try again shortly.';
+    }
+    if (msg.toLowerCase().includes('network') || msg.toLowerCase().includes('connection')) {
+        return 'Check your connection and try again.';
+    }
+    return msg || 'Signup failed.';
+}
 
 export default function SignupScreen() {
     const router = useRouter();
+    const { signup } = useAuth();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -24,6 +51,7 @@ export default function SignupScreen() {
     const [passwordError, setPasswordError] = useState<string | null>(null);
     const [confirmPasswordError, setConfirmPasswordError] = useState<string | null>(null);
     const [nameError, setNameError] = useState<string | null>(null);
+    const [existingAccountHelp, setExistingAccountHelp] = useState(false);
 
     const validateEmail = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
@@ -54,7 +82,7 @@ export default function SignupScreen() {
         if (!email.trim()) {
             setEmailError('Email is required');
             valid = false;
-        } else if (!validateEmail(email)) {
+        } else if (!validateEmail(email.trim())) {
             setEmailError('Enter a valid email');
             valid = false;
         }
@@ -80,30 +108,25 @@ export default function SignupScreen() {
     };
 
     const onSubmit = async () => {
-        if (!validateForm()) return;
+        if (loading || !validateForm()) return;
 
         setLoading(true);
+        setError(null);
+        setExistingAccountHelp(false);
         try {
-            await signup({ email: email.trim(), password, name: name.trim() || null });
-            try {
-                await enablePushRegistration();
-                logger.log('[Signup] Push registered');
-            } catch (err) {
-                logger.error('[Signup] Push failed:', err);
-            }
-            router.replace('/(tabs)');
-        } catch (e: any) {
-            const msg = (e?.message || '').toLowerCase();
-            if (msg.includes('409') || msg.includes('already') || msg.includes('duplicate')) {
-                setError('That email is already registered. Sign in instead.');
-            } else if (msg.includes('network') || msg.includes('fetch')) {
-                setError('Check your connection and try again.');
-            } else if (msg.includes('400')) {
-                setError('Please check your details and try again.');
-            } else if (msg.includes('500')) {
-                setError('Server busy. Try again shortly.');
+            await signup({
+                email: email.trim().toLowerCase(),
+                password,
+                name: name.trim() || null,
+            });
+            router.replace('/(tabs)/two');
+        } catch (e: unknown) {
+            const mapped = mapSignupError(e);
+            if (mapped === 'EXISTING_ACCOUNT') {
+                setExistingAccountHelp(true);
+                setError(null);
             } else {
-                setError(e?.message || 'Signup failed.');
+                setError(mapped);
             }
         } finally {
             setLoading(false);
@@ -126,6 +149,36 @@ export default function SignupScreen() {
             onBack={goBack}
         >
             {error ? <AuthErrorBanner message={error} /> : null}
+
+            {existingAccountHelp ? (
+                <View style={styles.existingBox}>
+                    <Text style={styles.existingTitle}>Account already exists</Text>
+                    <Text style={styles.existingBody}>
+                        This email is already registered. Sign in with your existing FaceShine account
+                        or reset your password.
+                    </Text>
+                    <TouchableOpacity
+                        style={styles.existingPrimary}
+                        onPress={() => router.push('/login')}
+                        activeOpacity={0.88}
+                    >
+                        <Text style={styles.existingPrimaryText}>Sign In</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.existingSecondary}
+                        onPress={() =>
+                            router.push(
+                                (email.trim()
+                                    ? `/forgot-password?email=${encodeURIComponent(email.trim().toLowerCase())}`
+                                    : '/forgot-password') as Href
+                            )
+                        }
+                        activeOpacity={0.88}
+                    >
+                        <Text style={styles.existingSecondaryText}>Reset Password</Text>
+                    </TouchableOpacity>
+                </View>
+            ) : null}
 
             <AuthField
                 label="Your name"
@@ -193,7 +246,7 @@ export default function SignupScreen() {
                 label="Create account"
                 onPress={onSubmit}
                 loading={loading}
-                disabled={!formReady}
+                disabled={!formReady || loading}
             />
 
             <AuthFooterLink
@@ -204,3 +257,30 @@ export default function SignupScreen() {
         </AuthScreenShell>
     );
 }
+
+const styles = StyleSheet.create({
+    existingBox: {
+        backgroundColor: 'rgba(17, 24, 39, 0.04)',
+        borderRadius: 16,
+        padding: 16,
+        marginBottom: 20,
+    },
+    existingTitle: { fontSize: 16, fontWeight: '700', color: AUTH_TEXT, marginBottom: 8 },
+    existingBody: { fontSize: 14, lineHeight: 20, color: AUTH_MUTED, marginBottom: 14 },
+    existingPrimary: {
+        backgroundColor: AUTH_TEXT,
+        borderRadius: 14,
+        paddingVertical: 14,
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    existingPrimaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+    existingSecondary: {
+        borderRadius: 14,
+        paddingVertical: 14,
+        alignItems: 'center',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(17, 24, 39, 0.15)',
+    },
+    existingSecondaryText: { color: AUTH_TEXT, fontSize: 16, fontWeight: '600' },
+});

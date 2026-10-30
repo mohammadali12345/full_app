@@ -9,6 +9,7 @@ import { getMyOrders, Order } from '@/api/orders';
 import { logger } from '@/utils/logger';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 import { HeaderBackButton } from '@/components/HeaderBackButton';
+import { formatOrderLineItemPrice, formatShopifyMoney } from '@/utils/money';
 
 const TEXT = '#111827';
 const MUTED = '#6B7280';
@@ -227,7 +228,7 @@ export default function OrdersScreen() {
                                     </View>
                                     <View className="items-end">
                                         <Text className="text-lg font-bold text-gray-900">
-                                            ${order.totalPrice.amount} {order.totalPrice.currencyCode}
+                                            {formatShopifyMoney(order.totalPrice)}
                                         </Text>
                                     </View>
                                 </View>
@@ -258,7 +259,7 @@ export default function OrdersScreen() {
                                             </View>
                                             <Text className="text-sm text-gray-700 mr-2">x{item.quantity}</Text>
                                             <Text className="text-sm font-semibold text-gray-900">
-                                                ${(item.price.amount || item.variant.price.amount)} {(item.price.currencyCode || item.variant.price.currencyCode)}
+                                                {formatOrderLineItemPrice(item)}
                                             </Text>
                                         </View>
                                     ))}

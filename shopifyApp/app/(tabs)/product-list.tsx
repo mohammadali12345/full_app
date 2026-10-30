@@ -23,6 +23,8 @@ import { logger } from '@/utils/logger';
 import { FontAwesome, Ionicons } from '@expo/vector-icons';
 import ToastMessage from '../../components/ToastMessage';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
+import { formatMoney, formatMoneyFromString, parseMoneyAmount } from '@/utils/money';
 import { normalizeShopifyProductGid, sameShopifyProductId } from '@/utils/productGid';
 
 
@@ -373,9 +375,12 @@ export default function ProductListScreen() {
       await addToWishlist({
         productGid,
         title: product.title,
-        price: `$${typeof product.price === 'number'
-          ? product.price.toFixed(2)
-          : parseFloat(product.price?.replace('$', '') || '0').toFixed(2)}`,
+        price: formatMoney(
+          typeof product.price === 'number'
+            ? product.price
+            : parseMoneyAmount(product.price),
+          'USD'
+        ),
         imageUrl: product.imageUrl || 'https://via.placeholder.com/150',
       });
       triggerToast('Added to wishlist');
@@ -477,10 +482,11 @@ export default function ProductListScreen() {
         >
         <View style={plStyles.productGrid}>
           {products.map((item, index) => {
-            const price =
+            const priceLabel = formatMoneyFromString(
               typeof item.price === 'number'
-                ? item.price.toFixed(2)
-                : parseFloat(item.price?.replace('$', '') || '0').toFixed(2);
+                ? formatMoney(item.price, 'USD')
+                : String(item.price ?? '$0.00')
+            );
             const image = item.imageUrl || 'https://via.placeholder.com/150';
 
             const wishlisted = !!wishlistEntryForProduct(item);
@@ -559,9 +565,15 @@ export default function ProductListScreen() {
                   <Text style={plStyles.productGridTitle} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <Text style={plStyles.productGridPrice}>
-                    ${price}
-                  </Text>
+                  <ProductPriceDisplay
+                    size="md"
+                    price={priceLabel}
+                    compareAtPrice={item.compareAtPrice}
+                    priceAmount={item.priceAmount}
+                    compareAtPriceAmount={item.compareAtPriceAmount}
+                    currencyCode={item.currencyCode}
+                    variants={item.variants}
+                  />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -583,7 +595,7 @@ export default function ProductListScreen() {
                     addToCart({
                       id: item.id,
                       title: item.title,
-                      price: `$${price}`,
+                      price: priceLabel,
                       imageUrl: image,
                       quantity: 1,
                       variantId: variantId // Use the actual variant ID
@@ -660,9 +672,15 @@ export default function ProductListScreen() {
                 <View style={plStyles.chipRow}>
                   {(
                     [
-                      { label: '$0 – $25', range: [0, 25] as [number, number] },
-                      { label: '$25 – $100', range: [25, 100] as [number, number] },
-                      { label: '$100+', range: [100, 999] as [number, number] },
+                      {
+                        label: `${formatMoney(0)} – ${formatMoney(25)}`,
+                        range: [0, 25] as [number, number],
+                      },
+                      {
+                        label: `${formatMoney(25)} – ${formatMoney(100)}`,
+                        range: [25, 100] as [number, number],
+                      },
+                      { label: `${formatMoney(100)}+`, range: [100, 999] as [number, number] },
                     ] as const
                   ).map(({ label, range }) => {
                     const on =

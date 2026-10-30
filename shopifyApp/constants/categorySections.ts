@@ -11,6 +11,7 @@
             { title: 'Eye Creams', handle: 'eye-creams' },
             { title: 'Moisturizers', handle: 'moisturizers' },
             { title: 'Skincare Kits', handle: 'skincare-kits' },
+            { title: 'Skincare Sets', handle: 'skincare-sets-1' },
             { title: 'Lip Care', handle: 'lip-care' },
             { title: 'Tools & Accessories', handle: 'tools-accessories' },
         ],

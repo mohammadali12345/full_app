@@ -7,10 +7,16 @@ import { useRouter, usePathname } from 'expo-router';
 import { useState, memo } from 'react';
 import { logger } from '../utils/logger';
 import { resolveVariantId } from '@/utils/variantResolver';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
 
 type ProductCardProps = {
     title: string;
     price: string;
+    compareAtPrice?: string | null;
+    priceAmount?: string;
+    compareAtPriceAmount?: string | null;
+    currencyCode?: string;
+    variants?: unknown;
     imageUrl: string;
     id: string;
     variantId: string; // ✅ Required for Shopify checkout
@@ -19,7 +25,21 @@ type ProductCardProps = {
     from?: string; // Source screen for navigation tracking
 };
 
-function ProductCard({ id, title, price, variantId, imageUrl, onAdd, showWishlistButton = true, from }: ProductCardProps) {
+function ProductCard({
+    id,
+    title,
+    price,
+    compareAtPrice,
+    priceAmount,
+    compareAtPriceAmount,
+    currencyCode,
+    variants,
+    variantId,
+    imageUrl,
+    onAdd,
+    showWishlistButton = true,
+    from,
+}: ProductCardProps) {
     const { addToCart } = useCart();
     const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
     const { user } = useAuth();
@@ -153,7 +173,15 @@ function ProductCard({ id, title, price, variantId, imageUrl, onAdd, showWishlis
             <View
                 style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}
             >
-                <Text style={{ color: '#111', fontWeight: '700', fontSize: 13 }} accessibilityLabel={`Price: ${price}`}>{price}</Text>
+                <ProductPriceDisplay
+                    size="sm"
+                    price={price}
+                    compareAtPrice={compareAtPrice}
+                    priceAmount={priceAmount}
+                    compareAtPriceAmount={compareAtPriceAmount}
+                    currencyCode={currencyCode}
+                    variants={variants}
+                />
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     {showWishlistButton && (
                         <Pressable

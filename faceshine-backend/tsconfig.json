@@ -3,9 +3,10 @@
     "rootDir": "src",
     "outDir": "dist",
 
-    "module": "CommonJS",
+    "module": "Node16",
     "target": "ES2022",
-    "moduleResolution": "node10",
+    "moduleResolution": "node16",
+    "moduleDetection": "force",
 
     "lib": ["ES2022"],
     "types": ["node"],
@@ -21,9 +22,7 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
-    "skipLibCheck": true,
-
-    // "ignoreDeprecations": "6.0"
+    "skipLibCheck": true
   },
   "include": ["src", "src/types"],
   "exclude": ["dist", "node_modules"]

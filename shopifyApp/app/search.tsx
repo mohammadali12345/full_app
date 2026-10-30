@@ -23,6 +23,8 @@ import { SEARCH_CATEGORY_TILE_BY_LABEL } from '@/constants/searchCategoryTiles';
 import { HeaderBackButton } from '@/components/HeaderBackButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
+import { enrichListingProductFromApi, formatMoney } from '@/utils/money';
 
 const HOME_PAD = 20;
 const HOME_BG = APP_SCREEN_BACKGROUND;
@@ -32,6 +34,7 @@ const HOME_MUTED = '#6B7280';
 type VariantSummary = {
     id: string;
     price?: { amount?: string; currencyCode?: string } | string;
+    compareAtPrice?: { amount?: string; currencyCode?: string } | null;
     availableForSale?: boolean;
 };
 
@@ -39,6 +42,10 @@ interface Product {
     id: string;
     title: string;
     price: string;
+    compareAtPrice?: string | null;
+    priceAmount?: string;
+    compareAtPriceAmount?: string | null;
+    currencyCode?: string;
     image: string;
     description?: string;
     availableForSale?: boolean;
@@ -57,23 +64,6 @@ interface Collection {
     tileSource?: ImageSourcePropType;
 }
 
-const formatPrice = (
-    amount?: string | number,
-    currencyCode: string = 'USD'
-): string => {
-    if (amount === undefined || amount === null) {
-        return '$0.00';
-    }
-    const numeric =
-        typeof amount === 'number' ? amount : parseFloat(String(amount));
-    if (Number.isNaN(numeric)) {
-        return typeof amount === 'string' ? amount : '$0.00';
-    }
-    return currencyCode === 'USD'
-        ? `$${numeric.toFixed(2)}`
-        : `${numeric.toFixed(2)} ${currencyCode}`;
-};
-
 const mapVariants = (variants: any): VariantSummary[] => {
     if (!variants) return [];
     if (Array.isArray(variants)) {
@@ -83,6 +73,7 @@ const mapVariants = (variants: any): VariantSummary[] => {
                     ? {
                         id: variant.id,
                         price: variant.price,
+                        compareAtPrice: variant.compareAtPrice,
                         availableForSale: variant.availableForSale,
                     }
                     : null
@@ -96,6 +87,7 @@ const mapVariants = (variants: any): VariantSummary[] => {
                     ? {
                         id: edge.node.id,
                         price: edge.node.price,
+                        compareAtPrice: edge.node.compareAtPrice,
                         availableForSale: edge.node.availableForSale,
                     }
                     : null
@@ -116,6 +108,30 @@ const resolveImageUrl = (item: any) => {
     if (item.image) return item.image;
     return 'https://via.placeholder.com/300';
 };
+
+function toSearchProduct(item: any): Product {
+    const pricing = enrichListingProductFromApi(item);
+    const variants = mapVariants(item.variants);
+    return {
+        id: item.id,
+        title: item.title,
+        price: pricing.price,
+        compareAtPrice: pricing.compareAtPrice,
+        priceAmount:
+            pricing.priceAmount != null ? String(pricing.priceAmount) : undefined,
+        compareAtPriceAmount:
+            pricing.compareAtPriceAmount != null
+                ? String(pricing.compareAtPriceAmount)
+                : undefined,
+        currencyCode: pricing.currencyCode,
+        image: resolveImageUrl(item),
+        description: item.description,
+        availableForSale:
+            variants[0]?.availableForSale ?? item.availableForSale ?? true,
+        variantId: variants[0]?.id ?? item.variantId,
+        variants,
+    };
+}
 
 export default function SearchScreen() {
     const router = useRouter();
@@ -163,7 +179,7 @@ export default function SearchScreen() {
                 { displayName: 'Featured Products', handles: ['featured', 'featured-products', 'featured-products'] },
                 { displayName: 'Serums', handles: ['serums'] },
                 { displayName: 'Sun Care', handles: ['sun-care', 'sun-care', 'suncare'] },
-                { displayName: 'Skincare Sets', handles: ['skincare-sets', 'skincare-kits', 'skincare-sets'] }
+                { displayName: 'Skincare Sets', handles: ['skincare-sets-1'] }
             ];
 
             // Filter and find the target categories
@@ -208,34 +224,7 @@ export default function SearchScreen() {
             const recentlyViewedData = await getRecentlyViewed();
 
             // Transform the data to match the Product interface
-            const products = recentlyViewedData.map((item: any) => {
-                // Handle different image formats from the API
-                const imageUrl = resolveImageUrl(item);
-                const variants = mapVariants(item.variants);
-                const primaryVariant = variants[0];
-                const amount =
-                    (primaryVariant?.price as any)?.amount ??
-                    primaryVariant?.price ??
-                    item.price ??
-                    item.priceRange?.minVariantPrice?.amount;
-                const currency =
-                    (primaryVariant?.price as any)?.currencyCode ??
-                    item.priceRange?.minVariantPrice?.currencyCode ??
-                    'USD';
-
-                return {
-                    id: item.id,
-                    title: item.title,
-                    price: formatPrice(amount, currency),
-                    image: imageUrl,
-                    availableForSale:
-                        primaryVariant?.availableForSale ??
-                        item.availableForSale ??
-                        true,
-                    variantId: primaryVariant?.id,
-                    variants,
-                };
-            });
+            const products = recentlyViewedData.map((item: any) => toSearchProduct(item));
 
             setRecentlyViewed(products);
         } catch (error) {
@@ -256,32 +245,7 @@ export default function SearchScreen() {
                 const rawProducts = Array.isArray(results)
                     ? results
                     : results?.products ?? [];
-                const products: Product[] = rawProducts.map((item: any) => {
-                    const variants = mapVariants(item.variants);
-                    const primaryVariant = variants[0];
-                    const amount =
-                        (primaryVariant?.price as any)?.amount ??
-                        primaryVariant?.price ??
-                        item.price ??
-                        item.priceRange?.minVariantPrice?.amount;
-                    const currency =
-                        (primaryVariant?.price as any)?.currencyCode ??
-                        item.priceRange?.minVariantPrice?.currencyCode ??
-                        'USD';
-
-                    return {
-                        id: item.id,
-                        title: item.title,
-                        price: formatPrice(amount, currency),
-                        image: resolveImageUrl(item),
-                        description: item.description,
-                        availableForSale:
-                            primaryVariant?.availableForSale ??
-                            item.availableForSale,
-                        variantId: primaryVariant?.id,
-                        variants,
-                    };
-                });
+                const products: Product[] = rawProducts.map((item: any) => toSearchProduct(item));
                 setSearchResults(products);
             } catch (error) {
                 logger.error('Error searching products:', error);
@@ -317,9 +281,9 @@ export default function SearchScreen() {
                         fetched?.variants?.edges?.[0]?.node ?? null;
                     if (fetchedVariant?.id) {
                         variantId = fetchedVariant.id;
-                        price = formatPrice(
+                        price = formatMoney(
                             fetchedVariant.price?.amount,
-                            fetchedVariant.price?.currencyCode
+                            fetchedVariant.price?.currencyCode ?? 'USD'
                         );
                         imageUrl =
                             fetched?.images?.edges?.[0]?.node?.url || imageUrl;
@@ -507,7 +471,15 @@ export default function SearchScreen() {
                                             <Text className="text-xs font-semibold text-black mb-1" numberOfLines={2}>
                                                 {product.title}
                                             </Text>
-                                            <Text className="text-base font-bold text-black">{product.price}</Text>
+                                            <ProductPriceDisplay
+                                                size="md"
+                                                price={product.price}
+                                                compareAtPrice={product.compareAtPrice}
+                                                priceAmount={product.priceAmount}
+                                                compareAtPriceAmount={product.compareAtPriceAmount}
+                                                currencyCode={product.currencyCode}
+                                                variants={product.variants}
+                                            />
                                         </View>
                                     </TouchableOpacity>
                                 )}
@@ -624,7 +596,16 @@ export default function SearchScreen() {
                                                 <Text className="text-base font-medium text-black mb-1" numberOfLines={2}>
                                                     {item.title}
                                                 </Text>
-                                                <Text className="text-lg font-bold text-black mb-2">{item.price}</Text>
+                                                <ProductPriceDisplay
+                                                    size="md"
+                                                    price={item.price}
+                                                    compareAtPrice={item.compareAtPrice}
+                                                    priceAmount={item.priceAmount}
+                                                    compareAtPriceAmount={item.compareAtPriceAmount}
+                                                    currencyCode={item.currencyCode}
+                                                    variants={item.variants}
+                                                    style={{ marginBottom: 8 }}
+                                                />
                                                 <View className="flex-row items-center">
                                                     <TouchableOpacity
                                                         onPress={(e) => {

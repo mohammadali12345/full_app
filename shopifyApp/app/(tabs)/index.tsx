@@ -25,12 +25,18 @@ import { HOME_PROMO_BANNERS } from '@/constants/homeBanners';
 import { logger } from '@/utils/logger';
 import { resolveVariantId } from '@/utils/variantResolver';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
+import { formatMoney, formatMoneyFromString } from '@/utils/money';
 
 // Product interface
 interface Product {
   id: string;
   title: string;
   price: string;
+  compareAtPrice?: string | null;
+  priceAmount?: string;
+  compareAtPriceAmount?: string | null;
+  currencyCode?: string;
   image: string;
   category: string;
   isNew: boolean;
@@ -96,8 +102,8 @@ export default function HomeScreen() {
         // Step 1: Load banners first (fastest, visual feedback)
         await fetchBanners();
 
-        // Step 2: Load categories (needed for navigation) - load 6 collections initially for homepage
-        await fetchCollections(4, 6);
+        // Step 2: Load categories (needed for navigation) - load homepage collection blocks
+        await fetchCollections(4, 7);
 
         // Step 3: Load initial products (limited to 12 for faster load)
         await fetchProducts();
@@ -177,15 +183,16 @@ export default function HomeScreen() {
 
       logger.debug(`[fetchCollections] Processed collections:`, collectionsData.length);
 
-      // Define the 6 collections you want to show on homepage (in order)
+      // Homepage collection blocks (in order)
       // Use collection handles (URL slugs) for reliable matching
       const targetCollections = [
         { displayName: 'New Arrivals', handles: ['new-arrivals'] },
         { displayName: 'Celimax', handles: ['celimax'] },
         { displayName: 'Eqqualberry', handles: ['eqqualberry', 'eqqual-berry'] },
-        { displayName: 'Skin1004', handles: ['skin1004'] }, // From image: collections/skin1004
-        { displayName: 'K-Secret', handles: ['k-secret', 'ksecret'] },
-        { displayName: 'Medicube', handles: ['medicube'] }
+        { displayName: 'Skin1004', handles: ['skin1004'] },
+        { displayName: 'NUMBUZIN', handles: ['numbuzin'] },
+        { displayName: 'Double up the glow.', handles: ['skincare-sets-1'] },
+        { displayName: 'Medicube', handles: ['medicube'] },
       ];
 
       // Filter and order collections by handle (most reliable)
@@ -224,7 +231,7 @@ export default function HomeScreen() {
           return null;
         })
         .filter(Boolean)
-        .slice(0, 6);
+        .slice(0, 7);
 
       logger.debug(`[fetchCollections] Filtered to target collections:`, filteredCollections.length);
       logger.debug(`[fetchCollections] Found collections:`, filteredCollections.map((c: any) => `${c.title} (handle: ${c.handle})`));
@@ -247,7 +254,10 @@ export default function HomeScreen() {
           return {
             id: edge.node.id,
             title: edge.node.title,
-            price: `$${edge.node.priceRange?.minVariantPrice?.amount || '0.00'}`,
+            price: formatMoney(
+              edge.node.priceRange?.minVariantPrice?.amount ?? '0',
+              edge.node.priceRange?.minVariantPrice?.currencyCode ?? 'USD'
+            ),
             image:
               imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
                 ? imageUrl
@@ -275,7 +285,14 @@ export default function HomeScreen() {
           return {
             id: item.id,
             title: item.title,
-            price: typeof item.price === 'string' ? item.price : `$${item.price ?? '0.00'}`,
+            price:
+              typeof item.price === 'string'
+                ? formatMoneyFromString(item.price)
+                : formatMoney(item.price ?? 0),
+            compareAtPrice: item.compareAtPrice ?? null,
+            priceAmount: item.priceAmount,
+            compareAtPriceAmount: item.compareAtPriceAmount ?? null,
+            currencyCode: item.currencyCode,
             image:
               imageUrl && imageUrl !== 'undefined' && imageUrl !== 'null'
                 ? imageUrl
@@ -631,7 +648,15 @@ export default function HomeScreen() {
               <Text style={[homeStyles.productCardTitle, { maxWidth: HOME_CARD_INNER }]} numberOfLines={2}>
                 {product.title}
               </Text>
-              <Text style={homeStyles.productCardPrice}>{product.price}</Text>
+              <ProductPriceDisplay
+                size="sm"
+                price={product.price}
+                compareAtPrice={product.compareAtPrice}
+                priceAmount={product.priceAmount}
+                compareAtPriceAmount={product.compareAtPriceAmount}
+                currencyCode={product.currencyCode}
+                variants={product.variants}
+              />
             </View>
           </TouchableOpacity>
         ))}
@@ -839,7 +864,7 @@ export default function HomeScreen() {
             )}
 
             {collections.length > 4 &&
-              collections.slice(4, Math.min(6, collections.length)).map(renderCollection)}
+              collections.slice(4, Math.min(7, collections.length)).map(renderCollection)}
           </>
         )}
 
@@ -888,7 +913,15 @@ export default function HomeScreen() {
                     <Text style={[homeStyles.productCardTitle, { maxWidth: HOME_CARD_INNER }]} numberOfLines={2}>
                       {product.title}
                     </Text>
-                    <Text style={homeStyles.productCardPrice}>{product.price}</Text>
+                    <ProductPriceDisplay
+                      size="sm"
+                      price={product.price}
+                      compareAtPrice={product.compareAtPrice}
+                      priceAmount={product.priceAmount}
+                      compareAtPriceAmount={product.compareAtPriceAmount}
+                      currencyCode={product.currencyCode}
+                      variants={product.variants}
+                    />
                     <TouchableOpacity
                       onPress={() => handleAddToCart(product)}
                       style={homeStyles.productFeaturedCta}

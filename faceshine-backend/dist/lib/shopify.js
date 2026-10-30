@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.adminGraphQL = adminGraphQL;
 exports.sf = sf;
+const runtimeGuard_1 = require("./runtimeGuard");
 const shopDomain = process.env.SHOPIFY_STORE_DOMAIN;
 const apiVersion = process.env.SHOPIFY_API_VERSION || "2023-10";
 /** Admin GraphQL — required for customer/order queries by ID (Storefront API uses access tokens only). */
@@ -21,7 +22,7 @@ async function adminGraphQL(query, variables = {}) {
     });
     if (!res.ok) {
         const errorText = await res.text();
-        console.error("Shopify Admin API HTTP error", { status: res.status, bodyLength: errorText.length });
+        (0, runtimeGuard_1.safeError)("Shopify Admin API HTTP error", new Error(`status ${res.status} bodyLength ${errorText.length}`));
         throw new Error(`Shopify Admin API error ${res.status}: ${errorText}`);
     }
     const json = (await res.json());
@@ -46,7 +47,7 @@ async function sf(query, variables = {}) {
     });
     if (!res.ok) {
         const errorText = await res.text();
-        console.error("Shopify Storefront HTTP error", { status: res.status, bodyLength: errorText.length });
+        (0, runtimeGuard_1.safeError)("Shopify Storefront HTTP error", new Error(`status ${res.status} bodyLength ${errorText.length}`));
         throw new Error(`Shopify error ${res.status}: ${errorText}`);
     }
     const json = (await res.json());

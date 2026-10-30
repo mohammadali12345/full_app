@@ -14,6 +14,7 @@ import { getOrder, Order } from '@/api/orders';
 import BackButton from '@/components/BackButtons';
 import { logger } from '@/utils/logger';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { formatOrderLineItemPrice, formatShopifyMoney } from '@/utils/money';
 
 export default function OrderDetailsScreen() {
     const router = useRouter();
@@ -130,25 +131,27 @@ export default function OrderDetailsScreen() {
                         <View className="flex-row justify-between items-center">
                             <Text className="text-lg font-semibold text-gray-900">Total</Text>
                             <Text className="text-xl font-bold text-gray-900">
-                                ${order.totalPrice.amount} {order.totalPrice.currencyCode}
+                                {formatShopifyMoney(order.totalPrice)}
                             </Text>
                         </View>
-                        {order.subtotalPrice && (
+                        {order.subtotalPrice?.amount != null &&
+                        String(order.subtotalPrice.amount).trim() !== '' ? (
                             <View className="flex-row justify-between items-center mt-1">
                                 <Text className="text-gray-600">Subtotal</Text>
                                 <Text className="text-gray-600">
-                                    ${order.subtotalPrice.amount} {order.subtotalPrice.currencyCode}
+                                    {formatShopifyMoney(order.subtotalPrice)}
                                 </Text>
                             </View>
-                        )}
-                        {order.totalTax && (
+                        ) : null}
+                        {order.totalTax?.amount != null &&
+                        String(order.totalTax.amount).trim() !== '' ? (
                             <View className="flex-row justify-between items-center mt-1">
                                 <Text className="text-gray-600">Tax</Text>
                                 <Text className="text-gray-600">
-                                    ${order.totalTax.amount} {order.totalTax.currencyCode}
+                                    {formatShopifyMoney(order.totalTax)}
                                 </Text>
                             </View>
-                        )}
+                        ) : null}
                     </View>
                 </View>
 
@@ -186,7 +189,7 @@ export default function OrderDetailsScreen() {
                                         Qty: {item.quantity}
                                     </Text>
                                     <Text className="text-base font-semibold text-gray-900">
-                                        ${(item.price.amount || item.variant.price.amount)} {(item.price.currencyCode || item.variant.price.currencyCode)}
+                                        {formatOrderLineItemPrice(item)}
                                     </Text>
                                 </View>
                             </View>

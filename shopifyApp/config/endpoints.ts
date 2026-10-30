@@ -2,8 +2,8 @@ export const endpoints = {
   auth: {
     login: "/auth/login",
     signup: "/auth/signup",
-    refresh: "/auth/refresh",
     logout: "/auth/logout",
+    forgotPassword: "/auth/forgot-password",
   },
   loyalty: {
     balance: "/loyalty/balance",

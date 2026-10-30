@@ -1,11 +1,11 @@
 // api/http.ts
 import { ENV } from "@/config/env";
 import { storage, KEYS } from "@/utils/storage";
-import { fetchWithRetry, getUserFriendlyErrorMessage, isNetworkError } from "@/utils/network";
+import { fetchWithRetry, getUserFriendlyErrorMessage, isRetryableError } from "@/utils/network";
 import { logger } from "@/utils/logger";
 
 /** Thrown from apiFetch; keeps HTTP status for callers (e.g. 401 handling in wishlist). */
-export type ApiRequestError = Error & { status?: number; details?: unknown };
+export type ApiRequestError = Error & { status?: number; details?: unknown; retryAfter?: number };
 
 function wrapApiError(error: unknown): ApiRequestError {
   const message = getUserFriendlyErrorMessage(error);
@@ -17,6 +17,10 @@ function wrapApiError(error: unknown): ApiRequestError {
   if (typeof error === "object" && error !== null && "details" in error) {
     err.details = (error as { details: unknown }).details;
   }
+  if (typeof error === "object" && error !== null && "retryAfter" in error) {
+    const ra = (error as { retryAfter: unknown }).retryAfter;
+    if (typeof ra === "number") err.retryAfter = ra;
+  }
   return err;
 }
 
@@ -26,7 +30,25 @@ async function getAccessToken(): Promise<string | null> {
   try { return JSON.parse(raw)?.accessToken ?? null; } catch { return null; }
 }
 
+const AUTH_MUTATION_PATHS = /^\/auth\/(signup|login|shopify\/login|forgot-password)\/?$/;
+const ACCOUNT_DELETE_PATH = /^\/api\/delete-account\/?$/;
+
+function resolveRetryPolicy(path: string, method: string): { maxRetries: number } {
+  const m = (method || "GET").toUpperCase();
+  const isMutation = m !== "GET" && m !== "HEAD";
+  if (isMutation) {
+    if (AUTH_MUTATION_PATHS.test(path) || ACCOUNT_DELETE_PATH.test(path)) {
+      return { maxRetries: 0 };
+    }
+    return { maxRetries: 0 };
+  }
+  return { maxRetries: 2 };
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = init.method ?? "GET";
+  const { maxRetries } = resolveRetryPolicy(path, method);
+
   return fetchWithRetry(async () => {
     const token = await getAccessToken();
 
@@ -38,7 +60,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const targetUrl = `${ENV.API_URL}${path}`;
-    logger.debug(`[apiFetch] → ${targetUrl}`, init?.method ?? "GET");
+    logger.debug(`[apiFetch] → ${targetUrl}`, method);
 
     const shouldUseTimeoutSignal = !init.signal && typeof AbortController !== "undefined";
     const controller = shouldUseTimeoutSignal ? new AbortController() : undefined;
@@ -55,14 +77,23 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
         signal: init.signal ?? controller?.signal,
       });
 
-      const raw = await res.text(); // may be empty on 204 or OPTIONS
+      const raw = await res.text();
       let data: unknown = null;
       if (raw && raw.length) {
-        try { data = JSON.parse(raw); } catch { data = raw; } // tolerate non-JSON
+        try { data = JSON.parse(raw); } catch { data = raw; }
       }
 
       if (!res.ok) {
-        const error = {
+        const retryAfterHeader = res.headers.get("Retry-After");
+        const retryAfterParsed = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN;
+        const retryAfter = Number.isFinite(retryAfterParsed) ? retryAfterParsed : undefined;
+
+        const error: {
+          status: number;
+          message: string;
+          details: unknown;
+          retryAfter?: number;
+        } = {
           status: res.status,
           message: (data && typeof data === 'object' && 'error' in data && typeof (data as Record<string, unknown>).error === 'string')
             ? (data as Record<string, unknown>).error as string
@@ -71,6 +102,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
               : "Request failed",
           details: data,
         };
+        if (retryAfter !== undefined) {
+          error.retryAfter = retryAfter;
+        }
         throw error;
       }
 
@@ -86,8 +120,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       }
     }
   }, {
-    maxRetries: 3,
+    maxRetries,
     retryDelay: 1000,
+    shouldRetry: (error) => isRetryableError(error),
   }).catch((error) => {
     throw wrapApiError(error);
   });

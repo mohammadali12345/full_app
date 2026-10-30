@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
 import {
     AuthScreenShell,
@@ -7,6 +8,7 @@ import {
     AuthPrimaryButton,
     AuthFooterLink,
     AuthErrorBanner,
+    AUTH_MUTED,
 } from '@/components/auth/AuthLayout';
 
 export default function LoginScreen() {
@@ -37,9 +39,6 @@ export default function LoginScreen() {
         if (!password.trim()) {
             setPasswordError('Password is required');
             ok = false;
-        } else if (password.length < 6) {
-            setPasswordError('At least 6 characters');
-            ok = false;
         }
 
         return ok;
@@ -57,6 +56,12 @@ export default function LoginScreen() {
         if (msg.includes('404') || msg.includes('not found')) {
             return 'No account found for this email.';
         }
+        if (e?.status === 429) {
+            return e?.message || 'Too many attempts. Please wait and try again.';
+        }
+        if (e?.status === 403) {
+            return e?.message || 'Sign in is disabled for this account.';
+        }
         if (msg.includes('500') || msg.includes('server')) {
             return 'Server busy. Try again in a moment.';
         }
@@ -64,10 +69,10 @@ export default function LoginScreen() {
     };
 
     const onSubmit = async () => {
-        if (!validateForm()) return;
+        if (loading || !validateForm()) return;
         try {
-            await login(email.trim(), password);
-            router.replace('/(tabs)');
+            await login(email.trim().toLowerCase(), password);
+            router.replace('/(tabs)/two');
         } catch (e: any) {
             setError(normalizeError(e));
         }
@@ -114,6 +119,20 @@ export default function LoginScreen() {
                 error={passwordError}
             />
 
+            <TouchableOpacity
+                onPress={() =>
+                    router.push(
+                        (validateEmail(email)
+                            ? `/forgot-password?email=${encodeURIComponent(email.trim().toLowerCase())}`
+                            : '/forgot-password') as Href
+                    )
+                }
+                style={styles.forgotLink}
+                activeOpacity={0.7}
+            >
+                <Text style={styles.forgotLinkText}>Forgot password?</Text>
+            </TouchableOpacity>
+
             <AuthPrimaryButton
                 label="Sign in"
                 onPress={onSubmit}
@@ -129,3 +148,8 @@ export default function LoginScreen() {
         </AuthScreenShell>
     );
 }
+
+const styles = StyleSheet.create({
+    forgotLink: { alignSelf: 'flex-end', marginTop: -8, marginBottom: 8 },
+    forgotLinkText: { fontSize: 14, fontWeight: '600', color: AUTH_MUTED },
+});

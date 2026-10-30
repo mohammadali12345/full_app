@@ -5,6 +5,16 @@ exports.optionalAuth = optionalAuth;
 // src/middleware/auth.ts
 const jwt_1 = require("../lib/jwt");
 const prisma_1 = require("../lib/prisma");
+async function loadValidSession(jti, sub) {
+    const session = await prisma_1.prisma.session.findUnique({ where: { jwtId: jti } });
+    if (!session || session.userId !== sub)
+        return null;
+    if (session.expiresAt <= new Date()) {
+        await prisma_1.prisma.session.deleteMany({ where: { jwtId: jti } }).catch(() => undefined);
+        return null;
+    }
+    return session;
+}
 async function auth(req, res, next) {
     const hdr = req.headers.authorization;
     if (!hdr?.startsWith('Bearer '))
@@ -12,20 +22,18 @@ async function auth(req, res, next) {
     try {
         const token = hdr.slice(7);
         const { sub, jti } = (0, jwt_1.verify)(token);
-        const session = await prisma_1.prisma.session.findUnique({ where: { jwtId: jti } });
-        if (!session || session.userId !== sub)
+        const session = await loadValidSession(jti, sub);
+        if (!session)
             return res.status(401).json({ error: 'Invalid session' });
-        req.userId = sub; // definite string assigned
+        req.userId = sub;
         next();
     }
     catch {
         res.status(401).json({ error: 'Invalid token' });
     }
 }
-// Optional auth - allows request to proceed even without token, but sets userId if token is valid
 async function optionalAuth(req, res, next) {
     const hdr = req.headers.authorization;
-    // If no auth header, proceed without userId
     if (!hdr?.startsWith('Bearer ')) {
         delete req.userId;
         return next();
@@ -33,9 +41,8 @@ async function optionalAuth(req, res, next) {
     try {
         const token = hdr.slice(7);
         const { sub, jti } = (0, jwt_1.verify)(token);
-        const session = await prisma_1.prisma.session.findUnique({ where: { jwtId: jti } });
-        // If valid session, set userId; otherwise proceed without it
-        if (session && session.userId === sub) {
+        const session = await loadValidSession(jti, sub);
+        if (session) {
             req.userId = sub;
         }
         else {
@@ -44,7 +51,6 @@ async function optionalAuth(req, res, next) {
         next();
     }
     catch {
-        // Invalid token, but proceed anyway (guest access)
         delete req.userId;
         next();
     }

@@ -27,6 +27,8 @@ import { fetchProductsByHandle } from '@/api/shopify';
 import { logger } from '@/utils/logger';
 import { resolveVariantId } from '@/utils/variantResolver';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
+import { formatMoney, formatMoneyFromString } from '@/utils/money';
 
 const COL_TEXT = '#111827';
 const COL_MUTED = '#6B7280';
@@ -233,6 +235,10 @@ interface Product {
     id: string;
     title: string;
     price: string;
+    compareAtPrice?: string | null;
+    priceAmount?: string;
+    compareAtPriceAmount?: string | null;
+    currencyCode?: string;
     image: string;
     category: string;
     isNew: boolean;
@@ -430,7 +436,11 @@ export default function CollectionScreen() {
             const transformedProducts = productsData.map((product: any) => ({
                 id: product.id,
                 title: product.title,
-                price: product.price,
+                price: formatMoneyFromString(product.price),
+                compareAtPrice: product.compareAtPrice ?? null,
+                priceAmount: product.priceAmount,
+                compareAtPriceAmount: product.compareAtPriceAmount ?? null,
+                currencyCode: product.currencyCode,
                 image: product.image,
                 category: product.category,
                 isNew: false,
@@ -598,7 +608,15 @@ export default function CollectionScreen() {
                 <Text style={collectionStyles.gridTitle} numberOfLines={2}>
                     {item.title}
                 </Text>
-                <Text style={collectionStyles.gridPrice}>{item.price}</Text>
+                <ProductPriceDisplay
+                    size="md"
+                    price={item.price}
+                    compareAtPrice={item.compareAtPrice}
+                    priceAmount={item.priceAmount}
+                    compareAtPriceAmount={item.compareAtPriceAmount}
+                    currencyCode={item.currencyCode}
+                    variants={item.variants}
+                />
             </View>
         </TouchableOpacity>
     );
@@ -867,19 +885,19 @@ export default function CollectionScreen() {
                                 {selectedFilter === 'Price' && (
                                     <View>
                                         <Text style={{ fontSize: 16, color: '#000', marginBottom: 20 }}>
-                                            Price Range: ${priceRange[0]} - ${priceRange[1]}
+                                            Price Range: {formatMoney(priceRange[0])} - {formatMoney(priceRange[1])}
                                         </Text>
 
                                         {/* Dual Range Slider */}
                                         <View style={{ marginBottom: 20 }}>
                                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 }}>
-                                                <Text style={{ fontSize: 14, color: '#6B7280' }}>Min: ${priceRange[0]}</Text>
-                                                <Text style={{ fontSize: 14, color: '#6B7280' }}>Max: ${priceRange[1]}</Text>
+                                                <Text style={{ fontSize: 14, color: '#6B7280' }}>Min: {formatMoney(priceRange[0])}</Text>
+                                                <Text style={{ fontSize: 14, color: '#6B7280' }}>Max: {formatMoney(priceRange[1])}</Text>
                                             </View>
 
                                             {/* Min Price Slider */}
                                             <View style={{ marginBottom: 10 }}>
-                                                <Text style={{ fontSize: 12, color: '#6B7280', marginBottom: 5 }}>Minimum: ${priceRange[0]}</Text>
+                                                <Text style={{ fontSize: 12, color: '#6B7280', marginBottom: 5 }}>Minimum: {formatMoney(priceRange[0])}</Text>
                                                 <Slider
                                                     style={{ width: '100%', height: 40 }}
                                                     minimumValue={0}
@@ -898,7 +916,7 @@ export default function CollectionScreen() {
 
                                             {/* Max Price Slider */}
                                             <View>
-                                                <Text style={{ fontSize: 12, color: '#6B7280', marginBottom: 5 }}>Maximum: ${priceRange[1]}</Text>
+                                                <Text style={{ fontSize: 12, color: '#6B7280', marginBottom: 5 }}>Maximum: {formatMoney(priceRange[1])}</Text>
                                                 <Slider
                                                     style={{ width: '100%', height: 40 }}
                                                     minimumValue={0}

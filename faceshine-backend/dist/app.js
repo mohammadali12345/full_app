@@ -1,37 +1,4 @@
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -51,22 +18,30 @@ const products_1 = __importDefault(require("./routes/products"));
 const orders_1 = __importDefault(require("./routes/orders"));
 const wishlist_1 = __importDefault(require("./routes/wishlist"));
 const optionalAuth_1 = require("./middleware/optionalAuth");
+const auth_2 = require("./middleware/auth");
 const rateLimit_1 = require("./middleware/rateLimit");
+const runtimeGuard_1 = require("./lib/runtimeGuard");
+const prisma_1 = require("./lib/prisma");
+const shopify_2 = require("./lib/shopify");
+const hash_1 = require("./lib/hash");
 const app = (0, express_1.default)();
+const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
+/** Render (and similar) terminate TLS and forward one proxy hop — required for accurate req.ip rate limits. */
+app.set("trust proxy", 1);
 app.use((0, helmet_1.default)());
 /** Comma-separated list, e.g. https://admin.yoursite.com,http://localhost:5173 */
 function buildCorsOrigin() {
     const raw = process.env.CORS_ORIGINS?.trim();
-    const isProd = process.env.NODE_ENV === "production";
     if (!raw) {
-        if (isProd) {
-            console.warn("[cors] CORS_ORIGINS not set — browsers with an Origin header will be blocked. Set CORS_ORIGINS to your admin URL(s). Mobile apps (no Origin) still work.");
+        if (runtimeGuard_1.IS_PRODUCTION) {
+            (0, runtimeGuard_1.safeWarn)("[cors] CORS_ORIGINS not set — browser Origins rejected (non-browser clients unchanged)");
             return (origin, cb) => {
                 if (!origin)
                     return cb(null, true);
                 cb(new Error("Not allowed by CORS"));
             };
         }
+        (0, runtimeGuard_1.devInfo)("[cors] CORS_ORIGINS not set — allowing all origins (development only)");
         return true;
     }
     const allowed = raw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -110,8 +85,7 @@ if (allowDebugRoutes) {
     });
     app.get("/debug/admin", async (_req, res) => {
         try {
-            const { prisma } = await Promise.resolve().then(() => __importStar(require("./lib/prisma")));
-            const adminUser = await prisma.user.findUnique({
+            const adminUser = await prisma_1.prisma.user.findUnique({
                 where: { email: "1@2" },
                 select: {
                     id: true,
@@ -145,8 +119,7 @@ if (allowDebugRoutes) {
             if (!email) {
                 return res.status(400).json({ error: "Email query parameter required" });
             }
-            const { prisma } = await Promise.resolve().then(() => __importStar(require("./lib/prisma")));
-            const user = await prisma.user.findUnique({
+            const user = await prisma_1.prisma.user.findUnique({
                 where: { email: email.toLowerCase() },
                 select: {
                     id: true,
@@ -160,7 +133,7 @@ if (allowDebugRoutes) {
             if (!user) {
                 return res.json({ found: false, message: "User not found" });
             }
-            const orderPoints = await prisma.loyaltyPoint.findMany({
+            const orderPoints = await prisma_1.prisma.loyaltyPoint.findMany({
                 where: {
                     userId: user.id,
                     reason: "order_paid",
@@ -197,8 +170,7 @@ if (allowDebugRoutes) {
     });
     app.get("/debug/devices", async (_req, res) => {
         try {
-            const { prisma } = await Promise.resolve().then(() => __importStar(require("./lib/prisma")));
-            const devices = await prisma.deviceToken.findMany({
+            const devices = await prisma_1.prisma.deviceToken.findMany({
                 select: {
                     id: true,
                     expoToken: true,
@@ -226,6 +198,82 @@ if (allowDebugRoutes) {
     });
 }
 // App routes
+app.delete("/api/delete-account", auth_2.auth, async (req, res) => {
+    const userId = req.userId;
+    if (!userId)
+        return res.status(401).json({ error: "Auth required" });
+    const user = await prisma_1.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, shopifyCustomer: true },
+    });
+    if (!user)
+        return res.status(404).json({ error: "User not found" });
+    const shopifyCustomerId = user.shopifyCustomer;
+    if (shopifyCustomerId) {
+        const data = await (0, shopify_2.adminGraphQL)(`
+        query DeleteAccountCustomerMeta($id: ID!) {
+          customer(id: $id) {
+            id
+            orders(first: 1) {
+              edges {
+                node {
+                  id
+                }
+              }
+            }
+          }
+        }
+      `, { id: shopifyCustomerId });
+        const hasOrders = Boolean(data.customer?.orders?.edges?.length);
+        const deleteResp = await (0, shopify_2.adminGraphQL)(`
+        mutation DeleteAccountCustomer($id: ID!) {
+          customerDelete(input: { id: $id }) {
+            deletedCustomerId
+            userErrors {
+              message
+            }
+          }
+        }
+      `, { id: shopifyCustomerId });
+        const deleteFailed = Boolean(deleteResp.customerDelete.userErrors?.length);
+        if (hasOrders && deleteFailed) {
+            const anonEmail = `deleted+${user.id}@faceshine.invalid`;
+            await (0, shopify_2.adminGraphQL)(`
+          mutation DisableCustomerAfterDeleteRefusal($input: CustomerInput!) {
+            customerUpdate(input: $input) {
+              user {
+                id
+              }
+              userErrors {
+                message
+              }
+            }
+          }
+        `, {
+                input: {
+                    id: shopifyCustomerId,
+                    email: anonEmail,
+                    firstName: "Deleted",
+                    lastName: "User",
+                    tags: ["faceshine_deleted"],
+                    note: "Deleted in FaceShine app (orders existed).",
+                },
+            });
+        }
+    }
+    await prisma_1.prisma.$transaction([
+        prisma_1.prisma.session.deleteMany({ where: { userId: user.id } }),
+        prisma_1.prisma.user.update({
+            where: { id: user.id },
+            data: {
+                name: DELETED_ACCOUNT_BLOCK_MARKER,
+                passwordHash: await (0, hash_1.hash)(`${user.id}-${Date.now()}-deleted`),
+                shopifyCustomer: user.shopifyCustomer,
+            },
+        }),
+    ]);
+    return res.json({ ok: true });
+});
 app.use("/auth", auth_1.default);
 app.use("/loyalty", loyalty_1.default);
 app.use("/devices", devices_1.default);

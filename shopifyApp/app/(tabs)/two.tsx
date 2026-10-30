@@ -347,9 +347,7 @@ export default function ProfileScreen() {
 
         <Text style={styles.sectionLabel}>Account</Text>
         <TouchableOpacity
-          onPress={() =>
-            Alert.alert('Orders Coming Soon', 'Order history will be available soon.')
-          }
+          onPress={() => router.push({ pathname: '/(tabs)/orders', params: { from: 'two' } })}
           style={styles.row}
           activeOpacity={0.72}
         >
@@ -368,12 +366,7 @@ export default function ProfileScreen() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() =>
-            Alert.alert(
-              'Rewards',
-              "We're working on this page — it's not ready yet. Check back soon."
-            )
-          }
+          onPress={() => router.push('/(tabs)/rewards')}
           style={styles.row}
           activeOpacity={0.72}
         >
@@ -382,7 +375,7 @@ export default function ProfileScreen() {
           </View>
           <View style={{ flex: 1, marginLeft: 14, justifyContent: 'center' }}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: TEXT, ...textBase }}>Rewards</Text>
-            <Text style={styles.rowSubtitle}>Coming soon</Text>
+            <Text style={styles.rowSubtitle}>View points & perks</Text>
           </View>
           <FontAwesome name="chevron-right" size={12} color={MUTED} />
         </TouchableOpacity>

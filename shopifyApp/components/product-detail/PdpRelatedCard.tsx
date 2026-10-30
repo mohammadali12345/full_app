@@ -1,6 +1,7 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import { View, Text, Image, TouchableOpacity, Platform, StyleSheet } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
 
 const PDP_TEXT = '#111827';
 
@@ -58,6 +59,7 @@ export type PdpRelatedItem = {
     title: string;
     imageUrl: string;
     priceAmount: string;
+    compareAtPriceAmount?: string | null;
     variantId: string | null;
 };
 
@@ -70,11 +72,6 @@ type Props = {
 };
 
 function PdpRelatedCardInner({ item, wishlisted, onOpen, onWishlist, onAddToCart }: Props) {
-    const priceLabel = useMemo(() => {
-        const n = parseFloat(item.priceAmount);
-        return Number.isFinite(n) ? n.toFixed(2) : item.priceAmount;
-    }, [item.priceAmount]);
-
     return (
         <TouchableOpacity
             onPress={() => onOpen(item.id)}
@@ -112,7 +109,12 @@ function PdpRelatedCardInner({ item, wishlisted, onOpen, onWishlist, onAddToCart
                 <Text style={styles.title} numberOfLines={2}>
                     {item.title}
                 </Text>
-                <Text style={styles.price}>${priceLabel}</Text>
+                <ProductPriceDisplay
+                    size="sm"
+                    priceAmount={item.priceAmount}
+                    compareAtPriceAmount={item.compareAtPriceAmount}
+                    currencyCode="USD"
+                />
             </View>
         </TouchableOpacity>
     );

@@ -2,12 +2,59 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const shopify_1 = require("../lib/shopify");
+const validateBody_1 = require("../middleware/validateBody");
+const bodies_1 = require("../validation/bodies");
+const runtimeGuard_1 = require("../lib/runtimeGuard");
+const prisma_1 = require("../lib/prisma");
+const appUsers_1 = require("../lib/appUsers");
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
 const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
 const ADMIN_API_URL = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}`;
 const r = (0, express_1.Router)();
 const upstreamFail = (res, e) => res.status(502).json({ message: "Shopify upstream failed", error: String(e) });
+function parseMoneyAmount(amount) {
+    const n = typeof amount === "number" ? amount : parseFloat(String(amount ?? ""));
+    return Number.isFinite(n) ? n : 0;
+}
+function formatMoney(amount, currencyCode = "USD") {
+    const n = parseMoneyAmount(amount);
+    return currencyCode === "USD" ? `$${n.toFixed(2)}` : `${n.toFixed(2)} ${currencyCode}`;
+}
+/** Sale fields from a single Shopify variant (price + compareAtPrice on same variant). */
+function pricingFromVariantNode(vNode) {
+    const amount = vNode?.price?.amount ?? "0.00";
+    const currencyCode = vNode?.price?.currencyCode ?? "USD";
+    const priceNum = parseMoneyAmount(amount);
+    const compareRaw = vNode?.compareAtPrice?.amount;
+    const compareNum = compareRaw != null ? parseMoneyAmount(compareRaw) : NaN;
+    const hasCompare = compareRaw != null && Number.isFinite(compareNum) && compareNum > priceNum;
+    return {
+        priceAmount: amount,
+        currencyCode,
+        compareAtPriceAmount: hasCompare ? compareRaw : null,
+        price: formatMoney(amount, currencyCode),
+        compareAtPrice: hasCompare ? formatMoney(compareRaw, currencyCode) : null,
+    };
+}
+function mapVariantNode(vNode, withTitle = true) {
+    if (!vNode?.id)
+        return null;
+    const pricing = pricingFromVariantNode(vNode);
+    return {
+        id: vNode.id,
+        ...(withTitle ? { title: vNode.title || "Default Title" } : {}),
+        availableForSale: vNode.availableForSale,
+        price: { amount: pricing.priceAmount, currencyCode: pricing.currencyCode },
+        compareAtPrice: pricing.compareAtPriceAmount
+            ? { amount: pricing.compareAtPriceAmount, currencyCode: pricing.currencyCode }
+            : null,
+    };
+}
+function listingPricingFromNode(node) {
+    const vNode = node?.variants?.edges?.[0]?.node ?? null;
+    return pricingFromVariantNode(vNode);
+}
 const PRODUCT_LIST_NODE_FIELDS = `
           id
           title
@@ -15,7 +62,7 @@ const PRODUCT_LIST_NODE_FIELDS = `
           productType
           tags
           images(first: 1) { edges { node { url } } }
-          variants(first: 1) { edges { node { id price { amount currencyCode } } } }
+          variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } } } }
 `;
 r.get("/products", async (req, res) => {
     const productTypeRaw = typeof req.query.productType === "string" ? req.query.productType.trim() : "";
@@ -93,6 +140,10 @@ r.get("/search", async (req, res) => {
                   amount
                   currencyCode
                 }
+                compareAtPrice {
+                  amount
+                  currencyCode
+                }
               }
             }
           }
@@ -104,17 +155,19 @@ r.get("/search", async (req, res) => {
         const json = await (0, shopify_1.sf)(searchQuery, { query });
         const products = json.products.edges.map((edge) => {
             const variantEdges = edge.node.variants?.edges ?? [];
-            const variants = variantEdges.map((variantEdge) => ({
-                id: variantEdge?.node?.id ?? null,
-                title: variantEdge?.node?.title ?? null,
-                availableForSale: variantEdge?.node?.availableForSale ?? null,
-                price: variantEdge?.node?.price ?? null,
-            }));
+            const variants = variantEdges
+                .map((variantEdge) => mapVariantNode(variantEdge?.node))
+                .filter(Boolean);
+            const pricing = pricingFromVariantNode(variantEdges[0]?.node);
             return {
                 id: edge.node.id,
                 title: edge.node.title,
                 description: edge.node.description,
-                price: `$${edge.node.priceRange?.minVariantPrice?.amount || "0.00"}`,
+                price: pricing.price,
+                compareAtPrice: pricing.compareAtPrice,
+                priceAmount: pricing.priceAmount,
+                compareAtPriceAmount: pricing.compareAtPriceAmount,
+                currencyCode: pricing.currencyCode,
                 image: edge.node.images?.edges?.[0]?.node?.url ||
                     "https://via.placeholder.com/300",
                 availableForSale: edge.node.availableForSale,
@@ -144,7 +197,7 @@ r.get("/products/:id/recommendations", async (req, res) => {
       productType
       tags
       images(first: 1) { edges { node { url } } }
-      variants(first: 1) { edges { node { id price { amount currencyCode } availableForSale } } }
+      variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
     }
   }`;
     try {
@@ -166,7 +219,7 @@ r.get("/products/:id", async (req, res) => {
       productType
       tags
       images(first: 10) { edges { node { url } } }
-      variants(first: 25) { edges { node { id title price { amount currencyCode } availableForSale selectedOptions { name value } } } }
+      variants(first: 25) { edges { node { id title price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale selectedOptions { name value } } } }
       priceRange {
         minVariantPrice {
           amount
@@ -371,6 +424,10 @@ r.get("/categories", async (req, res) => {
                           amount
                           currencyCode
                         }
+                        compareAtPrice {
+                          amount
+                          currencyCode
+                        }
                         availableForSale
                       }
                     }
@@ -437,33 +494,28 @@ r.get("/categories", async (req, res) => {
                         productCursor = productsData.collection?.products?.pageInfo?.endCursor || null;
                     }
                     catch (err) {
-                        console.error("[shopify/categories] collection products page failed", {
-                            collectionId: collection.id,
-                        });
+                        (0, runtimeGuard_1.safeError)("[shopify/categories] collection products page failed", err);
                         break;
                     }
                 }
                 // Get sample products (first few for preview) — flat array for mobile (not GraphQL edges shape)
                 const sampleProducts = firstBatch.slice(0, productsPerCollection).map((p) => {
                     const v = p.node.variants?.edges?.[0]?.node;
+                    const pricing = pricingFromVariantNode(v);
                     return {
                         id: p.node.id,
                         title: p.node.title,
                         image: p.node.images?.edges?.[0]?.node?.url || null,
-                        price: p.node.priceRange?.minVariantPrice?.amount
-                            ? `$${parseFloat(p.node.priceRange.minVariantPrice.amount).toFixed(2)}`
-                            : "$0.00",
+                        price: pricing.price,
+                        compareAtPrice: pricing.compareAtPrice,
+                        priceAmount: pricing.priceAmount,
+                        compareAtPriceAmount: pricing.compareAtPriceAmount,
+                        currencyCode: pricing.currencyCode,
                         variantId: v?.id ?? null,
                         availableForSale: Boolean(p.node.availableForSale) && Boolean(v?.availableForSale ?? true),
-                        variants: (p.node.variants?.edges ?? []).map((ve) => ({
-                            id: ve.node.id,
-                            title: ve.node.title || "Default Title",
-                            price: {
-                                amount: ve.node.price?.amount || "0.00",
-                                currencyCode: ve.node.price?.currencyCode || "USD",
-                            },
-                            availableForSale: ve.node.availableForSale,
-                        })),
+                        variants: (p.node.variants?.edges ?? [])
+                            .map((ve) => mapVariantNode(ve.node))
+                            .filter(Boolean),
                     };
                 });
                 return {
@@ -476,11 +528,11 @@ r.get("/categories", async (req, res) => {
             hasNextPage = json.collections?.pageInfo?.hasNextPage ?? false;
             cursor = json.collections?.pageInfo?.endCursor ?? null;
         }
-        console.log("[shopify/categories] ok", { count: allCollections.length });
+        (0, runtimeGuard_1.devInfo)("[shopify/categories] ok", { count: allCollections.length });
         return res.json(allCollections);
     }
     catch (e) {
-        console.error("[shopify/categories] failed");
+        (0, runtimeGuard_1.safeError)("[shopify/categories] failed", e);
         return upstreamFail(res, e);
     }
 });
@@ -509,6 +561,7 @@ r.get("/categories/:id/products", async (req, res) => {
                   title
                   availableForSale
                   price { amount currencyCode }
+                  compareAtPrice { amount currencyCode }
                 }
               }
             }
@@ -525,34 +578,19 @@ r.get("/categories/:id/products", async (req, res) => {
             const node = edge?.node ?? {};
             const variantEdges = node.variants?.edges ?? [];
             const variants = variantEdges
-                .map((variantEdge) => {
-                const vNode = variantEdge?.node;
-                if (!vNode?.id)
-                    return null;
-                return {
-                    id: vNode.id,
-                    title: vNode.title || "Default Title",
-                    availableForSale: vNode.availableForSale ?? null,
-                    price: {
-                        amount: vNode.price?.amount ?? "0.00",
-                        currencyCode: vNode.price?.currencyCode ?? "USD",
-                    },
-                };
-            })
+                .map((variantEdge) => mapVariantNode(variantEdge?.node))
                 .filter(Boolean);
+            const primaryVariantNode = variantEdges[0]?.node ?? null;
+            const pricing = pricingFromVariantNode(primaryVariantNode);
             const primaryVariant = variants[0] ?? null;
-            const minPriceAmount = primaryVariant?.price?.amount ??
-                node.priceRange?.minVariantPrice?.amount ??
-                "0.00";
-            const currency = primaryVariant?.price?.currencyCode ??
-                node.priceRange?.minVariantPrice?.currencyCode ??
-                "USD";
             return {
                 id: node.id,
                 title: node.title,
-                price: currency === "USD"
-                    ? `$${minPriceAmount}`
-                    : `${minPriceAmount} ${currency}`,
+                price: pricing.price,
+                compareAtPrice: pricing.compareAtPrice,
+                priceAmount: pricing.priceAmount,
+                compareAtPriceAmount: pricing.compareAtPriceAmount,
+                currencyCode: pricing.currencyCode,
                 image: node.images?.edges?.[0]?.node?.url ||
                     "https://via.placeholder.com/300",
                 category: collection?.title || node.productType || "Collection",
@@ -583,7 +621,7 @@ r.get("/collections/all/products", async (req, res) => {
           productType
           tags
           images(first: 1) { edges { node { url } } }
-          variants(first: 1) { edges { node { id price { amount currencyCode } availableForSale } } }
+          variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
           availableForSale
         }
       }
@@ -597,26 +635,28 @@ r.get("/collections/all/products", async (req, res) => {
         const json = await (0, shopify_1.sf)(q, { first: limit, after: after || null });
         const edges = json?.products?.edges ?? [];
         const pageInfo = json?.products?.pageInfo;
-        const items = edges.map((e) => ({
-            id: e.node.id,
-            title: e.node.title,
-            price: `$${e.node.variants?.edges?.[0]?.node?.price?.amount ?? "0.00"}`,
-            image: e.node.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300',
-            variantId: e.node.variants?.edges?.[0]?.node?.id,
-            category: e.node.productType || 'Featured',
-            tags: (e.node.tags || []).map((t) => t.toLowerCase()),
-            availableForSale: e.node.availableForSale && e.node.variants?.edges?.[0]?.node?.availableForSale,
-            rating: Math.floor(Math.random() * 5) + 1,
-            variants: e.node.variants?.edges?.map((variantEdge) => ({
-                id: variantEdge.node.id,
-                title: variantEdge.node.title || 'Default Title',
-                price: {
-                    amount: variantEdge.node.price?.amount || "0.00",
-                    currencyCode: variantEdge.node.price?.currencyCode || "USD"
-                },
-                availableForSale: variantEdge.node.availableForSale
-            })) || []
-        }));
+        const items = edges.map((e) => {
+            const node = e.node;
+            const pricing = listingPricingFromNode(node);
+            const variants = node.variants?.edges?.map((variantEdge) => mapVariantNode(variantEdge.node)).filter(Boolean) ??
+                [];
+            return {
+                id: node.id,
+                title: node.title,
+                price: pricing.price,
+                compareAtPrice: pricing.compareAtPrice,
+                priceAmount: pricing.priceAmount,
+                compareAtPriceAmount: pricing.compareAtPriceAmount,
+                currencyCode: pricing.currencyCode,
+                image: node.images?.edges?.[0]?.node?.url || "https://via.placeholder.com/300",
+                variantId: node.variants?.edges?.[0]?.node?.id,
+                category: node.productType || "Featured",
+                tags: (node.tags || []).map((t) => t.toLowerCase()),
+                availableForSale: node.availableForSale && node.variants?.edges?.[0]?.node?.availableForSale,
+                rating: Math.floor(Math.random() * 5) + 1,
+                variants,
+            };
+        });
         return res.json({
             products: items,
             pageInfo: {
@@ -626,7 +666,7 @@ r.get("/collections/all/products", async (req, res) => {
         });
     }
     catch (e) {
-        console.error("[shopify/products] failed");
+        (0, runtimeGuard_1.safeError)("[shopify/products] failed", e);
         return upstreamFail(res, e);
     }
 });
@@ -643,7 +683,7 @@ r.get("/collections/:handle/products", async (req, res) => {
             productType
             tags
             images(first: 1) { edges { node { url } } }
-            variants(first: 1) { edges { node { id price { amount currencyCode } availableForSale } } }
+            variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
             availableForSale
           }
         }
@@ -654,27 +694,35 @@ r.get("/collections/:handle/products", async (req, res) => {
         const json = await (0, shopify_1.sf)(q, { handle });
         const collection = json?.collectionByHandle;
         const edges = collection?.products?.edges ?? [];
-        const items = edges.map((e) => ({
-            id: e.node.id,
-            title: e.node.title,
-            price: `$${e.node.variants?.edges?.[0]?.node?.price?.amount ?? "0.00"}`,
-            image: e.node.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300',
-            variantId: e.node.variants?.edges?.[0]?.node?.id,
-            category: collection.title,
-            tags: (e.node.tags || []).map((t) => t.toLowerCase()),
-            availableForSale: e.node.availableForSale && e.node.variants?.edges?.[0]?.node?.availableForSale,
-            rating: Math.floor(Math.random() * 5) + 1,
-        }));
+        const items = edges.map((e) => {
+            const node = e.node;
+            const pricing = listingPricingFromNode(node);
+            return {
+                id: node.id,
+                title: node.title,
+                price: pricing.price,
+                compareAtPrice: pricing.compareAtPrice,
+                priceAmount: pricing.priceAmount,
+                compareAtPriceAmount: pricing.compareAtPriceAmount,
+                currencyCode: pricing.currencyCode,
+                image: node.images?.edges?.[0]?.node?.url || "https://via.placeholder.com/300",
+                variantId: node.variants?.edges?.[0]?.node?.id,
+                category: collection.title,
+                tags: (node.tags || []).map((t) => t.toLowerCase()),
+                availableForSale: node.availableForSale && node.variants?.edges?.[0]?.node?.availableForSale,
+                rating: Math.floor(Math.random() * 5) + 1,
+            };
+        });
         return res.json(items);
     }
     catch (e) {
-        console.error("[shopify/categories/:id/products] failed");
+        (0, runtimeGuard_1.safeError)("[shopify/collections/:handle/products] failed", e);
         return upstreamFail(res, e);
     }
 });
-r.post("/collections/:handle/filters", async (req, res) => {
+r.post("/collections/:handle/filters", (0, validateBody_1.validateBody)(bodies_1.collectionFiltersBody), async (req, res) => {
     const { handle } = req.params;
-    const { priceRange = [0, 999999], category, tags = [], rating = 0 } = req.body || {};
+    const { priceRange, category, tags, rating } = req.body;
     const q = `query($handle: String!) {
     collectionByHandle(handle: $handle) {
       products(first: 100) {
@@ -685,7 +733,7 @@ r.post("/collections/:handle/filters", async (req, res) => {
             productType
             tags
             images(first: 1) { edges { node { url } } }
-            variants(first: 1) { edges { node { id price { amount currencyCode } } } }
+            variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } } } }
           }
         }
       }
@@ -694,16 +742,24 @@ r.post("/collections/:handle/filters", async (req, res) => {
     try {
         const json = await (0, shopify_1.sf)(q, { handle });
         const edges = json?.collectionByHandle?.products?.edges ?? [];
-        const items = edges.map((e) => ({
-            id: e.node.id,
-            title: e.node.title,
-            price: `$${e.node.variants?.edges?.[0]?.node?.price?.amount ?? "0.00"}`,
-            imageUrl: e.node.images?.edges?.[0]?.node?.url,
-            variantId: e.node.variants?.edges?.[0]?.node?.id,
-            category: (e.node.productType || "").toLowerCase(),
-            tags: (e.node.tags || []).map((t) => t.toLowerCase()),
-            rating: Math.floor(Math.random() * 5) + 1,
-        }));
+        const items = edges.map((e) => {
+            const node = e.node;
+            const pricing = listingPricingFromNode(node);
+            return {
+                id: node.id,
+                title: node.title,
+                price: pricing.price,
+                compareAtPrice: pricing.compareAtPrice,
+                priceAmount: pricing.priceAmount,
+                compareAtPriceAmount: pricing.compareAtPriceAmount,
+                currencyCode: pricing.currencyCode,
+                imageUrl: node.images?.edges?.[0]?.node?.url,
+                variantId: node.variants?.edges?.[0]?.node?.id,
+                category: (node.productType || "").toLowerCase(),
+                tags: (node.tags || []).map((t) => t.toLowerCase()),
+                rating: Math.floor(Math.random() * 5) + 1,
+            };
+        });
         const filtered = items.filter((p) => {
             const price = parseFloat((p.price || "$0").replace("$", ""));
             if (price < priceRange[0] || price > priceRange[1])
@@ -722,12 +778,9 @@ r.post("/collections/:handle/filters", async (req, res) => {
         return upstreamFail(res, e);
     }
 });
-r.post("/checkout", async (req, res) => {
-    const items = (req.body?.items ?? []);
-    const userEmail = (req.body?.userEmail ?? null); // Optional: logged-in user's email
-    if (!Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ message: "items[] required" });
-    }
+r.post("/checkout", (0, validateBody_1.validateBody)(bodies_1.shopifyCheckoutBody), async (req, res) => {
+    const { items, userEmail: bodyUserEmail } = req.body;
+    const authUserId = req.userId;
     try {
         const lines = items
             .map((item) => ({
@@ -737,15 +790,32 @@ r.post("/checkout", async (req, res) => {
             .filter((line) => line.merchandiseId.startsWith("gid://shopify/ProductVariant/") &&
             line.quantity > 0);
         if (!lines.length) {
-            console.warn("[shopify.checkout] no valid lines", { itemCount: items.length });
+            (0, runtimeGuard_1.devInfo)("[shopify.checkout] no valid lines", { itemCount: items.length });
             return res
                 .status(400)
                 .json({ message: "Valid Shopify variant IDs are required." });
         }
-        // Add user email as cart attribute so webhook can match it later
-        const attributes = userEmail ? [
-            { key: "_app_user_email", value: userEmail }
-        ] : [];
+        let resolvedUserEmail = typeof bodyUserEmail === "string" && bodyUserEmail.trim()
+            ? bodyUserEmail.trim().toLowerCase()
+            : null;
+        if (authUserId) {
+            const authUser = await prisma_1.prisma.user.findUnique({
+                where: { id: authUserId },
+                select: { email: true },
+            });
+            if (authUser?.email) {
+                resolvedUserEmail = authUser.email.trim().toLowerCase();
+            }
+        }
+        const attributes = [
+            { key: appUsers_1.CART_ATTR_SOURCE, value: appUsers_1.FACE_SHINE_APP_SOURCE },
+        ];
+        if (resolvedUserEmail) {
+            attributes.push({
+                key: appUsers_1.CART_ATTR_APP_USER_EMAIL,
+                value: resolvedUserEmail,
+            });
+        }
         const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!, $attributes: [AttributeInput!]) {
       cartCreate(input: { lines: $lines, attributes: $attributes }) {
         cart {
@@ -758,10 +828,10 @@ r.post("/checkout", async (req, res) => {
         }
       }
     }`;
-        const result = await (0, shopify_1.sf)(createCartMutation, { lines, attributes: attributes.length > 0 ? attributes : undefined });
+        const result = await (0, shopify_1.sf)(createCartMutation, { lines, attributes });
         const cartCreate = result?.cartCreate;
         if (!cartCreate) {
-            console.error("[shopify.checkout] cartCreate empty response");
+            (0, runtimeGuard_1.safeError)("[shopify.checkout] cartCreate empty response");
             return res
                 .status(502)
                 .json({
@@ -772,7 +842,7 @@ r.post("/checkout", async (req, res) => {
         }
         const errors = cartCreate.userErrors ?? [];
         if (errors.length) {
-            console.error("[shopify.checkout] cartCreate userErrors", { count: errors.length });
+            (0, runtimeGuard_1.safeError)("[shopify.checkout] cartCreate userErrors", new Error(String(errors.length)));
             const errorMessages = errors.map(e => e.message).join("; ");
             return res.status(400).json({
                 message: "Cart creation failed",
@@ -782,18 +852,18 @@ r.post("/checkout", async (req, res) => {
         }
         const checkoutUrl = cartCreate.cart?.checkoutUrl;
         if (!checkoutUrl) {
-            console.error("[shopify.checkout] missing checkoutUrl");
+            (0, runtimeGuard_1.safeError)("[shopify.checkout] missing checkoutUrl");
             return res.status(502).json({
                 message: "No checkout URL from Shopify",
                 hint: "Check if SHOPIFY_STOREFRONT_TOKEN has 'unauthenticated_write_checkouts' scope",
                 cartData: cartCreate.cart
             });
         }
-        console.log("[shopify.checkout] ok");
+        (0, runtimeGuard_1.devInfo)("[shopify.checkout] ok");
         return res.json({ webUrl: checkoutUrl });
     }
     catch (e) {
-        console.error("[shopify.checkout] failed");
+        (0, runtimeGuard_1.safeError)("[shopify.checkout] failed", e);
         const errorMessage = e?.message || String(e);
         const isPermissionError = errorMessage.includes("Access denied") ||
             errorMessage.includes("unauthenticated_write_checkouts") ||

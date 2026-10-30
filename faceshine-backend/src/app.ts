@@ -94,7 +94,6 @@ if (allowDebugRoutes) {
 
     app.get("/debug/admin", async (_req, res) => {
         try {
-            const { prisma } = await import("./lib/prisma");
             const adminUser = await prisma.user.findUnique({
                 where: { email: "1@2" },
                 select: {
@@ -131,7 +130,6 @@ if (allowDebugRoutes) {
                 return res.status(400).json({ error: "Email query parameter required" });
             }
 
-            const { prisma } = await import("./lib/prisma");
             const user = await prisma.user.findUnique({
                 where: { email: email.toLowerCase() },
                 select: {
@@ -186,7 +184,6 @@ if (allowDebugRoutes) {
 
     app.get("/debug/devices", async (_req, res) => {
         try {
-            const { prisma } = await import("./lib/prisma");
             const devices = await prisma.deviceToken.findMany({
                 select: {
                     id: true,

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Image, Dimensions, ActivityIndicator, TouchableOpacity, Animated, type ImageSourcePropType } from 'react-native';
+import { useRouter } from 'expo-router';
 import { fetchBanners as fetchBannersApi } from '@/api/shopify';
 import { logger } from '@/utils/logger';
 
@@ -10,6 +11,7 @@ interface Banner {
     image: string | ImageSourcePropType;
     title?: string;
     subtitle?: string;
+    collectionHandle?: string;
 }
 
 interface BannerRowProps {
@@ -19,7 +21,7 @@ interface BannerRowProps {
 }
 
 export default function BannerRow({ count, startIndex = 0, banners: propBanners }: BannerRowProps) {
-
+    const router = useRouter();
     const [banners, setBanners] = useState<Banner[]>([]);
     const [loading, setLoading] = useState(!propBanners);
     const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -119,6 +121,16 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
     const resolveImageSource = (image: Banner['image']) =>
         typeof image === 'string' ? { uri: image } : image;
 
+    const openBanner = (item: Banner) => {
+        const handle = item.collectionHandle?.trim();
+        if (handle) {
+            router.push({
+                pathname: '/collection/[handle]',
+                params: { handle },
+            });
+        }
+    };
+
     const AnimatedBanner = ({ item }: { item: Banner }) => {
         const pressAnim = useRef(new Animated.Value(1)).current;
 
@@ -143,9 +155,11 @@ export default function BannerRow({ count, startIndex = 0, banners: propBanners 
                 }}
             >
                 <TouchableOpacity
+                    onPress={() => openBanner(item)}
                     onPressIn={handlePressIn}
                     onPressOut={handlePressOut}
                     activeOpacity={0.9}
+                    disabled={!item.collectionHandle?.trim()}
                     style={{
                         borderRadius: 20,
                         overflow: 'hidden',

@@ -76,6 +76,7 @@ export default function CategoriesScreen() {
                 'EYE CREAMS',
                 'MOISTURIZERS',
                 'SKINCARE KITS',
+                'SKINCARE SETS',
                 'LIP CARE',
             ],
             'BODY & HAIR': ['BODY', 'HAIR', 'BODY CARE', 'HAIR CARE'],

@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { CartProvider } from './../context/CartContext';
 import { WishlistProvider } from './../context/WishlistContext';
 import { AuthProvider } from '@/context/AuthContext';
+import { LoyaltyProvider } from '@/context/LoyaltyContext';
 import { useColorScheme } from '@/components/useColorScheme';
 import { initSentry } from '@/utils/sentry';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -87,6 +88,7 @@ function RootLayoutNav() {
       <SafeAreaProvider style={{ flex: 1, backgroundColor: APP_SCREEN_BACKGROUND }}>
         <ErrorBoundary>
           <AuthProvider>
+            <LoyaltyProvider>
             <PushBootstrap />
             <NotificationNavigationBridge />
             <CartProvider>
@@ -102,12 +104,14 @@ function RootLayoutNav() {
                   >
                     <Stack.Screen name="login" />
                     <Stack.Screen name="signup" />
+                    <Stack.Screen name="forgot-password" />
                     <Stack.Screen name="notification-detail" />
                     <Stack.Screen name="(tabs)" />
                   </Stack>
                 </ThemeProvider>
               </WishlistProvider>
             </CartProvider>
+            </LoyaltyProvider>
           </AuthProvider>
         </ErrorBoundary>
       </SafeAreaProvider>

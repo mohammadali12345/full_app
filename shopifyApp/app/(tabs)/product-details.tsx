@@ -30,6 +30,8 @@ import {
     variantMatchesNode,
 } from '@/utils/productDetailHelpers';
 import { PdpRelatedCard, type PdpRelatedItem } from '@/components/product-detail/PdpRelatedCard';
+import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
+import { formatMoney } from '@/utils/money';
 
 const PDP_TEXT = '#111827';
 const PDP_MUTED = '#6B7280';
@@ -148,6 +150,7 @@ function toPdpRelatedItem(raw: any): PdpRelatedItem {
         title: raw.title ?? '',
         imageUrl: img,
         priceAmount: String(node?.price?.amount ?? '0'),
+        compareAtPriceAmount: node?.compareAtPrice?.amount ?? null,
         variantId: node?.id ?? raw.variantId ?? null,
     };
 }
@@ -367,6 +370,7 @@ export default function ProductDetailsScreen() {
     const image = product?.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300';
     const price = parseFloat(activeVariant?.price?.amount || '0.00');
     const currency = activeVariant?.price?.currencyCode || 'USD';
+    const compareAtPriceAmount = activeVariant?.compareAtPrice?.amount ?? null;
     const variantId = activeVariant?.id ?? null;
 
     const relatedItems = useMemo(() => related.map(toPdpRelatedItem), [related]);
@@ -446,7 +450,7 @@ export default function ProductDetailsScreen() {
                 await addToWishlist({
                     productGid: product.id,
                     title: product.title,
-                    price: `$${price.toFixed(2)}`,
+                    price: formatMoney(price, currency),
                     imageUrl: image,
                 });
                 Alert.alert('Success', 'Added to Wishlist');
@@ -494,7 +498,7 @@ export default function ProductDetailsScreen() {
                     await addToWishlist({
                         productGid: targetId,
                         title: row.title,
-                        price: `$${parseFloat(row.priceAmount).toFixed(2)}`,
+                        price: formatMoney(row.priceAmount, 'USD'),
                         imageUrl: row.imageUrl,
                     });
                     Alert.alert('Success', 'Added to Wishlist');
@@ -521,7 +525,7 @@ export default function ProductDetailsScreen() {
             addToCart({
                 id: item.id,
                 title: item.title,
-                price: `$${parseFloat(item.priceAmount).toFixed(2)}`,
+                price: formatMoney(item.priceAmount, 'USD'),
                 imageUrl: item.imageUrl,
                 quantity: 1,
                 variantId: item.variantId,
@@ -539,7 +543,7 @@ export default function ProductDetailsScreen() {
         addToCart({
             id: product.id,
             title: product.title,
-            price: `$${price.toFixed(2)}`,
+            price: formatMoney(price, currency),
             imageUrl: image,
             quantity,
             variantId,
@@ -645,10 +649,15 @@ export default function ProductDetailsScreen() {
                             <>
                                 <Text style={pdpStyles.productTitle}>{product.title}</Text>
                                 <View style={pdpStyles.productPriceRow}>
-                                    <Text style={pdpStyles.productPriceAmount}>
-                                        ${price.toFixed(2)}
-                                    </Text>
-                                    <Text style={pdpStyles.productPriceCurrency}>{currency}</Text>
+                                    <ProductPriceDisplay
+                                        size="lg"
+                                        priceAmount={activeVariant?.price?.amount}
+                                        compareAtPriceAmount={compareAtPriceAmount}
+                                        currencyCode={currency}
+                                    />
+                                    {currency !== 'USD' ? (
+                                        <Text style={pdpStyles.productPriceCurrency}>{currency}</Text>
+                                    ) : null}
                                 </View>
                             </>
                         ) : (
@@ -767,7 +776,7 @@ export default function ProductDetailsScreen() {
                             }}
                         >
                             <Text style={pdpStyles.ctaLabel}>
-                                Add to Cart - ${(price * quantity).toFixed(2)}
+                                Add to Cart - {formatMoney(price * quantity, currency)}
                             </Text>
                         </TouchableOpacity>
                     </View>

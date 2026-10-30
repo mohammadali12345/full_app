@@ -23,6 +23,7 @@ import { WebView } from 'react-native-webview';
 import { logger } from '@/utils/logger';
 import { HeaderBackButton } from '@/components/HeaderBackButton';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
+import { formatMoney, formatMoneyFromString, parseMoneyAmount } from '@/utils/money';
 
 const THUMB = 80;
 const PAD = 16;
@@ -440,7 +441,7 @@ export default function CartScreen() {
                                         {item.title}
                                     </Text>
                                     <Text style={cs.priceEach}>
-                                        {item.price} each
+                                        {formatMoneyFromString(item.price)} each
                                     </Text>
                                 </View>
                             </View>
@@ -468,8 +469,11 @@ export default function CartScreen() {
                                     </TouchableOpacity>
                                 </View>
 
-                                <Text style={cs.lineTotal} accessibilityLabel={`Line total: $${(parseFloat(item.price.replace('$', '')) * item.quantity).toFixed(2)}`}>
-                                    ${(parseFloat(item.price.replace('$', '')) * item.quantity).toFixed(2)}
+                                <Text
+                                    style={cs.lineTotal}
+                                    accessibilityLabel={`Line total: ${formatMoney(parseMoneyAmount(item.price) * item.quantity)}`}
+                                >
+                                    {formatMoney(parseMoneyAmount(item.price) * item.quantity)}
                                 </Text>
                             </View>
                         </View>
@@ -481,7 +485,7 @@ export default function CartScreen() {
                 <View style={cs.footer}>
                     <View style={cs.totalRow}>
                         <Text style={cs.totalLabel}>Total:</Text>
-                        <Text style={cs.totalAmt}>${totalPrice.toFixed(2)}</Text>
+                        <Text style={cs.totalAmt}>{formatMoney(totalPrice)}</Text>
                     </View>
 
                     <TouchableOpacity

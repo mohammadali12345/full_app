@@ -21,13 +21,24 @@ export const LoyaltyProvider: React.FC<React.PropsWithChildren> = ({ children })
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
-    if (!user) { setBalance(null); setLedger([]); setLoading(false); return; }
+    if (!user) {
+      setBalance(null);
+      setLedger([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-    const b = await getBalance();
-    const l = await getLedger();
-    setBalance(b);
-    setLedger(l.items);
-    setLoading(false);
+    try {
+      const b = await getBalance();
+      const l = await getLedger();
+      setBalance(b);
+      setLedger(l.items);
+    } catch {
+      setBalance(null);
+      setLedger([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { load(); }, [user?.id]);
