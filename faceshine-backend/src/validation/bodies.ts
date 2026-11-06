@@ -133,6 +133,24 @@ export const adminPushBroadcastBody = z.object({
     data: z.record(z.string(), z.unknown()).optional(),
 });
 
+/** POST /admin/push/test: check (dryRun) or send one test to a single customer's only device. */
+const pushTestEmail = z.string().trim().toLowerCase().max(320).pipe(z.email());
+export const adminPushTestBody = z.union([
+    z.object({
+        email: pushTestEmail,
+        dryRun: z.literal(true),
+    }),
+    z.object({
+        email: pushTestEmail,
+        dryRun: z.literal(false).optional(),
+        title: z.string().trim().min(1).max(200),
+        body: z.string().trim().min(1).max(1000),
+        /** The admin must state the device count they checked; only 1 is ever accepted. */
+        expectedDevices: z.literal(1),
+    }),
+]);
+export type AdminPushTestBody = z.infer<typeof adminPushTestBody>;
+
 /** POST /admin/app-users/giveaway/draw */
 export const adminGiveawayDrawBody = z.object({
     winnerCount: z.coerce.number().int().min(1).max(500),

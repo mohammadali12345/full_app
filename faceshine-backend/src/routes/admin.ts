@@ -11,6 +11,7 @@ import { DELETED_ACCOUNT_BLOCK_MARKER } from "../lib/appUsers";
 import { selectBroadcastTokens } from "../lib/pushTargets";
 import adminAppUsers from "./adminAppUsers";
 import adminAppSales from "./adminAppSales";
+import adminPushTest from "./adminPushTest";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -986,5 +987,6 @@ r.get("/loyalty/stats", auth, adminOnly, async (_req, res) => {
 
 r.use(adminAppUsers);
 r.use(adminAppSales);
+r.use(adminPushTest);
 
 export default r;

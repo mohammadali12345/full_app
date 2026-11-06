@@ -49,6 +49,7 @@ export function createFakePrisma() {
     __db: db,
     user: {
       findFirst: async ({ where }: any) => db.users.find((u) => matches(u, where)) ?? null,
+      findMany: async ({ where, take }: any) => db.users.filter((u) => matches(u, where)).slice(0, take ?? undefined),
       findUnique: async ({ where }: any) => db.users.find((u) => matches(u, where)) ?? null,
       create: async ({ data }: any) => {
         if (db.users.some((u) => u.email === data.email)) throw uniqueError("email");
