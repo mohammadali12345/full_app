@@ -7,6 +7,8 @@ import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { adminPushBroadcastBody } from "../validation/bodies";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
+import { DELETED_ACCOUNT_BLOCK_MARKER } from "../lib/appUsers";
+import { selectBroadcastTokens } from "../lib/pushTargets";
 import adminAppUsers from "./adminAppUsers";
 import adminAppSales from "./adminAppSales";
 
@@ -679,6 +681,7 @@ r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody),
         where: {
             user: {
                 pushNotificationsEnabled: true,
+                NOT: { name: DELETED_ACCOUNT_BLOCK_MARKER },
             },
         },
         select: {
@@ -690,22 +693,15 @@ r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody),
         },
         orderBy: { createdAt: "desc" },
     });
-    // Guard against stale duplicates: keep latest token per user + platform.
-    const latestByUserPlatform = new Map<string, (typeof tokens)[number]>();
-    for (const t of tokens) {
-        const key = `${t.userId}:${t.platform}`;
-        if (!latestByUserPlatform.has(key)) {
-            latestByUserPlatform.set(key, t);
-        }
-    }
-    const selectedTokens = Array.from(latestByUserPlatform.values());
+    // Every registered device once: guests and customers with several phones are all included.
+    const selectedTokens = selectBroadcastTokens(tokens);
     const expoTokens = selectedTokens.map((t) => t.expoToken);
     if (expoTokens.length === 0) {
         devInfo("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
         return res.json({ sent: 0, message: "No devices registered" });
     }
 
-    devInfo(`[admin.push/broadcast] Sending to ${expoTokens.length} latest user-platform tokens`);
+    devInfo(`[admin.push/broadcast] Sending to ${expoTokens.length} registered devices`);
 
     const chunkSize = 90;
     const results: any[] = [];

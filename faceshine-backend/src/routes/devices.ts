@@ -5,28 +5,59 @@ import { sendPush } from '../lib/push';
 import { validateBody } from '../middleware/validateBody';
 import { deviceRegisterBody, deviceUnregisterBody } from '../validation/bodies';
 import { devInfo, safeError } from '../lib/runtimeGuard';
+import { GUEST_USER_EMAIL } from '../lib/appUsers';
 
 const r = Router();
 
+const isUniqueViolation = (e: unknown) =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'P2002';
+
 // Get or create a guest user for anonymous device registration
 async function getOrCreateGuestUser() {
-  const guestEmail = 'guest@faceshine.app';
+  const guestEmail = GUEST_USER_EMAIL;
   let guestUser = await prisma.user.findUnique({ where: { email: guestEmail } });
 
   if (!guestUser) {
-    guestUser = await prisma.user.create({
-      data: {
-        email: guestEmail,
-        name: 'Guest User',
-        role: 'USER',
-      },
-    });
+    try {
+      guestUser = await prisma.user.create({
+        data: {
+          email: guestEmail,
+          name: 'Guest User',
+          role: 'USER',
+        },
+      });
+    } catch (e) {
+      // Another request created it first.
+      if (!isUniqueViolation(e)) throw e;
+      guestUser = await prisma.user.findUnique({ where: { email: guestEmail } });
+      if (!guestUser) throw e;
+    }
   }
 
   return guestUser.id;
 }
 
-// Register device - works for both authenticated and guest users
+/** Links one Expo token to one owner. The token is unique, so a device never has two rows. */
+async function assignToken(expoToken: string, userId: string, platform: string) {
+  const write = () =>
+    prisma.deviceToken.upsert({
+      where: { expoToken },
+      update: { userId, platform },
+      create: { userId, expoToken, platform },
+    });
+  try {
+    return await write();
+  } catch (e) {
+    // Two registrations of a brand-new token raced: the other one created the row, so update it.
+    if (isUniqueViolation(e)) return write();
+    throw e;
+  }
+}
+
+// Register device - works for both authenticated and guest users.
+// Every registered device is kept: guests share one placeholder user, and a customer can
+// have several phones on the same platform. Dead tokens are removed only when Expo reports
+// DeviceNotRegistered for them during a broadcast.
 r.post('/register', optionalAuth, validateBody(deviceRegisterBody), async (req, res) => {
   // @ts-ignore
   const uid = req.userId as string | undefined; // Optional - can be undefined for guests
@@ -41,33 +72,10 @@ r.post('/register', optionalAuth, validateBody(deviceRegisterBody), async (req, 
       hasAuthUser: Boolean(uid),
     });
 
-    // If user is logged in, use their userId
-    // If not, use guest user ID
+    // Signed in: the device belongs to that account (moves it away from the guest or a previous owner).
+    // Signed out: the device belongs to the shared guest user.
     const userId = uid || await getOrCreateGuestUser();
-
-    const normalizedToken = expoToken.trim();
-    const token = await prisma.deviceToken.upsert({
-      where: { expoToken },
-      update: {
-        userId, // Update userId if user logged in after registering as guest
-        platform
-      },
-      create: {
-        userId,
-        expoToken: normalizedToken,
-        platform
-      }
-    });
-
-    // Keep only the latest token for this user/platform to avoid stale Expo Go/dev tokens
-    // receiving pushes after users install a new TestFlight/production build.
-    await prisma.deviceToken.deleteMany({
-      where: {
-        userId,
-        platform,
-        expoToken: { not: normalizedToken },
-      },
-    });
+    const token = await assignToken(expoToken.trim(), userId, platform);
 
     devInfo('[devices/register] ok', { platform, guest: !uid });
     res.json({ ...token, isGuest: !uid });
@@ -77,13 +85,35 @@ r.post('/register', optionalAuth, validateBody(deviceRegisterBody), async (req, 
   }
 });
 
-// Unregister device - works without auth (anyone can unregister their device)
-r.post('/unregister', validateBody(deviceUnregisterBody), async (req, res) => {
+// Unregister device. The app calls this in two situations:
+//  - Logout: the phone stays installed, so it is kept and moved to the guest user. It then gets
+//    guest broadcasts and no longer counts as the customer's device.
+//  - Turning notifications off (the app saves pushNotificationsEnabled=false first, signed in):
+//    the row is deleted so this phone gets nothing, not even guest broadcasts.
+r.post('/unregister', optionalAuth, validateBody(deviceUnregisterBody), async (req, res) => {
+  // @ts-ignore
+  const uid = req.userId as string | undefined;
   const { expoToken } = req.body as { expoToken: string };
 
   try {
-    await prisma.deviceToken.deleteMany({ where: { expoToken } });
-    devInfo('[devices/unregister] ok');
+    const existing = await prisma.deviceToken.findUnique({ where: { expoToken } });
+    if (!existing) {
+      devInfo('[devices/unregister] ok', { action: 'none' });
+      return res.json({ ok: true });
+    }
+
+    const caller = uid
+      ? await prisma.user.findUnique({ where: { id: uid }, select: { pushNotificationsEnabled: true } })
+      : null;
+
+    if (caller && caller.pushNotificationsEnabled === false) {
+      await prisma.deviceToken.deleteMany({ where: { expoToken } });
+      devInfo('[devices/unregister] ok', { action: 'deleted_opt_out' });
+    } else {
+      const guestId = await getOrCreateGuestUser();
+      await assignToken(expoToken, guestId, existing.platform);
+      devInfo('[devices/unregister] ok', { action: 'moved_to_guest' });
+    }
     res.json({ ok: true });
   } catch (_error) {
     safeError('[devices/unregister] failed', _error);
