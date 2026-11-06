@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { motion } from "framer-motion";
+import PushTestSend from "../components/PushTestSend";
 
 interface PushNotification {
   id: string;
@@ -531,6 +532,9 @@ export default function Push() {
           Campaign history requires a future backend store; the table below stays empty until then.
         </p>
       </div>
+
+      {/* Single-customer test send (never broadcasts) */}
+      <PushTestSend />
 
       {/* Enhanced Send New Notification */}
       <div className="bg-white rounded-lg border border-gray-200 p-6">
