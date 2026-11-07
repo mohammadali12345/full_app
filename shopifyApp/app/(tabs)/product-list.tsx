@@ -13,6 +13,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
+import { decideQuickAdd } from '@/utils/variantPricing';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -578,13 +579,16 @@ export default function ProductListScreen() {
 
                 <TouchableOpacity
                   onPress={() => {
-                    // Extract the actual variant ID from the product data
-                    let variantId = item.variantId;
-
-                    // If variantId is not available, try to get it from the product's variants array
-                    if (!variantId && item.variants && item.variants.length > 0) {
-                      variantId = item.variants[0].id;
+                    const decision = decideQuickAdd(item as any);
+                    if (decision.action === 'sold_out') {
+                      Alert.alert('Sold out', 'This product is currently sold out.');
+                      return;
                     }
+                    if (decision.action === 'choose') {
+                      router.push({ pathname: '/(tabs)/product-details', params: { id: item.id } } as any);
+                      return;
+                    }
+                    const variantId = decision.variantId || item.variantId;
 
                     // If still no variant ID, we can't add to cart
                     if (!variantId) {
@@ -595,7 +599,7 @@ export default function ProductListScreen() {
                     addToCart({
                       id: item.id,
                       title: item.title,
-                      price: priceLabel,
+                      price: decision.priceAmount != null ? formatMoney(decision.priceAmount, decision.currencyCode) : priceLabel,
                       imageUrl: image,
                       quantity: 1,
                       variantId: variantId // Use the actual variant ID

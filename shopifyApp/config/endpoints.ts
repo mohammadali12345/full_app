@@ -51,6 +51,7 @@ export const endpoints = {
     productsByHandle: (handle: string) => `/shopify/collections/${handle}/products`,
     productsWithFilters: (handle: string) => `/shopify/collections/${handle}/filters`,
     checkout: "/shopify/checkout",
+    cartSummary: "/shopify/cart/summary",
     search: (query: string) => `/shopify/search?q=${encodeURIComponent(query)}`,
   },
 };

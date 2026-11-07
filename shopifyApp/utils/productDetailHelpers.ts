@@ -13,7 +13,9 @@ export function isPlaceholderTitleOption(opt: {
 export function buildDefaultOptionSelection(product: any): Record<string, string> {
     if (!product?.options?.length) return {};
     const meaningful = product.options.filter((o: any) => !isPlaceholderTitleOption(o));
-    const firstVar = product.variants?.edges?.[0]?.node;
+    // Start on a size that can be bought (the first one in the merchant's order), not a sold-out one.
+    const nodes = (product.variants?.edges ?? []).map((e: any) => e?.node).filter(Boolean);
+    const firstVar = nodes.find((n: any) => n?.availableForSale !== false) ?? nodes[0];
     const out: Record<string, string> = {};
     for (const opt of meaningful) {
         const so = firstVar?.selectedOptions?.find((x: { name: string }) => x.name === opt.name);

@@ -1,3 +1,4 @@
+import { isOptionValuePurchasable } from '@/utils/variantPricing';
 import {
     View,
     Text,
@@ -367,6 +368,12 @@ export default function ProductDetailsScreen() {
     }, [product?.variants?.edges, meaningfulProductOptions, selectedOptionsByName]);
 
     const activeVariant = activeVariantEdge?.node;
+    const variantNodes = useMemo(
+        () => (product?.variants?.edges ?? []).map((e: any) => e?.node).filter(Boolean),
+        [product?.variants?.edges]
+    );
+    // Sold-out sizes can be viewed but never added.
+    const activeAvailable = Boolean(activeVariant) && activeVariant?.availableForSale !== false;
     const image = product?.images?.edges?.[0]?.node?.url || 'https://via.placeholder.com/300';
     const price = parseFloat(activeVariant?.price?.amount || '0.00');
     const currency = activeVariant?.price?.currencyCode || 'USD';
@@ -540,6 +547,10 @@ export default function ProductDetailsScreen() {
             Alert.alert('Error', 'Product variant information is missing. Cannot add to cart.');
             return;
         }
+        if (!activeAvailable) {
+            Alert.alert('Sold out', 'This size is sold out. Please choose another size.');
+            return;
+        }
         addToCart({
             id: product.id,
             title: product.title,
@@ -549,7 +560,7 @@ export default function ProductDetailsScreen() {
             variantId,
         });
         Alert.alert('Success', 'Item added to cart');
-    }, [product, variantId, price, image, quantity, addToCart]);
+    }, [product, variantId, activeAvailable, price, image, quantity, addToCart]);
 
     const inWishlistMain = !!(product && isInWishlist(product.id));
 
@@ -697,6 +708,12 @@ export default function ProductDetailsScreen() {
                                             {(opt.values ?? []).map((val: string) => {
                                                 const selected =
                                                     selectedOptionsByName[opt.name] === val;
+                                                const purchasable = isOptionValuePurchasable(
+                                                    variantNodes,
+                                                    selectedOptionsByName,
+                                                    opt.name,
+                                                    val
+                                                );
                                                 return (
                                                     <TouchableOpacity
                                                         key={`${opt.name}:${val}`}
@@ -706,13 +723,21 @@ export default function ProductDetailsScreen() {
                                                                 [opt.name]: val,
                                                             }))
                                                         }
+                                                        accessibilityRole="button"
+                                                        accessibilityState={{ selected }}
+                                                        accessibilityLabel={purchasable ? val : `${val}, sold out`}
                                                         style={{
                                                             paddingHorizontal: 16,
                                                             paddingVertical: 8,
                                                             borderRadius: 20,
                                                             backgroundColor: selected
-                                                                ? '#000'
+                                                                ? purchasable
+                                                                    ? '#000'
+                                                                    : '#6B7280'
                                                                 : '#f0f0f0',
+                                                            borderWidth: purchasable ? 0 : 1,
+                                                            borderStyle: 'dashed',
+                                                            borderColor: '#9CA3AF',
                                                             marginRight: 8,
                                                         }}
                                                     >
@@ -722,7 +747,12 @@ export default function ProductDetailsScreen() {
                                                                 {
                                                                     color: selected
                                                                         ? 'white'
-                                                                        : PDP_TEXT,
+                                                                        : purchasable
+                                                                            ? PDP_TEXT
+                                                                            : '#9CA3AF',
+                                                                    textDecorationLine: purchasable
+                                                                        ? 'none'
+                                                                        : 'line-through',
                                                                 },
                                                             ]}
                                                         >
@@ -768,15 +798,20 @@ export default function ProductDetailsScreen() {
                     >
                         <TouchableOpacity
                             onPress={handleAddToCartMain}
+                            disabled={!activeAvailable}
+                            accessibilityRole="button"
+                            accessibilityState={{ disabled: !activeAvailable }}
                             style={{
-                                backgroundColor: '#000',
+                                backgroundColor: activeAvailable ? '#000' : '#9CA3AF',
                                 paddingVertical: 16,
                                 borderRadius: 12,
                                 alignItems: 'center',
                             }}
                         >
                             <Text style={pdpStyles.ctaLabel}>
-                                Add to Cart - {formatMoney(price * quantity, currency)}
+                                {activeAvailable
+                                    ? `Add to Cart - ${formatMoney(price * quantity, currency)}`
+                                    : 'Sold out - choose another size'}
                             </Text>
                         </TouchableOpacity>
                     </View>

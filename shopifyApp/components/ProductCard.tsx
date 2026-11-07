@@ -7,6 +7,7 @@ import { useRouter, usePathname } from 'expo-router';
 import { useState, memo } from 'react';
 import { logger } from '../utils/logger';
 import { resolveVariantId } from '@/utils/variantResolver';
+import { decideQuickAdd } from '@/utils/variantPricing';
 import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
 
 type ProductCardProps = {
@@ -50,7 +51,16 @@ function ProductCard({
 
     const handleAdd = async () => {
         try {
-            const resolvedVariantId = await resolveVariantId(id, variantId);
+            const decision = decideQuickAdd({ id, variantId, variants });
+            if (decision.action === 'sold_out') {
+                Alert.alert('Sold out', 'This product is currently sold out.');
+                return;
+            }
+            if (decision.action === 'choose') {
+                router.push({ pathname: '/(tabs)/product-details', params: { id, from: from || 'home', returnTo: pathname } } as any);
+                return;
+            }
+            const resolvedVariantId = await resolveVariantId(id, decision.variantId ?? variantId, variants as any);
             if (!resolvedVariantId) {
                 logger.error('[ProductCard] Unable to resolve variant ID', { id, title, variantId });
                 Alert.alert('Product Error', 'This product is missing required information. Please try again later.');

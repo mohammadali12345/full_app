@@ -38,10 +38,39 @@ export async function runPushRegistrationIfAllowed(options: {
   pushNotificationsEnabled: boolean | null;
 }): Promise<{ deviceId: string; expoToken: string } | null> {
   if (options.isLoggedIn && options.pushNotificationsEnabled === false) {
-    logger.debug("[Push] User opted out on server — skipping device registration");
+    // The phone may still be registered as a guest from before sign-in. Remove it so an opted-out
+    // customer gets no broadcasts at all (backend deletes the row because this account opted out).
+    logger.debug("[Push] User opted out on server — removing this device's registration");
+    try {
+      await disablePushRegistration();
+    } catch (err) {
+      logger.debug("[Push] Opt-out unregister skipped", err);
+    }
     return null;
   }
   return enablePushRegistration();
+}
+
+/**
+ * Android 8+: notifications are posted to a channel; Android 13+ needs one before the permission prompt.
+ * The backend sends to channelId "default" with high priority, so create it with high importance.
+ * Safe to call repeatedly (an existing channel keeps the user's own settings).
+ */
+export async function ensureAndroidNotificationChannel(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  try {
+    await Notifications.setNotificationChannelAsync("default", {
+      name: "Face Shine",
+      description: "Offers, new products and order updates",
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: "#7C3AED",
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+  } catch (err) {
+    logger.debug("[Push] Android channel setup failed", err);
+  }
 }
 
 export async function enablePushRegistration() {
@@ -57,6 +86,8 @@ export async function enablePushRegistration() {
       logger.debug("[Push] Skipping registration: simulator / non-device (real device required)");
       return null;
     }
+
+    await ensureAndroidNotificationChannel();
 
     const deviceId = await getOrCreateDeviceId();
     logger.debug("[Push] Registration started", {

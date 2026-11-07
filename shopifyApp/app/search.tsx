@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, usePathname } from 'expo-router';
+import { decideQuickAdd } from '@/utils/variantPricing';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { getRecentlyViewed, clearRecentlyViewed } from '@/hooks/useRecentlyViewed';
@@ -261,13 +262,17 @@ export default function SearchScreen() {
 
     const handleAddToCart = async (product: Product) => {
         try {
-            if (!product.availableForSale) {
-                Alert.alert('Out of Stock', 'This product is currently out of stock.');
+            const decision = decideQuickAdd(product as any);
+            if (decision.action === 'sold_out') {
+                Alert.alert('Sold out', 'This product is currently sold out.');
+                return;
+            }
+            if (decision.action === 'choose') {
+                router.push({ pathname: '/(tabs)/product-details', params: { id: product.id, from: 'search', returnTo: pathname } } as any);
                 return;
             }
 
-            let variantId =
-                product.variantId || product.variants?.[0]?.id;
+            let variantId = decision.variantId || product.variantId;
             let price = product.price;
             let imageUrl = product.image;
 
@@ -277,8 +282,9 @@ export default function SearchScreen() {
                     const res = await fetchProductById(product.id);
                     const fetched =
                         res?.data?.product ?? res?.product ?? null;
+                    const fetchedNodes = (fetched?.variants?.edges ?? []).map((e: any) => e?.node).filter(Boolean);
                     const fetchedVariant =
-                        fetched?.variants?.edges?.[0]?.node ?? null;
+                        fetchedNodes.find((n: any) => n?.availableForSale !== false) ?? null;
                     if (fetchedVariant?.id) {
                         variantId = fetchedVariant.id;
                         price = formatMoney(

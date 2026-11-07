@@ -1,5 +1,6 @@
 // app/api/shopify.ts
 
+import type { CartSummary } from "@/utils/cartPricing";
 import { apiFetch } from "./http";
 import { endpoints } from "@/config/endpoints";
 import { logger } from "@/utils/logger";
@@ -118,7 +119,8 @@ export const fetchProductsByHandle = async (handle: string) => {
 // ───────────────────────────────────────────────────────────
 export async function createShopifyCheckout(
     items: { variantId: string; quantity: number }[],
-    userEmail?: string | null // Optional: logged-in user's email for order matching
+    userEmail?: string | null, // Optional: logged-in user's email for order matching
+    discountCode?: string | null // Optional: Shopify decides at checkout whether it applies
 ) {
     const validItems = items
         .map((item) => ({
@@ -142,9 +144,23 @@ export async function createShopifyCheckout(
             body: JSON.stringify({ 
                 items: validItems,
                 ...(userEmail ? { userEmail } : {}),
+                ...(discountCode ? { discountCode } : {}),
             }),
         })
     ).then((res) => res.webUrl);
+}
+
+// ───────────────────────────────────────────────────────────
+// 🧾 Shopify-calculated bag summary (prices, discounts, availability)
+// ───────────────────────────────────────────────────────────
+export async function fetchCartSummary(
+    items: { variantId: string; quantity: number }[],
+    discountCode?: string | null
+): Promise<CartSummary> {
+    return apiFetch<CartSummary>(endpoints.shopify.cartSummary, {
+        method: "POST",
+        body: JSON.stringify({ items, ...(discountCode ? { discountCode } : {}) }),
+    });
 }
 
 // ───────────────────────────────────────────────────────────

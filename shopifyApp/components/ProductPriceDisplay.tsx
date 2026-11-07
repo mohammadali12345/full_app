@@ -5,7 +5,9 @@ import {
   productPriceTextStyles,
   type MoneyInput,
   type ProductPriceSize,
+  formatMoney,
 } from '@/utils/money';
+import { priceRangeOf } from '@/utils/variantPricing';
 
 type Props = MoneyInput & {
   size?: ProductPriceSize;
@@ -34,7 +36,19 @@ export function ProductPriceDisplay({
       }),
     [price, compareAtPrice, priceAmount, compareAtPriceAmount, currencyCode, variants]
   );
+  // Sizes with different prices: show "From <lowest in-stock price>" instead of one size's price.
+  const range = useMemo(() => (variants ? priceRangeOf({ variants }) : null), [variants]);
   const textStyles = productPriceTextStyles(size);
+  if (range?.varies) {
+    const from = `From ${formatMoney(range.min, range.currencyCode)}`;
+    return (
+      <View style={[{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' }, style]}>
+        <Text style={textStyles.current} accessibilityLabel={`Price from ${formatMoney(range.min, range.currencyCode)}`}>
+          {from}
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={[{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' }, style]}>

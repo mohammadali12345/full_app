@@ -12,13 +12,15 @@ export async function resolveVariantId(
   candidateId?: string | null,
   fallbackVariants?: VariantLike[]
 ): Promise<string | null> {
-  if (candidateId && isValidShopifyGID(candidateId)) {
+  const candidateFlag = fallbackVariants?.find((v) => v?.id === candidateId)?.availableForSale;
+  if (candidateId && isValidShopifyGID(candidateId) && candidateFlag !== false) {
     return candidateId;
   }
 
   if (fallbackVariants?.length) {
     const fallback = fallbackVariants.find(
-      (variant) => variant?.id && isValidShopifyGID(String(variant.id))
+      (variant) =>
+        variant?.id && isValidShopifyGID(String(variant.id)) && variant.availableForSale !== false
     );
     if (fallback?.id) {
       return String(fallback.id);
@@ -32,7 +34,7 @@ export async function resolveVariantId(
 
     for (const edge of variantEdges) {
       const variantId = edge?.node?.id;
-      if (variantId && isValidShopifyGID(variantId)) {
+      if (variantId && isValidShopifyGID(variantId) && edge?.node?.availableForSale !== false) {
         return variantId;
       }
     }

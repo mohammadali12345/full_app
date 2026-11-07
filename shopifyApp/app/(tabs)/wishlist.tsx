@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
+import { decideQuickAdd } from '@/utils/variantPricing';
 import { useAuth } from '@/hooks/useAuth';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
@@ -141,7 +142,16 @@ export default function WishlistScreen() {
                     ? productData.variants
                     : [];
 
-            const primaryVariant = variants[0];
+            const decision = decideQuickAdd({ ...productData, variants });
+            if (decision.action === 'sold_out') {
+                Alert.alert('Sold out', 'This product is currently sold out.');
+                return;
+            }
+            if (decision.action === 'choose') {
+                router.push({ pathname: '/(tabs)/product-details', params: { id: productData.id ?? item.productGid } } as any);
+                return;
+            }
+            const primaryVariant = variants.find((v: any) => v?.id === decision.variantId) ?? variants[0];
             const variantId = primaryVariant?.id;
 
             if (!variantId) {
@@ -150,6 +160,7 @@ export default function WishlistScreen() {
             }
 
             const price =
+                (decision.priceAmount != null ? formatMoney(decision.priceAmount, decision.currencyCode) : null) ||
                 item.price ||
                 formatMoney(
                     primaryVariant?.price?.amount ?? primaryVariant?.price,

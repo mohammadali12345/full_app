@@ -23,6 +23,7 @@ import BannerRow from '../../components/BannerRow';
 import { fetchAllCollectionProducts, fetchCategories as fetchCategoriesApi } from '@/api/shopify';
 import { HOME_PROMO_BANNERS } from '@/constants/homeBanners';
 import { logger } from '@/utils/logger';
+import { decideQuickAdd } from '@/utils/variantPricing';
 import { resolveVariantId } from '@/utils/variantResolver';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 import { ProductPriceDisplay } from '@/components/ProductPriceDisplay';
@@ -483,14 +484,20 @@ export default function HomeScreen() {
 
   const handleAddToCart = async (product: Product) => {
     try {
-      if (!product.availableForSale) {
-        Alert.alert('Out of Stock', 'This product is currently out of stock.');
+      const decision = decideQuickAdd(product);
+      if (decision.action === 'sold_out') {
+        Alert.alert('Sold out', 'This product is currently sold out.');
+        return;
+      }
+      if (decision.action === 'choose') {
+        // Sizes differ in price or the in-stock size is not in this list: let the customer choose.
+        router.push({ pathname: '/(tabs)/product-details', params: { id: product.id } } as any);
         return;
       }
 
       const variantId = await resolveVariantId(
         product.id,
-        product.variantId,
+        decision.variantId ?? product.variantId,
         product.variants
       );
 
@@ -509,7 +516,7 @@ export default function HomeScreen() {
       const cartItem = {
         id: product.id,
         title: product.title,
-        price: product.price,
+        price: decision.priceAmount != null ? formatMoney(decision.priceAmount, decision.currencyCode) : product.price,
         imageUrl: product.image,
         quantity: 1,
         variantId,

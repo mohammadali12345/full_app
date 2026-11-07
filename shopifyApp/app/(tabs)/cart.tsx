@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     View,
     Text,
@@ -11,6 +11,7 @@ import {
     ActivityIndicator,
     StyleSheet,
     Platform,
+    TextInput,
 } from 'react-native';
 import { FontAwesome } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -24,6 +25,8 @@ import { logger } from '@/utils/logger';
 import { HeaderBackButton } from '@/components/HeaderBackButton';
 import { APP_SCREEN_BACKGROUND } from '@/constants/appTheme';
 import { formatMoney, formatMoneyFromString, parseMoneyAmount } from '@/utils/money';
+import { useCartSummary } from '@/hooks/useCartSummary';
+import { localEstimate, summaryLineFor, unavailableIdsFromError } from '@/utils/cartPricing';
 
 const THUMB = 80;
 const PAD = 16;
@@ -125,15 +128,27 @@ export default function CartScreen() {
     const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
     const [webviewLoading, setWebviewLoading] = useState(false);
 
-    const totalPrice = cart.reduce(
-        (total, item) =>
-            total + parseFloat(item.price.replace('$', '')) * item.quantity,
-        0
-    );
+    const [codeInput, setCodeInput] = useState('');
+    const [appliedCode, setAppliedCode] = useState<string | null>(null);
+    // Lines refused by checkout (422 ITEMS_UNAVAILABLE) before the next Shopify summary arrives.
+    const [refusedIds, setRefusedIds] = useState<string[]>([]);
+    const { summary, loading: summaryLoading, failed: summaryFailed } = useCartSummary(cart, appliedCode);
+
+    const unavailableIds = useMemo(() => {
+        const ids = new Set<string>(refusedIds);
+        for (const id of summary?.unavailableVariantIds ?? []) ids.add(id);
+        return ids;
+    }, [refusedIds, summary]);
+    const unavailableInBag = cart.filter((item) => unavailableIds.has(item.variantId));
+    const fallbackTotal = localEstimate(cart);
 
     const handleCheckout = async () => {
         if (cart.length === 0) {
             Alert.alert('Cart is empty', 'Add some items to your cart first');
+            return;
+        }
+        if (unavailableInBag.length) {
+            Alert.alert('Some items are sold out', 'Remove the items marked "No longer available" to continue.');
             return;
         }
 
@@ -200,9 +215,20 @@ export default function CartScreen() {
 
             // Pass user email if logged in, so webhook can match order to user even if different email used in checkout
             const userEmail = user?.email || null;
-            const url = await createShopifyCheckout(lineItems, userEmail);
+            const code = summary?.discountCode?.applicable ? summary.discountCode.code : appliedCode;
+            const url = await createShopifyCheckout(lineItems, userEmail, code);
             setCheckoutUrl(url);
         } catch (err: any) {
+            const refused = unavailableIdsFromError(err);
+            if (refused) {
+                setRefusedIds(refused);
+                const names = cart.filter((i) => refused.includes(i.variantId)).map((i) => `• ${i.title}`);
+                Alert.alert(
+                    'Some items are sold out',
+                    `${names.length ? names.join('\n') + '\n\n' : ''}Remove the items marked "No longer available" to continue.`
+                );
+                return;
+            }
             logger.error('Checkout error:', err);
 
             // Check for specific error types
@@ -414,8 +440,13 @@ export default function CartScreen() {
                 {cart.length === 0 ? (
                     <EmptyCart onShop={() => router.push('/(tabs)/categories')} />
                 ) : (
-                    cart.map((item) => (
-                        <View key={item.variantId} style={cs.card}>
+                    cart.map((item) => {
+                        const unavailable = unavailableIds.has(item.variantId);
+                        const sLine = summaryLineFor(summary, item.variantId);
+                        const unit = sLine ? parseMoneyAmount(sLine.unitPrice) : parseMoneyAmount(item.price);
+                        const lineTotal = sLine ? parseMoneyAmount(sLine.lineTotal) : unit * item.quantity;
+                        return (
+                        <View key={item.variantId} style={[cs.card, unavailable && { opacity: 0.6, borderColor: '#DC2626', borderWidth: 1 }]}>
                             <TouchableOpacity
                                 onPress={() => removeFromCart(item.variantId)}
                                 style={cs.removeBtn}
@@ -441,8 +472,13 @@ export default function CartScreen() {
                                         {item.title}
                                     </Text>
                                     <Text style={cs.priceEach}>
-                                        {formatMoneyFromString(item.price)} each
+                                        {sLine ? formatMoney(unit, summary?.currencyCode) : formatMoneyFromString(item.price)} each
                                     </Text>
+                                    {unavailable ? (
+                                        <Text style={{ color: '#DC2626', fontWeight: '700', marginTop: 4 }} accessibilityRole="alert">
+                                            No longer available - please remove
+                                        </Text>
+                                    ) : null}
                                 </View>
                             </View>
 
@@ -471,27 +507,88 @@ export default function CartScreen() {
 
                                 <Text
                                     style={cs.lineTotal}
-                                    accessibilityLabel={`Line total: ${formatMoney(parseMoneyAmount(item.price) * item.quantity)}`}
+                                    accessibilityLabel={`Line total: ${formatMoney(lineTotal, summary?.currencyCode)}`}
                                 >
-                                    {formatMoney(parseMoneyAmount(item.price) * item.quantity)}
+                                    {formatMoney(lineTotal, summary?.currencyCode)}
                                 </Text>
                             </View>
                         </View>
-                    ))
+                        );
+                    })
                 )}
             </ScrollView>
 
             {cart.length > 0 && (
                 <View style={cs.footer}>
-                    <View style={cs.totalRow}>
-                        <Text style={cs.totalLabel}>Total:</Text>
-                        <Text style={cs.totalAmt}>{formatMoney(totalPrice)}</Text>
+                    <View style={{ flexDirection: 'row', marginBottom: 10 }}>
+                        <TextInput
+                            value={codeInput}
+                            onChangeText={setCodeInput}
+                            placeholder="Discount code"
+                            autoCapitalize="characters"
+                            autoCorrect={false}
+                            maxLength={64}
+                            style={{ flex: 1, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginRight: 8 }}
+                            accessibilityLabel="Discount code"
+                        />
+                        <TouchableOpacity
+                            onPress={() => setAppliedCode(codeInput.trim() ? codeInput.trim() : null)}
+                            style={{ paddingHorizontal: 16, justifyContent: 'center', borderRadius: 10, backgroundColor: '#111' }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Apply discount code"
+                        >
+                            <Text style={{ color: '#fff', fontWeight: '700' }}>Apply</Text>
+                        </TouchableOpacity>
                     </View>
+                    {summary?.discountCode ? (
+                        <Text style={{ marginBottom: 8, color: summary.discountCode.applicable ? '#047857' : '#B45309' }}>
+                            {summary.discountCode.applicable
+                                ? `Code ${summary.discountCode.code} applied`
+                                : `Code ${summary.discountCode.code} does not apply to these items (Shopify checks it again at checkout)`}
+                        </Text>
+                    ) : null}
+
+                    {summary ? (
+                        <>
+                            <View style={[cs.totalRow, { marginBottom: 4 }]}>
+                                <Text style={{ color: '#374151' }}>Subtotal</Text>
+                                <Text style={{ color: '#374151' }}>{formatMoney(parseMoneyAmount(summary.subtotal), summary.currencyCode)}</Text>
+                            </View>
+                            {summary.discounts.map((d) => (
+                                <View key={d.label} style={[cs.totalRow, { marginBottom: 4 }]}>
+                                    <Text style={{ color: '#047857' }}>{d.label}</Text>
+                                    <Text style={{ color: '#047857' }}>-{formatMoney(parseMoneyAmount(d.amount), summary.currencyCode)}</Text>
+                                </View>
+                            ))}
+                        </>
+                    ) : null}
+                    <View style={cs.totalRow}>
+                        <Text style={cs.totalLabel}>{summary ? 'Total' : 'Estimated total'}:</Text>
+                        {summaryLoading && !summary ? (
+                            <ActivityIndicator size="small" color="#000" />
+                        ) : (
+                            <Text style={cs.totalAmt}>
+                                {summary
+                                    ? formatMoney(parseMoneyAmount(summary.total), summary.currencyCode)
+                                    : formatMoney(fallbackTotal)}
+                            </Text>
+                        )}
+                    </View>
+                    <Text style={{ color: '#6B7280', fontSize: 12, marginBottom: 10 }}>
+                        {summaryFailed
+                            ? 'Could not reach Shopify for live prices. The final total is confirmed at checkout.'
+                            : summary?.checkoutNote ?? 'Shipping, taxes and free-shipping offers are calculated at checkout.'}
+                    </Text>
+                    {unavailableInBag.length ? (
+                        <Text style={{ color: '#DC2626', fontWeight: '600', marginBottom: 8 }}>
+                            Remove {unavailableInBag.length === 1 ? 'the sold-out item' : `the ${unavailableInBag.length} sold-out items`} to continue.
+                        </Text>
+                    ) : null}
 
                     <TouchableOpacity
                         onPress={handleCheckout}
-                        disabled={checkoutLoading}
-                        style={[cs.checkout, checkoutLoading && cs.checkoutDisabled]}
+                        disabled={checkoutLoading || unavailableInBag.length > 0}
+                        style={[cs.checkout, (checkoutLoading || unavailableInBag.length > 0) && cs.checkoutDisabled]}
                         accessibilityLabel={checkoutLoading ? 'Processing checkout' : 'Proceed to checkout'}
                         accessibilityRole="button"
                         accessibilityState={{ disabled: checkoutLoading }}
