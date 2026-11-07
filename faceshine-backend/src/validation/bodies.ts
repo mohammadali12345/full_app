@@ -116,8 +116,23 @@ const checkoutLineItem = z.object({
 });
 
 /** POST /shopify/checkout */
+/** Optional Shopify discount code typed by the customer; Shopify decides whether it applies. */
+const discountCodeField = z
+    .string()
+    .trim()
+    .max(64)
+    .nullish()
+    .transform((v) => (v == null || v === "" ? null : v));
+
+/** POST /shopify/cart/summary: Shopify-calculated prices, discounts and availability for the bag. */
+export const shopifyCartSummaryBody = z.object({
+    items: z.array(checkoutLineItem).min(1).max(100),
+    discountCode: discountCodeField,
+});
+
 export const shopifyCheckoutBody = z.object({
     items: z.array(checkoutLineItem).min(1).max(100),
+    discountCode: discountCodeField,
     userEmail: z
         .string()
         .trim()
@@ -150,6 +165,11 @@ export const adminPushTestBody = z.union([
     }),
 ]);
 export type AdminPushTestBody = z.infer<typeof adminPushTestBody>;
+
+/** POST /admin/push/test/receipt */
+export const adminPushReceiptBody = z.object({
+    ticketId: z.string().trim().min(1).max(100),
+});
 
 /** POST /admin/app-users/giveaway/draw */
 export const adminGiveawayDrawBody = z.object({

@@ -1,8 +1,10 @@
 import { Router } from "express";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { sendPush, type ExpoPushTicket } from "../lib/push";
+import { checkBroadcastReceipts, historyRow, type BroadcastTicket } from "../lib/pushHistory";
 import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { adminPushBroadcastBody } from "../validation/bodies";
@@ -705,60 +707,112 @@ r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody),
     devInfo(`[admin.push/broadcast] Sending to ${expoTokens.length} registered devices`);
 
     const chunkSize = 90;
-    const results: any[] = [];
     let successCount = 0;
     let errorCount = 0;
+    // Ticket ids (with the device row id, never the token) so delivery receipts can be checked later.
+    const tickets: BroadcastTicket[] = [];
+    const ticketErrors: Record<string, number> = {};
+    let removedDeadTokens = 0;
 
     for (let i = 0; i < selectedTokens.length; i += chunkSize) {
         const selectedBatch = selectedTokens.slice(i, i + chunkSize);
         const batch = selectedBatch.map((t) => t.expoToken);
         try {
             const resPush = await sendPush(batch, { title, body, data: payloadData });
-            results.push(resPush);
-            const tickets: ExpoPushTicket[] = Array.isArray(resPush.data) ? resPush.data : [];
-            if (tickets.length === 0) {
+            const batchTickets: ExpoPushTicket[] = Array.isArray(resPush.data) ? resPush.data : [];
+            if (batchTickets.length === 0) {
                 errorCount += batch.length;
+                ticketErrors.NoTicket = (ticketErrors.NoTicket ?? 0) + batch.length;
             } else {
-                for (let j = 0; j < tickets.length; j += 1) {
-                    const t = tickets[j];
+                for (let j = 0; j < batchTickets.length; j += 1) {
+                    const t = batchTickets[j];
+                    const device = selectedBatch[j];
                     if (t?.status === "ok") {
                         successCount++;
+                        if (device) tickets.push({ id: t.id, deviceId: device.id, platform: device.platform });
                         continue;
                     }
                     errorCount++;
-                    const failedToken = selectedBatch[j];
-                    const expoError = t?.details?.error;
-                    if (failedToken && expoError === "DeviceNotRegistered") {
-                        await prisma.deviceToken.deleteMany({
-                            where: { expoToken: failedToken.expoToken },
-                        });
+                    const expoError = (t?.status === "error" && t.details?.error) || "Unknown";
+                    ticketErrors[expoError] = (ticketErrors[expoError] ?? 0) + 1;
+                    if (device && expoError === "DeviceNotRegistered") {
+                        const del = await prisma.deviceToken.deleteMany({ where: { id: device.id } });
+                        removedDeadTokens += del.count;
                     }
                 }
-                if (tickets.length < batch.length) {
-                    errorCount += batch.length - tickets.length;
+                if (batchTickets.length < batch.length) {
+                    errorCount += batch.length - batchTickets.length;
+                    ticketErrors.NoTicket = (ticketErrors.NoTicket ?? 0) + batch.length - batchTickets.length;
                 }
             }
         } catch (e) {
-            results.push({ error: (e as Error).message, batchSize: batch.length });
+            safeError("[admin.push/broadcast] batch failed", e);
             errorCount += batch.length;
+            ticketErrors.RequestFailed = (ticketErrors.RequestFailed ?? 0) + batch.length;
         }
     }
 
-    devInfo(
-        `[admin.push/broadcast] done: ${successCount} delivered, ${errorCount} failed (check response.results for Expo ticket errors)`
-    );
+    opInfo("[admin.push/broadcast] done", {
+        accepted: successCount,
+        failed: errorCount,
+        total: expoTokens.length,
+        ticketErrors,
+        removedDeadTokens,
+    });
 
+    let historyId: string | null = null;
+    try {
+        const row = await prisma.pushNotification.create({
+            data: {
+                title,
+                body,
+                data: { payload: payloadData, tickets, ticketErrors, removedDeadTokens } as Prisma.InputJsonValue,
+                sentCount: successCount,
+                failedCount: errorCount,
+                totalCount: expoTokens.length,
+                sentBy: (req as { userId?: string }).userId ?? null,
+            },
+            select: { id: true },
+        });
+        historyId = row.id;
+    } catch (historyErr) {
+        safeError("[admin.push/broadcast] history save failed", historyErr);
+    }
+
+    // "sent" = accepted by Expo (tickets ok). Delivery to Apple/Google is known only from receipts.
     res.json({
+        id: historyId,
         sent: successCount,
         failed: errorCount,
         total: expoTokens.length,
-        results,
+        ticketErrors,
+        removedDeadTokens,
+        note: "Accepted by Expo. Check delivery receipts after about 15 minutes.",
     });
 });
 
-/** Push: history placeholder (no PushNotification model yet) */
-r.get("/push/history", auth, adminOnly, async (_req, res) => {
-    res.json([]);
+/** Push: broadcast history, newest first (fields kept compatible with the admin table). */
+r.get("/push/history", auth, adminOnly, async (req, res) => {
+    try {
+        const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10) || 50));
+        const rows = await prisma.pushNotification.findMany({ orderBy: { createdAt: "desc" }, take: limit });
+        res.json(rows.map(historyRow));
+    } catch (err) {
+        safeError("[admin.push/history] failed", err);
+        res.status(500).json({ error: "Failed to load push history" });
+    }
+});
+
+/** Push: check Expo delivery receipts for one broadcast; removes devices Apple/Google report as gone. */
+r.post("/push/history/:id/receipts", auth, adminOnly, async (req, res) => {
+    try {
+        const result = await checkBroadcastReceipts(String(req.params.id));
+        if (!result) return res.status(404).json({ error: "Broadcast not found" });
+        res.json(result);
+    } catch (err) {
+        safeError("[admin.push/receipts] failed", err);
+        res.status(502).json({ error: "Could not fetch delivery receipts from Expo. Try again later." });
+    }
 });
 
 /** Orders list (derived from loyaltyPoint "order_paid") */

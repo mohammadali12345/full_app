@@ -101,3 +101,18 @@ model GiveawayDraw {
   winnerCount   Int
   winners       Json
 }
+
+/// Admin broadcast history. The table already exists in production (migration
+/// 20260222184609_add_push_notification_history); this model only maps it, no migration needed.
+/// `data` holds the payload, Expo ticket ids (never device tokens) and the last receipt check.
+model PushNotification {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  data        Json?
+  sentCount   Int      @default(0)
+  failedCount Int      @default(0)
+  totalCount  Int
+  sentBy      String?
+  createdAt   DateTime @default(now())
+}

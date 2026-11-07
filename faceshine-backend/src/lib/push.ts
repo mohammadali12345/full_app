@@ -22,6 +22,10 @@ export async function sendPush(
     const messages = expoTokens.map((to) => ({
         to,
         sound: "default" as const,
+        // Android: deliver promptly (normal priority can be held back by Doze) on the app's
+        // "default" channel. Devices without that channel fall back to Android's default channel.
+        priority: "high" as const,
+        channelId: "default",
         title: payload.title,
         body: payload.body,
         data: payload.data,
@@ -73,4 +77,47 @@ export async function sendPush(
     });
 
     return json ?? {};
+}
+
+/** Expo push receipt for one ticket (available ~15 min after sending, kept for 24 h). */
+export type ExpoPushReceipt =
+    | { status: "ok" }
+    | { status: "error"; message?: string; details?: { error?: string; [k: string]: unknown } };
+
+/**
+ * Looks up delivery receipts for ticket ids. A receipt "ok" means Apple/Google accepted the message
+ * for delivery; it does not prove the notification was shown on the device. Ids without a receipt
+ * yet are simply absent from the result.
+ */
+export async function getPushReceipts(ticketIds: string[]): Promise<Record<string, ExpoPushReceipt>> {
+    const ids = [...new Set(ticketIds.filter((id) => typeof id === "string" && id.length > 0))];
+    const out: Record<string, ExpoPushReceipt> = {};
+    const headers: Record<string, string> = {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+    };
+    const token = process.env.EXPO_ACCESS_TOKEN?.trim();
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    for (let i = 0; i < ids.length; i += 300) {
+        const chunk = ids.slice(i, i + 300);
+        const res = await fetch("https://exp.host/--/api/v2/push/getReceipts", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ ids: chunk }),
+        });
+        const text = await res.text();
+        if (!res.ok) {
+            safeError("[push] receipts_http_error", { status: res.status, body: text?.slice(0, 300) });
+            throw new Error(`Expo receipts HTTP ${res.status}`);
+        }
+        const json = text ? (JSON.parse(text) as { data?: Record<string, ExpoPushReceipt> }) : {};
+        Object.assign(out, json.data ?? {});
+    }
+    opInfo("[push] receipts", {
+        requested: ids.length,
+        received: Object.keys(out).length,
+        ok: Object.values(out).filter((r) => r.status === "ok").length,
+    });
+    return out;
 }

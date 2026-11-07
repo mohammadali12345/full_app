@@ -3,10 +3,10 @@ import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { validateBody } from "../middleware/validateBody";
-import { sendPush, type ExpoPushTicket } from "../lib/push";
+import { getPushReceipts, sendPush, type ExpoPushTicket } from "../lib/push";
 import { isEligibleAppUser } from "../lib/appUsers";
 import { opInfo, safeError } from "../lib/runtimeGuard";
-import { adminPushTestBody, type AdminPushTestBody } from "../validation/bodies";
+import { adminPushReceiptBody, adminPushTestBody, type AdminPushTestBody } from "../validation/bodies";
 
 /**
  * POST /admin/push/test — one test notification to ONE customer's single registered device.
@@ -148,6 +148,41 @@ r.post("/push/test", auth, adminOnly, validateBody(adminPushTestBody), async (re
   } catch (e) {
     safeError("[admin.push/test] failed", e);
     return res.status(500).json({ sent: false, error: "internal_error", message: "Test notification failed. Nothing was sent." });
+  }
+});
+
+/**
+ * POST /admin/push/test/receipt — delivery receipt for one test ticket.
+ * "ok" = Apple/Google accepted the message for delivery (not proof it was displayed).
+ */
+r.post("/push/test/receipt", auth, adminOnly, validateBody(adminPushReceiptBody), async (req: Request, res: Response) => {
+  const { ticketId } = req.body as { ticketId: string };
+  try {
+    const receipts = await getPushReceipts([ticketId]);
+    const rc = receipts[ticketId];
+    if (!rc) {
+      return res.json({
+        ticketId,
+        status: "pending",
+        message: "No receipt yet. Expo publishes receipts within about 15 minutes and keeps them for 24 hours.",
+      });
+    }
+    if (rc.status === "ok") {
+      return res.json({
+        ticketId,
+        status: "ok",
+        message: "Accepted by Apple/Google for delivery. Whether it appeared depends on the phone (notification settings, Focus/Do Not Disturb, battery saver).",
+      });
+    }
+    return res.json({
+      ticketId,
+      status: "error",
+      error: rc.details?.error ?? null,
+      message: rc.message ?? "Delivery failed.",
+    });
+  } catch (e) {
+    safeError("[admin.push/test/receipt] failed", e);
+    return res.status(502).json({ error: "Could not fetch the receipt from Expo. Try again later." });
   }
 });
 

@@ -1,7 +1,8 @@
 import { Router, type Response } from "express";
 import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
-import { collectionFiltersBody, shopifyCheckoutBody } from "../validation/bodies";
+import { collectionFiltersBody, shopifyCartSummaryBody, shopifyCheckoutBody } from "../validation/bodies";
+import { CART_SUMMARY_FIELDS, summarizeShopifyCart } from "../lib/cartSummary";
 import { devInfo, safeError } from "../lib/runtimeGuard";
 import { COMPACT_LISTING_VARIANT_FIELDS, LISTING_VARIANT_FIELDS, summarizeAvailability } from "../lib/productAvailability";
 import { TtlCache } from "../lib/ttlCache";
@@ -22,6 +23,9 @@ const r = Router();
 /** /shopify/categories walks every collection with up to 10 variants per product; cache it briefly
  * (stock changes show within 2 minutes). */
 const categoriesCache = new TtlCache<unknown[]>(2 * 60 * 1000, 20);
+
+/** Identical bag summaries within 30 s reuse the result instead of creating another Shopify cart. */
+const cartSummaryCache = new TtlCache<unknown>(30 * 1000, 500);
 
 const upstreamFail = (res: Response, e: any) =>
   res.status(502).json({ message: "Shopify upstream failed", error: String(e) });
@@ -838,10 +842,70 @@ async function findUnavailableVariants(variantIds: string[]): Promise<string[]> 
   }
 }
 
+/**
+ * POST /shopify/cart/summary — Shopify-calculated subtotal, discounts and total for the bag, plus
+ * which variants can no longer be bought. Creates a Storefront cart (not an order) so Shopify applies
+ * its own automatic discounts and the optional code. Shipping and taxes are left to checkout.
+ */
+r.post("/cart/summary", validateBody(shopifyCartSummaryBody), async (req, res) => {
+  const { items, discountCode } = req.body as {
+    items: { variantId: string; quantity: number }[];
+    discountCode: string | null;
+  };
+  const merged = new Map<string, number>();
+  for (const it of items) {
+    const id = String(it.variantId);
+    if (!id.startsWith("gid://shopify/ProductVariant/")) continue;
+    merged.set(id, (merged.get(id) ?? 0) + (Number(it.quantity) || 1));
+  }
+  if (!merged.size) return res.status(400).json({ message: "Valid Shopify variant IDs are required." });
+
+  const cacheKey = JSON.stringify([[...merged.entries()].sort(), discountCode?.toLowerCase() ?? null]);
+  const cached = cartSummaryCache.get(cacheKey);
+  if (cached) return res.json(cached);
+
+  try {
+    const unavailable = await findUnavailableVariants([...merged.keys()]);
+    const lines = [...merged.entries()]
+      .filter(([id]) => !unavailable.includes(id))
+      .map(([merchandiseId, quantity]) => ({ merchandiseId, quantity }));
+
+    let cart: any = null;
+    const warnings: string[] = [];
+    if (lines.length) {
+      const result = await sf<any>(
+        `mutation CartSummary($lines: [CartLineInput!]!, $discountCodes: [String!]) {
+          cartCreate(input: { lines: $lines, discountCodes: $discountCodes }) {
+            cart { ${CART_SUMMARY_FIELDS} }
+            userErrors { field message }
+            warnings { code message }
+          }
+        }`,
+        { lines, discountCodes: discountCode ? [discountCode] : [] }
+      );
+      const payload = result?.cartCreate;
+      for (const e of payload?.userErrors ?? []) if (e?.message) warnings.push(String(e.message));
+      for (const w of payload?.warnings ?? []) if (w?.message) warnings.push(String(w.message));
+      cart = payload?.cart ?? null;
+      if (!cart) {
+        safeError("[shopify.cart/summary] no cart", new Error(warnings.join("; ").slice(0, 200)));
+        return res.status(502).json({ message: "Could not calculate the bag total. Prices are confirmed at checkout." });
+      }
+    }
+    const summary = summarizeShopifyCart(cart, unavailable, discountCode, warnings);
+    cartSummaryCache.set(cacheKey, summary);
+    return res.json(summary);
+  } catch (e) {
+    safeError("[shopify.cart/summary] failed", e);
+    return res.status(502).json({ message: "Could not calculate the bag total. Prices are confirmed at checkout." });
+  }
+});
+
 r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
-  const { items, userEmail: bodyUserEmail } = req.body as {
+  const { items, userEmail: bodyUserEmail, discountCode } = req.body as {
     items: { variantId: string; quantity: number }[];
     userEmail: string | null;
+    discountCode?: string | null;
   };
   const authUserId = (req as { userId?: string }).userId;
 
@@ -903,8 +967,8 @@ r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
       });
     }
 
-    const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!, $attributes: [AttributeInput!]) {
-      cartCreate(input: { lines: $lines, attributes: $attributes }) {
+    const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!, $attributes: [AttributeInput!], $discountCodes: [String!]) {
+      cartCreate(input: { lines: $lines, attributes: $attributes, discountCodes: $discountCodes }) {
         cart {
           id
           checkoutUrl
@@ -921,7 +985,7 @@ r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
         cart?: { id?: string | null; checkoutUrl?: string | null } | null;
         userErrors?: Array<{ field?: string[] | null; message: string }>;
       } | null;
-    }>(createCartMutation, { lines, attributes });
+    }>(createCartMutation, { lines, attributes, discountCodes: discountCode ? [discountCode] : [] });
 
     const cartCreate = result?.cartCreate;
     if (!cartCreate) {

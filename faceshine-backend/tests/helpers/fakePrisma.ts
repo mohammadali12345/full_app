@@ -18,6 +18,7 @@ function matches(row: Row, where: Row = {}): boolean {
           : v === cond.equals;
       }
       if ("not" in cond) return v !== cond.not;
+      if ("in" in cond) return (cond.in as unknown[]).includes(v);
       if ("gte" in cond) return v >= cond.gte;
       if ("lt" in cond) return v < cond.lt;
       if (k === "user") return matches(row.__user?.() ?? {}, cond);
@@ -126,9 +127,17 @@ export function createFakePrisma() {
     },
     pushNotification: {
       create: async ({ data }: any) => {
-        const row = { id: id(), createdAt: new Date(), ...data };
+        const row = { id: id(), createdAt: new Date(), sentCount: 0, failedCount: 0, sentBy: null, data: null, ...data };
         db.pushNotifications.push(row);
         return row;
+      },
+      findMany: async ({ take }: any = {}) =>
+        [...db.pushNotifications].sort((a, b) => b.createdAt - a.createdAt).slice(0, take ?? undefined),
+      findUnique: async ({ where }: any) => db.pushNotifications.find((r) => r.id === where.id) ?? null,
+      update: async ({ where, data }: any) => {
+        const row = db.pushNotifications.find((r) => r.id === where.id);
+        if (!row) throw new Error("not found");
+        return Object.assign(row, data);
       },
     },
     wishlistItem: {
