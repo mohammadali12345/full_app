@@ -15,6 +15,24 @@ interface PushNotification {
   category?: string;
   delivered?: number;
   opened?: number;
+  /** Accepted by Expo (tickets ok) / failed / devices targeted. */
+  acceptedCount?: number;
+  failedCount?: number;
+  totalCount?: number;
+  ticketErrors?: Record<string, number>;
+  /** Last delivery-receipt check: "delivered" = accepted by Apple/Google. */
+  receipts?: {
+    checkedAt: string;
+    deliveredToProvider: number;
+    pending: number;
+    errors: Record<string, number>;
+    removedDeadTokens: number;
+  } | null;
+}
+
+function describeErrors(errors?: Record<string, number>) {
+  const parts = Object.entries(errors ?? {}).map(([code, n]) => `${code} ${n}`);
+  return parts.length ? parts.join(", ") : "";
 }
 
 interface NotificationTemplate {
@@ -413,11 +431,18 @@ export default function Push() {
         console.log("[Push][product] validated payload", data);
       }
 
-      await api.post("/admin/push/broadcast", {
+      const sendRes = await api.post<{
+        sent?: number;
+        failed?: number;
+        total?: number;
+        ticketErrors?: Record<string, number>;
+        message?: string;
+      }>("/admin/push/broadcast", {
         title,
         body: message,
         data,
       });
+      const outcome = sendRes.data ?? {};
 
       // Reset form
       setTitle("");
@@ -434,7 +459,15 @@ export default function Push() {
 
       await loadNotifications();
 
-      alert("Notification sent successfully!");
+      // Expo accepting a message is not delivery: receipts (History, after ~15 min) show what Apple/Google accepted.
+      const errs = describeErrors(outcome.ticketErrors);
+      alert(
+        outcome.total
+          ? `Accepted by Expo for ${outcome.sent ?? 0} of ${outcome.total} devices.` +
+              (outcome.failed ? ` Failed: ${outcome.failed}${errs ? ` (${errs})` : ""}.` : "") +
+              " Use \"Check delivery\" in the history below after about 15 minutes."
+          : outcome.message || "No devices are registered."
+      );
     } catch (error) {
       console.error("Failed to send notification:", error);
       const backendError = (error as any)?.response?.data;
@@ -1021,7 +1054,9 @@ export default function Push() {
                     {new Date(notification.sentAt).toLocaleDateString()}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {notification.delivered || 'N/A'}
+                    {notification.receipts
+                      ? `${notification.receipts.deliveredToProvider}/${notification.totalCount ?? "?"}`
+                      : 'Not checked'}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     {notification.opened || 'N/A'}
@@ -1035,10 +1070,36 @@ export default function Push() {
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`px-2 py-1 rounded-full text-sm font-medium ${notification.success
                       ? 'bg-green-100 text-green-800'
-                      : 'bg-red-100 text-red-800'
+                      : 'bg-amber-100 text-amber-800'
                       }`}>
-                      {notification.success ? 'Delivered' : 'Failed'}
+                      {notification.totalCount != null
+                        ? `Accepted ${notification.acceptedCount ?? 0}/${notification.totalCount}`
+                        : notification.success ? 'Sent' : 'Failed'}
                     </span>
+                    {notification.receipts ? (
+                      <div className="text-xs text-gray-600 mt-1">
+                        Delivered to Apple/Google: {notification.receipts.deliveredToProvider}
+                        {notification.receipts.pending ? `, pending ${notification.receipts.pending}` : ""}
+                        {describeErrors(notification.receipts.errors) ? `, failed: ${describeErrors(notification.receipts.errors)}` : ""}
+                        {notification.receipts.removedDeadTokens ? `, removed ${notification.receipts.removedDeadTokens} uninstalled` : ""}
+                      </div>
+                    ) : null}
+                    {notification.totalCount != null && (
+                      <button
+                        type="button"
+                        className="mt-1 text-xs text-blue-700 underline"
+                        onClick={async () => {
+                          try {
+                            await api.post(`/admin/push/history/${notification.id}/receipts`, {});
+                            await loadNotifications();
+                          } catch {
+                            alert("Could not fetch delivery receipts. Try again in a few minutes.");
+                          }
+                        }}
+                      >
+                        Check delivery
+                      </button>
+                    )}
                     {notification.error && (
                       <div className="text-xs text-red-600 mt-1">{notification.error}</div>
                     )}

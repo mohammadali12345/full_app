@@ -47,6 +47,20 @@ export default function PushTestSend() {
   const [body, setBody] = useState("This is a test notification from the Face Shine admin.");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<SendResult | null>(null);
+    const [receipt, setReceipt] = useState<{ status: string; message?: string; error?: string | null } | null>(null);
+    const [checkingReceipt, setCheckingReceipt] = useState(false);
+
+    const checkReceipt = async (ticketId: string) => {
+        setCheckingReceipt(true);
+        try {
+            const res = await api.post("/admin/push/test/receipt", { ticketId });
+            setReceipt(res.data);
+        } catch (e) {
+            setReceipt({ status: "error", message: errorText(e).message });
+        } finally {
+            setCheckingReceipt(false);
+        }
+    };
 
   const normalized = email.trim().toLowerCase();
   const checkIsCurrent = check !== null && checkedEmail === normalized;
@@ -90,6 +104,7 @@ export default function PushTestSend() {
     if (!ok) return;
     setSending(true);
     setResult(null);
+    setReceipt(null);
     try {
       const res = await api.post<SendResult>("/admin/push/test", {
         email: normalized,
@@ -230,6 +245,25 @@ export default function PushTestSend() {
             </p>
           )}
           {result.note && <p className="mt-1 opacity-80">{result.note}</p>}
+          {result.ticket?.status === "ok" && (
+            <div className="mt-2">
+              <button
+                type="button"
+                onClick={() => result.ticket?.status === "ok" && checkReceipt(result.ticket.id)}
+                disabled={checkingReceipt}
+                className="min-h-[36px] px-3 py-1 border border-current rounded-lg disabled:opacity-50"
+              >
+                {checkingReceipt ? "Checking..." : "Check delivery receipt"}
+              </button>
+              {receipt && (
+                <p className="mt-1">
+                  Receipt: <code>{receipt.status}</code>
+                  {receipt.error ? <> · <code>{receipt.error}</code></> : null}
+                  {receipt.message ? <> · {receipt.message}</> : null}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
