@@ -131,6 +131,9 @@ export function createFakePrisma() {
         return row;
       },
     },
+    wishlistItem: {
+      findMany: async ({ where }: any) => db.wishlist.filter((w) => matches(w, where)),
+    },
     session: {
       findUnique: async ({ where }: any) => db.sessions.find((s) => matches(s, where)) ?? null,
       deleteMany: async ({ where }: any) => {

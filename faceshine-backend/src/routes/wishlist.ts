@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { sf } from "../lib/shopify";
+import { safeError } from "../lib/runtimeGuard";
+import { LISTING_VARIANT_FIELDS, summarizeAvailability } from "../lib/productAvailability";
 import { validateBody } from "../middleware/validateBody";
 import { wishlistRemoveBody, wishlistSyncBody, wishlistUpsertBody } from "../validation/bodies";
 
@@ -14,6 +16,35 @@ function normalizeProductGid(gid: string): string {
   if (t.startsWith("gid://")) return t;
   if (/^\d+$/.test(t)) return `gid://shopify/Product/${t}`;
   return t;
+}
+
+async function fetchWishlistProducts(gids: string[]): Promise<Map<string, any>> {
+  const out = new Map<string, any>();
+  const ids = [...new Set(gids.filter((g) => g.startsWith("gid://shopify/Product/")))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    try {
+      const data = await sf<{ nodes: any[] }>(
+        `query WishlistProducts($ids: [ID!]!) {
+          nodes(ids: $ids) {
+            ... on Product {
+              id
+              title
+              handle
+              availableForSale
+              images(first: 1) { edges { node { url } } }
+              ${LISTING_VARIANT_FIELDS}
+            }
+          }
+        }`,
+        { ids: batch }
+      );
+      for (const n of data.nodes ?? []) if (n?.id) out.set(n.id, n);
+    } catch (err) {
+      safeError("[wishlist] product batch fetch failed", err);
+    }
+  }
+  return out;
 }
 
 // Get user's wishlist
@@ -30,77 +61,37 @@ r.get("/", auth, async (req: Request, res: Response) => {
       orderBy: { addedAt: 'desc' }
     });
 
-    // Fetch product details from Shopify for each wishlist item
-    const productsWithDetails = await Promise.all(
-      wishlistItems.map(async (item) => {
-        try {
-          const query = `
-            query GetProduct($id: ID!) {
-              product(id: $id) {
-                id
-                title
-                handle
-                images(first: 3) {
-                  edges {
-                    node {
-                      id
-                      url
-                      altText
-                    }
-                  }
-                }
-                variants(first: 1) {
-                  edges {
-                    node {
-                      id
-                      price {
-                        amount
-                        currencyCode
-                      }
-                      availableForSale
-                    }
-                  }
-                }
-                priceRange {
-                  minVariantPrice {
-                    amount
-                    currencyCode
-                  }
-                }
-              }
-            }
-          `;
+    // One Storefront call for the whole wishlist (was one call per item).
+    const live = await fetchWishlistProducts(wishlistItems.map((i) => i.productGid));
 
-          const data = await sf(query, { id: item.productGid });
-
-          if (data.product) {
-            return {
-              id: item.id,
-              productGid: item.productGid,
-              title: data.product.title,
-              handle: data.product.handle,
-              imageUrl: data.product.images.edges[0]?.node.url || item.imageUrl,
-              price: data.product.variants.edges[0]?.node.price.amount || item.price,
-              currencyCode: data.product.variants.edges[0]?.node.price.currencyCode,
-              availableForSale: data.product.variants.edges[0]?.node.availableForSale,
-              addedAt: item.addedAt
-            };
-          }
-        } catch (err) {
-          console.error("[wishlist] product fetch failed", { productGid: item.productGid });
-        }
-
-        // Return cached data if Shopify fetch fails
+    const productsWithDetails = wishlistItems.map((item) => {
+      const product = live.get(item.productGid);
+      if (!product) {
+        // Shopify unavailable or product removed: cached data only, availability unknown.
         return {
           id: item.id,
           productGid: item.productGid,
           title: item.title,
           imageUrl: item.imageUrl,
           price: item.price,
-          addedAt: item.addedAt
+          addedAt: item.addedAt,
         };
-      })
-    );
+      }
+      const summary = summarizeAvailability(product);
+      return {
+        id: item.id,
+        productGid: item.productGid,
+        title: product.title,
+        handle: product.handle,
+        imageUrl: product.images?.edges?.[0]?.node?.url || item.imageUrl,
+        price: summary.priceVariant?.price?.amount != null ? String(summary.priceVariant.price.amount) : item.price,
+        currencyCode: summary.priceVariant?.price?.currencyCode ?? undefined,
+        priceVaries: summary.priceVaries,
+        availableForSale: summary.availableForSale,
+        variantId: summary.defaultVariant?.id ?? null,
+        addedAt: item.addedAt,
+      };
+    });
 
     res.json({ wishlist: productsWithDetails });
   } catch (err) {
