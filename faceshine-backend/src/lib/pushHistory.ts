@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getPushReceipts, type ExpoPushReceipt } from "./push";
 import { opInfo } from "./runtimeGuard";
+import { broadcastState } from "./broadcastGuard";
 
 /** One accepted broadcast message: Expo ticket id + DeviceToken row id (never the token itself). */
 export type BroadcastTicket = { id: string; deviceId: string; platform: string };
@@ -102,13 +103,24 @@ export function historyRow(row: {
 }) {
   const data = asData(row.data);
   const payload = data.payload ?? {};
+  const category =
+    typeof payload.notificationCategory === "string"
+      ? payload.notificationCategory
+      : typeof payload.category === "string"
+        ? payload.category
+        : undefined;
   return {
     id: row.id,
     title: row.title,
     message: row.body,
     sentAt: row.createdAt.toISOString(),
+    /** sending | sent | failed | interrupted (cut off by a restart; never resent automatically). */
+    state: broadcastState(row),
     success: row.sentCount > 0 && row.failedCount === 0,
-    category: typeof payload.category === "string" ? payload.category : undefined,
+    /** Some devices accepted by Expo, some not. */
+    partial: row.sentCount > 0 && row.failedCount > 0,
+    category,
+    /** Broadcasts always go to every opted-in device; the admin's audience field is a label only. */
     audience: "all",
     acceptedCount: row.sentCount,
     failedCount: row.failedCount,

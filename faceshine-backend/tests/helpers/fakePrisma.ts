@@ -124,6 +124,8 @@ export function createFakePrisma() {
       findMany: async ({ where }: any) =>
         db.devices.filter((d) => matches({ ...d, __user: () => db.users.find((u) => u.id === d.userId) }, where)),
       findUnique: async ({ where }: any) => db.devices.find((d) => matches(d, where)) ?? null,
+      count: async ({ where }: any = {}) =>
+        db.devices.filter((d) => matches({ ...d, __user: () => db.users.find((u) => u.id === d.userId) }, where)).length,
     },
     pushNotification: {
       create: async ({ data }: any) => {

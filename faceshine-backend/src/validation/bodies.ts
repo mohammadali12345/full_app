@@ -146,6 +146,10 @@ export const adminPushBroadcastBody = z.object({
     title: z.string().trim().min(1).max(200),
     body: z.string().trim().min(1).max(4000),
     data: z.record(z.string(), z.unknown()).optional(),
+    /** Same key = same broadcast: a retry or double-click never sends twice. */
+    idempotencyKey: z.string().trim().regex(/^[A-Za-z0-9_-]{8,100}$/).optional(),
+    /** Explicitly send the same content again within 30 minutes. */
+    allowRepeat: z.boolean().optional(),
 });
 
 /** POST /admin/push/test: check (dryRun) or send one test to a single customer's only device. */

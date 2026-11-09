@@ -9,8 +9,18 @@ import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { adminPushBroadcastBody } from "../validation/bodies";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
-import { DELETED_ACCOUNT_BLOCK_MARKER } from "../lib/appUsers";
+import { DELETED_ACCOUNT_BLOCK_MARKER, GUEST_USER_EMAIL } from "../lib/appUsers";
 import { selectBroadcastTokens } from "../lib/pushTargets";
+import {
+    broadcastFingerprint,
+    broadcastState,
+    findByIdempotencyKey,
+    findRecentDuplicate,
+    IDEMPOTENCY_WINDOW_MS,
+    releaseBroadcastLock,
+    tryAcquireBroadcastLock,
+    validIdempotencyKey,
+} from "../lib/broadcastGuard";
 import adminAppUsers from "./adminAppUsers";
 import adminAppSales from "./adminAppSales";
 import adminPushTest from "./adminPushTest";
@@ -614,72 +624,8 @@ r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
     res.json(Object.entries(bucket).map(([x, y]) => ({ x, y })));
 });
 
-/** Push: broadcast to all registered devices */
-r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody), async (req, res) => {
-    const { title, body, data } = req.body as { title: string; body: string; data?: Record<string, unknown> };
-    const payloadData: Record<string, unknown> = data && typeof data === "object" ? { ...data } : {};
-    const destination =
-        typeof payloadData.destination === "string" ? payloadData.destination : undefined;
-    const productId =
-        typeof payloadData.productId === "string" ? payloadData.productId : undefined;
-    const collectionHandle =
-        typeof payloadData.collectionHandle === "string" ? payloadData.collectionHandle : undefined;
-
-    opInfo("[admin.push/broadcast] incoming", {
-        title,
-        bodyPreview: body?.slice(0, 120),
-        data: payloadData,
-        destination,
-        productId,
-        collectionHandle,
-    });
-
-    if (payloadData.destination === "product") {
-        const originalProductId = payloadData.productId;
-        const normalized = normalizeProductGid(payloadData.productId);
-        if (!normalized) {
-            return res.status(400).json({
-                error: "Invalid productId for product push. Expected Shopify Product GID.",
-                details: {
-                    destination: payloadData.destination,
-                    productId: originalProductId ?? null,
-                    normalizedProductId: null,
-                    reason: "invalid_product_id_format",
-                },
-            });
-        }
-
-        let verificationResult: "exists" | "not_found" | "verification_error" = "verification_error";
-        try {
-            const exists = await productExistsInShopify(normalized);
-            verificationResult = exists ? "exists" : "not_found";
-        } catch (err) {
-            safeError("[admin.push/broadcast] product verification failed", err);
-            verificationResult = "verification_error";
-        }
-
-        if (verificationResult !== "exists") {
-            opInfo("[push][product] verification_failed_but_sending", {
-                originalProductId,
-                normalizedProductId: normalized,
-                verificationResult,
-            });
-        } else {
-            opInfo("[push][product] verification_ok", {
-                originalProductId,
-                normalizedProductId: normalized,
-                verificationResult,
-            });
-        }
-
-        payloadData.productId = normalized;
-        devInfo("[admin.push/broadcast] product payload validated", {
-            originalProductId,
-            normalizedProductId: normalized,
-            verificationResult,
-        });
-    }
-
+/** Devices a broadcast goes to right now: opted-in, not deleted, each token once. */
+async function broadcastRecipients() {
     const tokens = await prisma.deviceToken.findMany({
         where: {
             user: {
@@ -697,99 +643,329 @@ r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody),
         orderBy: { createdAt: "desc" },
     });
     // Every registered device once: guests and customers with several phones are all included.
-    const selectedTokens = selectBroadcastTokens(tokens);
-    const expoTokens = selectedTokens.map((t) => t.expoToken);
-    if (expoTokens.length === 0) {
-        devInfo("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
-        return res.json({ sent: 0, message: "No devices registered" });
-    }
+    return selectBroadcastTokens(tokens);
+}
 
-    devInfo(`[admin.push/broadcast] Sending to ${expoTokens.length} registered devices`);
-
-    const chunkSize = 90;
-    let successCount = 0;
-    let errorCount = 0;
-    // Ticket ids (with the device row id, never the token) so delivery receipts can be checked later.
-    const tickets: BroadcastTicket[] = [];
-    const ticketErrors: Record<string, number> = {};
-    let removedDeadTokens = 0;
-
-    for (let i = 0; i < selectedTokens.length; i += chunkSize) {
-        const selectedBatch = selectedTokens.slice(i, i + chunkSize);
-        const batch = selectedBatch.map((t) => t.expoToken);
-        try {
-            const resPush = await sendPush(batch, { title, body, data: payloadData });
-            const batchTickets: ExpoPushTicket[] = Array.isArray(resPush.data) ? resPush.data : [];
-            if (batchTickets.length === 0) {
-                errorCount += batch.length;
-                ticketErrors.NoTicket = (ticketErrors.NoTicket ?? 0) + batch.length;
-            } else {
-                for (let j = 0; j < batchTickets.length; j += 1) {
-                    const t = batchTickets[j];
-                    const device = selectedBatch[j];
-                    if (t?.status === "ok") {
-                        successCount++;
-                        if (device) tickets.push({ id: t.id, deviceId: device.id, platform: device.platform });
-                        continue;
-                    }
-                    errorCount++;
-                    const expoError = (t?.status === "error" && t.details?.error) || "Unknown";
-                    ticketErrors[expoError] = (ticketErrors[expoError] ?? 0) + 1;
-                    if (device && expoError === "DeviceNotRegistered") {
-                        const del = await prisma.deviceToken.deleteMany({ where: { id: device.id } });
-                        removedDeadTokens += del.count;
-                    }
-                }
-                if (batchTickets.length < batch.length) {
-                    errorCount += batch.length - batchTickets.length;
-                    ticketErrors.NoTicket = (ticketErrors.NoTicket ?? 0) + batch.length - batchTickets.length;
-                }
-            }
-        } catch (e) {
-            safeError("[admin.push/broadcast] batch failed", e);
-            errorCount += batch.length;
-            ticketErrors.RequestFailed = (ticketErrors.RequestFailed ?? 0) + batch.length;
-        }
-    }
-
-    opInfo("[admin.push/broadcast] done", {
-        accepted: successCount,
-        failed: errorCount,
-        total: expoTokens.length,
-        ticketErrors,
-        removedDeadTokens,
+/** Recent history rows (for idempotency keys and the duplicate guard). */
+async function recentBroadcastRows() {
+    const since = new Date(Date.now() - IDEMPOTENCY_WINDOW_MS);
+    const rows = await prisma.pushNotification.findMany({
+        where: { createdAt: { gte: since } },
+        orderBy: { createdAt: "desc" },
+        take: 500,
     });
+    return rows.filter((row: { createdAt: Date }) => row.createdAt.getTime() >= since.getTime());
+}
+
+/** Stored outcome of a broadcast, in the same shape as a fresh send. */
+function broadcastResult(row: {
+    id: string;
+    createdAt: Date;
+    data: unknown;
+    sentCount: number;
+    failedCount: number;
+    totalCount: number;
+}) {
+    const d = (row.data && typeof row.data === "object" ? row.data : {}) as {
+        ticketErrors?: Record<string, number>;
+        removedDeadTokens?: number;
+    };
+    return {
+        id: row.id,
+        state: broadcastState(row),
+        sent: row.sentCount,
+        failed: row.failedCount,
+        total: row.totalCount,
+        partial: row.sentCount > 0 && row.failedCount > 0,
+        ticketErrors: d.ticketErrors ?? {},
+        removedDeadTokens: d.removedDeadTokens ?? 0,
+        sentAt: row.createdAt.toISOString(),
+    };
+}
+
+/**
+ * Push: who a broadcast would reach right now. Read-only; used by the admin confirmation dialog.
+ * The audience selector in the admin does not filter recipients: every opted-in device is included.
+ */
+r.get("/push/broadcast/preview", auth, adminOnly, async (_req, res) => {
+    try {
+        const recipients = await broadcastRecipients();
+        const guestUser = await prisma.user.findUnique({ where: { email: GUEST_USER_EMAIL }, select: { id: true } });
+        const byPlatform: Record<string, number> = {};
+        let guests = 0;
+        for (const t of recipients) {
+            byPlatform[t.platform] = (byPlatform[t.platform] ?? 0) + 1;
+            if (guestUser && t.userId === guestUser.id) guests++;
+        }
+        const optedOutDevices = await prisma.deviceToken.count({
+            where: { user: { pushNotificationsEnabled: false } },
+        });
+        res.json({
+            recipients: recipients.length,
+            byPlatform,
+            guestDevices: guests,
+            customerDevices: recipients.length - guests,
+            excludedOptedOutDevices: optedOutDevices,
+            audienceFiltering: false,
+            note: "Every opted-in device receives a broadcast, including guests (not signed in). The audience setting is only a label.",
+        });
+    } catch (err) {
+        safeError("[admin.push/broadcast/preview] failed", err);
+        res.status(500).json({ error: "Could not count recipients" });
+    }
+});
+
+/** Push: broadcast to all registered devices (once per idempotency key; never two at the same time) */
+r.post("/push/broadcast", auth, adminOnly, validateBody(adminPushBroadcastBody), async (req, res) => {
+    const { title, body, data, allowRepeat } = req.body as {
+        title: string;
+        body: string;
+        data?: Record<string, unknown>;
+        idempotencyKey?: string;
+        allowRepeat?: boolean;
+    };
+    const idempotencyKey =
+        validIdempotencyKey(req.body?.idempotencyKey) ?? validIdempotencyKey(req.get("Idempotency-Key"));
+
+    // Synchronous, before any await: a second request arriving meanwhile is refused, never queued.
+    if (!tryAcquireBroadcastLock()) {
+        opInfo("[admin.push/broadcast] refused: another broadcast is in progress", {});
+        return res.status(409).json({
+            code: "BROADCAST_IN_PROGRESS",
+            error: "Another broadcast is being sent right now. Nothing new was sent. Check the history in a minute.",
+        });
+    }
 
     let historyId: string | null = null;
     try {
-        const row = await prisma.pushNotification.create({
-            data: {
-                title,
-                body,
-                data: { payload: payloadData, tickets, ticketErrors, removedDeadTokens } as Prisma.InputJsonValue,
-                sentCount: successCount,
-                failedCount: errorCount,
-                totalCount: expoTokens.length,
-                sentBy: (req as { userId?: string }).userId ?? null,
-            },
-            select: { id: true },
-        });
-        historyId = row.id;
-    } catch (historyErr) {
-        safeError("[admin.push/broadcast] history save failed", historyErr);
-    }
+        const payloadData: Record<string, unknown> = data && typeof data === "object" ? { ...data } : {};
+        // "category" is a label. Published app versions read data.category as a collection handle and
+        // opened an empty collection, so the label travels as notificationCategory instead.
+        if (typeof payloadData.category === "string") {
+            if (typeof payloadData.notificationCategory !== "string") {
+                payloadData.notificationCategory = payloadData.category;
+            }
+            delete payloadData.category;
+        }
+        const destination = typeof payloadData.destination === "string" ? payloadData.destination : undefined;
+        const productId = typeof payloadData.productId === "string" ? payloadData.productId : undefined;
+        const collectionHandle =
+            typeof payloadData.collectionHandle === "string" ? payloadData.collectionHandle : undefined;
 
-    // "sent" = accepted by Expo (tickets ok). Delivery to Apple/Google is known only from receipts.
-    res.json({
-        id: historyId,
-        sent: successCount,
-        failed: errorCount,
-        total: expoTokens.length,
-        ticketErrors,
-        removedDeadTokens,
-        note: "Accepted by Expo. Check delivery receipts after about 15 minutes.",
-    });
+        opInfo("[admin.push/broadcast] incoming", {
+            title,
+            bodyPreview: body?.slice(0, 120),
+            data: payloadData,
+            destination,
+            productId,
+            collectionHandle,
+            hasIdempotencyKey: Boolean(idempotencyKey),
+            allowRepeat: Boolean(allowRepeat),
+        });
+
+        // 1) Same key again (double-click, retry after a timeout): never send twice.
+        const recent = await recentBroadcastRows();
+        if (idempotencyKey) {
+            const previous = findByIdempotencyKey(recent, idempotencyKey);
+            if (previous) {
+                const state = broadcastState(previous);
+                opInfo("[admin.push/broadcast] idempotent replay", { id: previous.id, state });
+                if (state === "sending") {
+                    return res.status(409).json({
+                        code: "BROADCAST_IN_PROGRESS",
+                        id: previous.id,
+                        error: "This broadcast is still being sent. Nothing new was sent.",
+                    });
+                }
+                return res.json({ ...broadcastResult(previous), replayed: true });
+            }
+        }
+
+        // 2) Same content recently (any client, with or without a key): needs explicit confirmation.
+        const fingerprint = broadcastFingerprint(title, body, payloadData);
+        if (!allowRepeat) {
+            const dup = findRecentDuplicate(recent, fingerprint);
+            if (dup) {
+                opInfo("[admin.push/broadcast] refused: duplicate content", { id: dup.id });
+                return res.status(409).json({
+                    code: "DUPLICATE_BROADCAST",
+                    id: dup.id,
+                    sentAt: dup.createdAt.toISOString(),
+                    state: broadcastState(dup),
+                    error:
+                        "The same notification was already sent in the last 30 minutes. Nothing was sent. " +
+                        "Confirm explicitly if you really want to send it again.",
+                });
+            }
+        }
+
+        if (payloadData.destination === "product") {
+            const originalProductId = payloadData.productId;
+            const normalized = normalizeProductGid(payloadData.productId);
+            if (!normalized) {
+                return res.status(400).json({
+                    error: "Invalid productId for product push. Expected Shopify Product GID.",
+                    details: {
+                        destination: payloadData.destination,
+                        productId: originalProductId ?? null,
+                        normalizedProductId: null,
+                        reason: "invalid_product_id_format",
+                    },
+                });
+            }
+
+            let verificationResult: "exists" | "not_found" | "verification_error" = "verification_error";
+            try {
+                const exists = await productExistsInShopify(normalized);
+                verificationResult = exists ? "exists" : "not_found";
+            } catch (err) {
+                safeError("[admin.push/broadcast] product verification failed", err);
+                verificationResult = "verification_error";
+            }
+
+            opInfo(
+                verificationResult === "exists"
+                    ? "[push][product] verification_ok"
+                    : "[push][product] verification_failed_but_sending",
+                { originalProductId, normalizedProductId: normalized, verificationResult }
+            );
+            payloadData.productId = normalized;
+        }
+
+        const selectedTokens = await broadcastRecipients();
+        if (selectedTokens.length === 0) {
+            devInfo("[admin.push/broadcast] No devices registered (neither authenticated nor guest)");
+            return res.json({ sent: 0, failed: 0, total: 0, message: "No devices registered" });
+        }
+
+        // 3) Record the broadcast BEFORE sending, so a retry finds it by key or content.
+        //    If it cannot be recorded, nothing is sent.
+        const baseData = { payload: payloadData, idempotencyKey, fingerprint, audience: "all" };
+        try {
+            const row = await prisma.pushNotification.create({
+                data: {
+                    title,
+                    body,
+                    data: { ...baseData, state: "sending" } as Prisma.InputJsonValue,
+                    sentCount: 0,
+                    failedCount: 0,
+                    totalCount: selectedTokens.length,
+                    sentBy: (req as { userId?: string }).userId ?? null,
+                },
+                select: { id: true },
+            });
+            historyId = row.id;
+        } catch (historyErr) {
+            safeError("[admin.push/broadcast] history save failed; not sending", historyErr);
+            return res.status(500).json({ error: "Could not record the broadcast, so nothing was sent. Try again." });
+        }
+
+        devInfo(`[admin.push/broadcast] Sending to ${selectedTokens.length} registered devices`);
+
+        const chunkSize = 90;
+        let successCount = 0;
+        let errorCount = 0;
+        // Ticket ids (with the device row id, never the token) so delivery receipts can be checked later.
+        const tickets: BroadcastTicket[] = [];
+        const ticketErrors: Record<string, number> = {};
+        let removedDeadTokens = 0;
+
+        for (let i = 0; i < selectedTokens.length; i += chunkSize) {
+            const selectedBatch = selectedTokens.slice(i, i + chunkSize);
+            const batch = selectedBatch.map((t) => t.expoToken);
+            try {
+                const resPush = await sendPush(batch, { title, body, data: payloadData });
+                const batchTickets: ExpoPushTicket[] = Array.isArray(resPush.data) ? resPush.data : [];
+                if (batchTickets.length === 0) {
+                    errorCount += batch.length;
+                    ticketErrors.NoTicket = (ticketErrors.NoTicket ?? 0) + batch.length;
+                } else {
+                    for (let j = 0; j < batchTickets.length; j += 1) {
+                        const t = batchTickets[j];
+                        const device = selectedBatch[j];
+                        if (t?.status === "ok") {
+                            successCount++;
+                            if (device) tickets.push({ id: t.id, deviceId: device.id, platform: device.platform });
+                            continue;
+                        }
+                        errorCount++;
+                        const expoError = (t?.status === "error" && t.details?.error) || "Unknown";
+                        ticketErrors[expoError] = (ticketErrors[expoError] ?? 0) + 1;
+                        if (device && expoError === "DeviceNotRegistered") {
+                            const del = await prisma.deviceToken.deleteMany({ where: { id: device.id } });
+                            removedDeadTokens += del.count;
+                        }
+                    }
+                    if (batchTickets.length < batch.length) {
+                        errorCount += batch.length - batchTickets.length;
+                        ticketErrors.NoTicket = (ticketErrors.NoTicket ?? 0) + batch.length - batchTickets.length;
+                    }
+                }
+            } catch (e) {
+                safeError("[admin.push/broadcast] batch failed", e);
+                errorCount += batch.length;
+                const code = isTimeoutError(e) ? "RequestTimedOut" : "RequestFailed";
+                ticketErrors[code] = (ticketErrors[code] ?? 0) + batch.length;
+            }
+        }
+
+        const state = successCount > 0 ? "sent" : "failed";
+        opInfo("[admin.push/broadcast] done", {
+            id: historyId,
+            state,
+            accepted: successCount,
+            failed: errorCount,
+            total: selectedTokens.length,
+            ticketErrors,
+            removedDeadTokens,
+        });
+
+        try {
+            await prisma.pushNotification.update({
+                where: { id: historyId },
+                data: {
+                    data: { ...baseData, state, tickets, ticketErrors, removedDeadTokens } as Prisma.InputJsonValue,
+                    sentCount: successCount,
+                    failedCount: errorCount,
+                },
+            });
+        } catch (historyErr) {
+            // The row still blocks a resend (stays "sending", later reported as interrupted).
+            safeError("[admin.push/broadcast] history update failed", historyErr);
+        }
+
+        // "sent" = accepted by Expo (tickets ok). Delivery to Apple/Google is known only from receipts.
+        res.json({
+            id: historyId,
+            state,
+            sent: successCount,
+            failed: errorCount,
+            total: selectedTokens.length,
+            partial: successCount > 0 && errorCount > 0,
+            ticketErrors,
+            removedDeadTokens,
+            note: "Accepted by Expo. Check delivery receipts after about 15 minutes.",
+        });
+    } catch (err) {
+        safeError("[admin.push/broadcast] failed", err);
+        if (!res.headersSent) {
+            res.status(500).json({
+                id: historyId,
+                error: historyId
+                    ? "The broadcast stopped part-way. Check the history before trying again; it will not be resent automatically."
+                    : "Broadcast failed before anything was sent.",
+            });
+        }
+    } finally {
+        releaseBroadcastLock();
+    }
 });
+
+function isTimeoutError(e: unknown): boolean {
+    const name = (e as { name?: unknown })?.name;
+    const message = e instanceof Error ? e.message : String(e);
+    return name === "TimeoutError" || name === "AbortError" || /timed out|timeout/i.test(message);
+}
 
 /** Push: broadcast history, newest first (fields kept compatible with the admin table). */
 r.get("/push/history", auth, adminOnly, async (req, res) => {

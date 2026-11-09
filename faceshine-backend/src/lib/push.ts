@@ -1,5 +1,8 @@
 import { opInfo, safeError } from "./runtimeGuard";
 
+/** Per request to Expo; two batches of 90 stay well inside the admin's 20 s wait. */
+export const EXPO_REQUEST_TIMEOUT_MS = 8000;
+
 /** Expo Push API ticket for one recipient */
 export type ExpoPushTicket =
     | { status: "ok"; id: string }
@@ -41,10 +44,13 @@ export async function sendPush(
         headers.Authorization = `Bearer ${token}`;
     }
 
+    // Bounded wait: a hung request is reported as RequestTimedOut instead of holding the broadcast.
+    // Expo may still have accepted it, so a timed-out batch is never retried automatically.
     const res = await fetch("https://exp.host/--/api/v2/push/send", {
         method: "POST",
         headers,
         body: JSON.stringify(messages),
+        signal: AbortSignal.timeout(EXPO_REQUEST_TIMEOUT_MS),
     });
     opInfo("[push] expo_http_response", { status: res.status, ok: res.ok });
 
@@ -105,6 +111,7 @@ export async function getPushReceipts(ticketIds: string[]): Promise<Record<strin
             method: "POST",
             headers,
             body: JSON.stringify({ ids: chunk }),
+            signal: AbortSignal.timeout(EXPO_REQUEST_TIMEOUT_MS),
         });
         const text = await res.text();
         if (!res.ok) {
