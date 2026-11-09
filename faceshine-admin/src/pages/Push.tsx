@@ -1,7 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { motion } from "framer-motion";
 import PushTestSend from "../components/PushTestSend";
+import BroadcastConfirmDialog from "../components/BroadcastConfirmDialog";
+import {
+  AUDIENCE_NOT_FILTERED,
+  contentSignature,
+  createSendGuard,
+  deliveryStages,
+  describeBroadcastError,
+  describeBroadcastOutcome,
+  historyStatus,
+  newIdempotencyKey,
+  type BroadcastPreview,
+  type BroadcastResponse,
+  type Outcome,
+} from "../lib/broadcast";
 
 interface PushNotification {
   id: string;
@@ -15,6 +29,9 @@ interface PushNotification {
   category?: string;
   delivered?: number;
   opened?: number;
+  /** sending | sent | failed | interrupted */
+  state?: "sending" | "sent" | "failed" | "interrupted";
+  partial?: boolean;
   /** Accepted by Expo (tickets ok) / failed / devices targeted. */
   acceptedCount?: number;
   failedCount?: number;
@@ -76,6 +93,19 @@ export default function Push() {
   const [collectionSearch, setCollectionSearch] = useState("");
   const [productPageInfo, setProductPageInfo] = useState<CursorPageInfo>({ hasNextPage: false, endCursor: null });
   const [collectionPageInfo, setCollectionPageInfo] = useState<CursorPageInfo>({ hasNextPage: false, endCursor: null });
+
+  // Broadcast safety: one request at a time, explicit confirmation with the real recipient count,
+  // and one idempotency key per message so retries can never send twice.
+  const sendGuard = useRef(createSendGuard());
+  const idempotency = useRef<{ signature: string; key: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingData, setPendingData] = useState<Record<string, unknown> | null>(null);
+  const [preview, setPreview] = useState<BroadcastPreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [repeatWarning, setRepeatWarning] = useState<string | null>(null);
+  const [sendResult, setSendResult] = useState<Outcome | null>(null);
 
   useEffect(() => {
     loadNotifications();
@@ -374,109 +404,124 @@ export default function Push() {
     }
   };
 
-  const sendNotification = async () => {
-    if (!title || !message) {
+  /** Validated payload for the current form, or null (with a message) when something is missing. */
+  const buildPayload = (): Record<string, unknown> | null => {
+    if (!title.trim() || !message.trim()) {
       alert("Please fill in title and message");
-      return;
+      return null;
     }
-
     if (actionType === "product" && !productId.trim()) {
-      alert("Please provide productId or productGid");
-      return;
+      alert("Please choose a product");
+      return null;
     }
-
     if (actionType === "collection" && !collectionHandle.trim()) {
-      alert("Please provide collection handle");
-      return;
+      alert("Please choose a collection");
+      return null;
     }
-
-    if (actionType === "external_url" && !actionUrl.trim()) {
-      alert("Please provide action URL");
-      return;
+    if (actionType === "external_url" && !/^https?:\/\//i.test(actionUrl.trim())) {
+      alert("Please provide a link starting with https://");
+      return null;
     }
+    const image = imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {};
+    if (actionType === "product") {
+      const selected = productOptions.find((p) => p.id === productId);
+      const selectedId = selected?.id?.trim() || productId.trim();
+      if (!selectedId.startsWith("gid://shopify/Product/")) {
+        alert("Selected product ID is invalid. Please re-select a product from the list.");
+        return null;
+      }
+      return { destination: "product", productId: selectedId, ...image };
+    }
+    if (actionType === "collection") {
+      return { destination: "collection", collectionHandle: collectionHandle.trim(), ...image };
+    }
+    if (actionType === "external_url") {
+      return { actionUrl: actionUrl.trim(), ...image };
+    }
+    // General: opens the message screen in the app. The category is a label only (never "category",
+    // which published app versions misread as a collection).
+    return { destination: "general", notificationCategory: category, ...image };
+  };
 
+  const resetForm = () => {
+    setTitle("");
+    setMessage("");
+    setTargetUsers('all');
+    setCategory('general');
+    setPriority('normal');
+    setActionType('general');
+    setImageUrl("");
+    setActionUrl("");
+    setProductId("");
+    setCollectionHandle("");
+    setSelectedTemplate("");
+  };
+
+  /** Step 1: validate, then show the confirmation with the real recipient count. Sends nothing. */
+  const openConfirm = async () => {
+    if (sendGuard.current.busy) return;
+    const data = buildPayload();
+    if (!data) return;
+    setPendingData(data);
+    setRepeatWarning(null);
+    setSendResult(null);
+    setConfirmOpen(true);
+    setPreview(null);
+    setPreviewError(null);
+    setLoadingPreview(true);
     try {
-      let data: Record<string, unknown>;
-      if (actionType === "product") {
-        const selected = productOptions.find((p) => p.id === productId);
-        const selectedId = selected?.id?.trim() || productId.trim();
-        if (!selectedId.startsWith("gid://shopify/Product/")) {
-          alert("Selected product ID is invalid. Please re-select a product from the list.");
-          return;
-        }
-        data = {
-          destination: "product",
-          productId: selectedId,
-          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
-        };
-      } else if (actionType === "collection") {
-        data = {
-          destination: "collection",
-          collectionHandle: collectionHandle.trim(),
-          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
-        };
-      } else if (actionType === "external_url") {
-        data = {
-          actionUrl: actionUrl.trim(),
-          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
-        };
-      } else {
-        data = {
-          category,
-          ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
-        };
-      }
+      const res = await api.get<BroadcastPreview>("/admin/push/broadcast/preview");
+      setPreview(res.data);
+    } catch {
+      setPreviewError("Could not count recipients, so sending is disabled. Try again in a moment.");
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
 
-      if (actionType === "product") {
-        console.log("[Push][product] validated payload", data);
-      }
-
-      const sendRes = await api.post<{
-        sent?: number;
-        failed?: number;
-        total?: number;
-        ticketErrors?: Record<string, number>;
-        message?: string;
-      }>("/admin/push/broadcast", {
-        title,
-        body: message,
-        data,
-      });
-      const outcome = sendRes.data ?? {};
-
-      // Reset form
-      setTitle("");
-      setMessage("");
-      setTargetUsers('all');
-      setCategory('general');
-      setPriority('normal');
-      setActionType('general');
-      setImageUrl("");
-      setActionUrl("");
-      setProductId("");
-      setCollectionHandle("");
-      setSelectedTemplate("");
-
+  /** Step 2: send once. Same content keeps the same idempotency key, so retries never send twice. */
+  const confirmSend = async () => {
+    if (!pendingData || !sendGuard.current.tryStart()) return;
+    setSending(true);
+    const repeat = Boolean(repeatWarning);
+    const signature = contentSignature(title, message, pendingData);
+    if (repeat || !idempotency.current || idempotency.current.signature !== signature) {
+      idempotency.current = { signature, key: newIdempotencyKey() };
+    }
+    try {
+      const res = await api.post<BroadcastResponse>(
+        "/admin/push/broadcast",
+        {
+          title,
+          body: message,
+          data: pendingData,
+          idempotencyKey: idempotency.current.key,
+          ...(repeat ? { allowRepeat: true } : {}),
+        },
+        { timeout: 60000 }
+      );
+      const outcome = describeBroadcastOutcome(res.data ?? {});
+      setSendResult(outcome);
+      setConfirmOpen(false);
+      setRepeatWarning(null);
+      idempotency.current = null;
+      if (outcome.tone !== "error") resetForm();
       await loadNotifications();
-
-      // Expo accepting a message is not delivery: receipts (History, after ~15 min) show what Apple/Google accepted.
-      const errs = describeErrors(outcome.ticketErrors);
-      alert(
-        outcome.total
-          ? `Accepted by Expo for ${outcome.sent ?? 0} of ${outcome.total} devices.` +
-              (outcome.failed ? ` Failed: ${outcome.failed}${errs ? ` (${errs})` : ""}.` : "") +
-              " Use \"Check delivery\" in the history below after about 15 minutes."
-          : outcome.message || "No devices are registered."
-      );
     } catch (error) {
-      console.error("Failed to send notification:", error);
-      const backendError = (error as any)?.response?.data;
-      console.error("Push backend error response:", backendError);
-      alert(
-        backendError?.error
-          ? `Failed to send notification: ${backendError.error}`
-          : "Failed to send notification"
-      );
+      const info = describeBroadcastError(error);
+      console.error("[Push] broadcast not confirmed", info.kind);
+      if (!info.keepKey) idempotency.current = null;
+      if (info.kind === "duplicate") {
+        // Keep the dialog open: the admin must explicitly confirm an intentional repeat.
+        setRepeatWarning(`${info.message} Send it again anyway?`);
+      } else {
+        setConfirmOpen(false);
+        setSendResult({ tone: info.kind === "validation" ? "error" : "warning", headline: info.message, details: [] });
+        await loadNotifications();
+      }
+    } finally {
+      sendGuard.current.finish();
+      setSending(false);
     }
   };
 
@@ -557,14 +602,58 @@ export default function Push() {
       </div>
 
       <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-950">
-        <p className="font-medium text-amber-900 mb-1">Analytics and history</p>
-        <p className="text-amber-900/90">
-          Open and delivery rates are not tracked in the admin yet. Each broadcast returns{" "}
-          <code className="text-xs bg-white/80 px-1 rounded border border-amber-200">sent</code> and{" "}
-          <code className="text-xs bg-white/80 px-1 rounded border border-amber-200">failed</code> in the API response.
-          Campaign history requires a future backend store; the table below stays empty until then.
-        </p>
+        <p className="font-medium text-amber-900 mb-1">What the numbers mean</p>
+        <ul className="text-amber-900/90 list-disc pl-5 space-y-1">
+          <li><span className="font-medium">Accepted by Expo</span>: the push service took the message, right after sending.</li>
+          <li><span className="font-medium">To Apple/Google</span>: Apple or Google accepted it for delivery. Use "Check delivery" about 15 minutes after sending.</li>
+          <li><span className="font-medium">Shown on the phone</span>: not tracked. A phone can still be off, offline or have notifications muted.</li>
+          <li>Every broadcast is saved in the history below, including partial and failed sends. Opens are not tracked.</li>
+        </ul>
       </div>
+
+      {sendResult ? (
+        <div
+          role="status"
+          className={`rounded-lg border p-4 text-sm ${
+            sendResult.tone === "success"
+              ? "border-green-300 bg-green-50 text-green-900"
+              : sendResult.tone === "error"
+                ? "border-red-300 bg-red-50 text-red-900"
+                : sendResult.tone === "warning"
+                  ? "border-amber-300 bg-amber-50 text-amber-900"
+                  : "border-blue-300 bg-blue-50 text-blue-900"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-medium">{sendResult.headline}</p>
+              {sendResult.details.map((d) => (
+                <p key={d} className="mt-1">{d}</p>
+              ))}
+            </div>
+            <button type="button" onClick={() => setSendResult(null)} className="text-xs underline">Dismiss</button>
+          </div>
+        </div>
+      ) : null}
+
+      <BroadcastConfirmDialog
+        open={confirmOpen}
+        title={title}
+        message={message}
+        destinationLabel={destinationLabel}
+        audienceLabel={getAudienceDescription(targetUsers)}
+        preview={preview}
+        previewError={previewError}
+        loadingPreview={loadingPreview}
+        sending={sending}
+        repeatWarning={repeatWarning}
+        onCancel={() => {
+          if (sending) return;
+          setConfirmOpen(false);
+          setRepeatWarning(null);
+        }}
+        onConfirm={() => void confirmSend()}
+      />
 
       {/* Single-customer test send (never broadcasts) */}
       <PushTestSend />
@@ -649,7 +738,7 @@ export default function Push() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Audience tag (metadata)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Audience label (does not filter)</label>
                 <select
                   value={targetUsers}
                   onChange={(e) => setTargetUsers(e.target.value as any)}
@@ -662,8 +751,8 @@ export default function Push() {
                   <option value="inactive">Inactive Users</option>
                   <option value="new_users">New Users</option>
                 </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  Broadcasts go to every opted-in device. This value is only attached to the push payload for the app; it does not filter recipients yet.
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-1">
+                  {AUDIENCE_NOT_FILTERED} Choosing "Loyalty Members" still sends to everyone.
                 </p>
               </div>
 
@@ -957,14 +1046,15 @@ export default function Push() {
 
             <div className="flex items-center gap-4">
               <button
-                onClick={sendNotification}
-                disabled={!title || !message}
+                type="button"
+                onClick={() => void openConfirm()}
+                disabled={!title.trim() || !message.trim() || sending || confirmOpen}
                 className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 px-6 py-2 rounded-lg text-sm font-medium text-white transition-colors flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                 </svg>
-                Send Now
+                {sending ? "Sending…" : "Review and send to everyone"}
               </button>
             </div>
           </div>
@@ -1010,7 +1100,7 @@ export default function Push() {
       <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
           <h3 className="text-lg font-semibold text-gray-900">Campaign history</h3>
-          <p className="text-xs text-gray-500 mt-1">Not persisted yet — API returns an empty list.</p>
+          <p className="text-xs text-gray-500 mt-1">Every broadcast is saved here, newest first, with how many devices Expo accepted and, after "Check delivery", how many Apple/Google accepted.</p>
         </div>
 
         <div className="overflow-x-auto">
@@ -1021,9 +1111,9 @@ export default function Push() {
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Audience</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sent</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" title="The push service (Expo) took the message.">Accepted by Expo</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" title="Accepted by Apple (APNs) or Google (FCM) for delivery, from Expo receipts. Not proof the phone displayed it.">To Apple/Google</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Opened</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Open Rate</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" title="Face Shine does not track whether a phone displayed or opened a notification.">On phone</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
               </tr>
             </thead>
@@ -1053,38 +1143,43 @@ export default function Push() {
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {new Date(notification.sentAt).toLocaleDateString()}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {notification.receipts
-                      ? `${notification.receipts.deliveredToProvider}/${notification.totalCount ?? "?"}`
-                      : 'Not checked'}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {notification.opened || 'N/A'}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {notification.delivered && notification.opened
-                      ? `${((notification.opened / notification.delivered) * 100).toFixed(1)}%`
-                      : 'N/A'
-                    }
-                  </td>
+                  {(() => {
+                    const stages = deliveryStages(notification);
+                    return (
+                      <>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          {stages.expo}
+                          {notification.ticketErrors && describeErrors(notification.ticketErrors) ? (
+                            <div className="text-xs text-red-700 mt-1">Not accepted: {describeErrors(notification.ticketErrors)}</div>
+                          ) : null}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          {stages.provider}
+                          {notification.receipts?.removedDeadTokens ? (
+                            <div className="text-xs text-gray-600 mt-1">Removed {notification.receipts.removedDeadTokens} uninstalled</div>
+                          ) : null}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{stages.phone}</td>
+                      </>
+                    );
+                  })()}
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2 py-1 rounded-full text-sm font-medium ${notification.success
-                      ? 'bg-green-100 text-green-800'
-                      : 'bg-amber-100 text-amber-800'
-                      }`}>
-                      {notification.totalCount != null
-                        ? `Accepted ${notification.acceptedCount ?? 0}/${notification.totalCount}`
-                        : notification.success ? 'Sent' : 'Failed'}
-                    </span>
-                    {notification.receipts ? (
-                      <div className="text-xs text-gray-600 mt-1">
-                        Delivered to Apple/Google: {notification.receipts.deliveredToProvider}
-                        {notification.receipts.pending ? `, pending ${notification.receipts.pending}` : ""}
-                        {describeErrors(notification.receipts.errors) ? `, failed: ${describeErrors(notification.receipts.errors)}` : ""}
-                        {notification.receipts.removedDeadTokens ? `, removed ${notification.receipts.removedDeadTokens} uninstalled` : ""}
-                      </div>
+                    {(() => {
+                      const status = historyStatus(notification);
+                      const cls =
+                        status.tone === "success"
+                          ? "bg-green-100 text-green-800"
+                          : status.tone === "error"
+                            ? "bg-red-100 text-red-800"
+                            : status.tone === "warning"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-blue-100 text-blue-800";
+                      return <span className={`px-2 py-1 rounded-full text-sm font-medium ${cls}`}>{status.label}</span>;
+                    })()}
+                    {notification.state === "interrupted" ? (
+                      <div className="text-xs text-amber-800 mt-1 max-w-[220px] whitespace-normal">Cut off part-way (server restart). It was not resent; send a new broadcast only if needed.</div>
                     ) : null}
-                    {notification.totalCount != null && (
+                    {notification.totalCount != null && notification.state !== "sending" && (
                       <button
                         type="button"
                         className="mt-1 text-xs text-blue-700 underline"
@@ -1113,11 +1208,10 @@ export default function Push() {
                       <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                       </svg>
-                      <div className="text-lg font-medium text-gray-900">No saved campaigns</div>
+                      <div className="text-lg font-medium text-gray-900">No broadcasts yet</div>
                       <div className="text-sm text-gray-500 max-w-md mx-auto">
-                        History is not stored on the server yet. Send a broadcast above; use the response{" "}
-                        <code className="text-xs bg-gray-100 px-1 rounded">sent</code> /{" "}
-                        <code className="text-xs bg-gray-100 px-1 rounded">failed</code> counts for that run.
+                        Broadcasts sent from this page appear here with their results. Broadcasts sent before history
+                        was added (before November 7, 2026) are not listed.
                       </div>
                     </div>
                   </td>
