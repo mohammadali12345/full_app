@@ -24,6 +24,7 @@ import {
 import adminAppUsers from "./adminAppUsers";
 import adminAppSales from "./adminAppSales";
 import adminPushTest from "./adminPushTest";
+import adminOverview from "./adminOverview";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -516,43 +517,6 @@ r.get("/users", auth, adminOnly, async (_req, res) => {
     }
 });
 
-/** User loyalty details */
-r.get("/loyalty/:userId", auth, adminOnly, async (req, res) => {
-    const userId = req.params.userId;
-
-    if (!userId) {
-        return res.status(400).json({ error: "User ID is required" });
-    }
-
-    const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true, email: true, name: true },
-    });
-
-    if (!user) {
-        return res.status(404).json({ error: "User not found" });
-    }
-
-    const points = await prisma.loyaltyPoint.findMany({
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-    });
-
-    const balance = points.reduce((sum, p) => sum + p.delta, 0);
-
-    res.json({
-        user,
-        balance,
-        history: points.map(p => ({
-            id: p.id,
-            delta: p.delta,
-            reason: p.reason,
-            createdAt: p.createdAt.toISOString(),
-        })),
-    });
-});
-
 /** Delete user */
 r.delete("/users/:userId", auth, adminOnly, async (req, res) => {
     const userId = req.params.userId;
@@ -566,10 +530,24 @@ r.delete("/users/:userId", auth, adminOnly, async (req, res) => {
         return res.status(400).json({ error: "Cannot delete your own account" });
     }
 
+    // Refuse accounts whose removal breaks the service: admins (lock-out) and the shared guest
+    // account (it owns every signed-out device; deleting it would drop them from broadcasts).
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, email: true } });
+    if (!target) return res.status(404).json({ error: "User not found" });
+    if (target.role === "ADMIN") {
+        return res.status(400).json({ code: "ADMIN_ACCOUNT", error: "Admin accounts cannot be deleted from the admin panel." });
+    }
+    if (target.email === GUEST_USER_EMAIL) {
+        return res
+            .status(400)
+            .json({ code: "GUEST_ACCOUNT", error: "The shared guest account holds every signed-out device and cannot be deleted." });
+    }
+
     try {
         await prisma.user.delete({
             where: { id: userId },
         });
+        opInfo("[admin.users] deleted", { userId, by: (req as { userId?: string }).userId ?? null });
         res.json({ ok: true });
     } catch (err) {
         console.error("[/admin/users/:userId] delete failed");
@@ -1215,6 +1193,48 @@ r.get("/loyalty/stats", auth, adminOnly, async (_req, res) => {
     });
 });
 
+/**
+ * User loyalty details. Registered after /loyalty/users and /loyalty/stats: as the first /loyalty/* route
+ * it matched "users" and "stats" as a user id, so both overview endpoints answered 404.
+ */
+/** User loyalty details */
+r.get("/loyalty/:userId", auth, adminOnly, async (req, res) => {
+    const userId = req.params.userId;
+
+    if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, name: true },
+    });
+
+    if (!user) {
+        return res.status(404).json({ error: "User not found" });
+    }
+
+    const points = await prisma.loyaltyPoint.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+    });
+
+    const balance = points.reduce((sum, p) => sum + p.delta, 0);
+
+    res.json({
+        user,
+        balance,
+        history: points.map(p => ({
+            id: p.id,
+            delta: p.delta,
+            reason: p.reason,
+            createdAt: p.createdAt.toISOString(),
+        })),
+    });
+});
+
+r.use(adminOverview);
 r.use(adminAppUsers);
 r.use(adminAppSales);
 r.use(adminPushTest);

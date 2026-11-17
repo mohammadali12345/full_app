@@ -176,6 +176,14 @@ export const adminPushReceiptBody = z.object({
 });
 
 /** POST /admin/app-users/giveaway/draw */
-export const adminGiveawayDrawBody = z.object({
-    winnerCount: z.coerce.number().int().min(1).max(500),
-});
+export const adminGiveawayDrawBody = z
+    .object({
+        winnerCount: z.coerce.number().int().min(1).max(500),
+        // Omitted = all eligible app users (the original behaviour, kept for older admin builds).
+        selectionMode: z.enum(["selected", "allEligible"]).optional(),
+        selectedUserIds: z.array(z.string().trim().min(1).max(64)).max(20000).optional(),
+    })
+    .refine((b) => b.selectionMode !== "selected" || (b.selectedUserIds?.length ?? 0) > 0, {
+        message: "selectedUserIds is required when selectionMode is 'selected'",
+        path: ["selectedUserIds"],
+    });

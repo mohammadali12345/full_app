@@ -180,10 +180,19 @@ r.post(
   validateBody(adminGiveawayDrawBody),
   async (req, res) => {
     try {
-      const { winnerCount } = req.body as { winnerCount: number };
+      const { winnerCount, selectionMode, selectedUserIds } = req.body as {
+        winnerCount: number;
+        selectionMode?: "selected" | "allEligible";
+        selectedUserIds?: string[];
+      };
+      // "selected": draw only among the users the admin picked (still limited to eligible app users).
+      // Previously the selection was dropped by validation and winners came from every app user.
+      const onlySelected = selectionMode === "selected";
 
       const eligible = await prisma.user.findMany({
-        where: appUserWhere(),
+        where: onlySelected
+          ? appUserWhere({ id: { in: [...new Set(selectedUserIds ?? [])] } })
+          : appUserWhere(),
         select: { id: true, email: true, name: true },
         orderBy: { id: "asc" },
       });
