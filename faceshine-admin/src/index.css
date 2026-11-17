@@ -1,37 +1,144 @@
-    @import "tailwindcss";
+@import "tailwindcss";
 
-    /* brand + tokens */
-    @theme {
-    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial;
+/*
+ * FaceShine Admin design tokens.
+ * Brand: FaceShine yellow + ink black (from the app icon). Yellow is an accent (marks, active
+ * indicators, highlights) and is never used for text on light surfaces (insufficient contrast).
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
 
-    --color-brand-500: #4b78ff;
-    --color-brand-600: #355cf0;
-    --color-brand-700: #2d4bd0;
+  /* Neutrals: a slightly warm ink scale */
+  --color-ink-950: #0c0c0d;
+  --color-ink-900: #151517;
+  --color-ink-850: #1c1c1f;
+  --color-ink-800: #26262a;
+  --color-ink-700: #3a3a3f;
+  --color-ink-600: #55555c;
+  --color-ink-500: #6f6f77;
+  --color-ink-400: #9b9ba3;
+  --color-ink-300: #c9c9ce;
+  --color-ink-200: #e3e3e6;
+  --color-ink-150: #ebebed;
+  --color-ink-100: #f2f2f3;
+  --color-ink-50: #f8f8f8;
 
-    --radius-card: 1rem;
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.06);
+  --color-canvas: #f6f6f4;
+  --color-surface: #ffffff;
+
+  /* Brand */
+  --color-brand-50: #fffbe0;
+  --color-brand-100: #fff4b3;
+  --color-brand-300: #ffe75c;
+  --color-brand-400: #ffdf2e;
+  --color-brand-500: #fcd913;
+  --color-brand-600: #e3c200;
+  --color-brand-700: #8a7400;
+
+  /* Semantic (text on tint backgrounds meets 4.5:1) */
+  --color-success-50: #ecfdf3;
+  --color-success-500: #16a34a;
+  --color-success-700: #15703d;
+  --color-warning-50: #fff8eb;
+  --color-warning-500: #e08a00;
+  --color-warning-700: #9a5200;
+  --color-danger-50: #fef2f2;
+  --color-danger-500: #dc2626;
+  --color-danger-700: #a91d1d;
+  --color-info-50: #eff5ff;
+  --color-info-500: #2f6bf0;
+  --color-info-700: #1f4fbf;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-xs: 0 1px 2px rgb(16 16 18 / 0.05);
+  --shadow-card: 0 1px 2px rgb(16 16 18 / 0.04), 0 1px 1px rgb(16 16 18 / 0.02);
+  --shadow-pop: 0 12px 32px -8px rgb(16 16 18 / 0.18), 0 2px 6px rgb(16 16 18 / 0.06);
+  --shadow-dialog: 0 24px 64px -12px rgb(16 16 18 / 0.32);
+
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-fade-in: fade-in 160ms ease-out both;
+
+  @keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(2px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink-900);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  ::selection {
+    background: var(--color-brand-300);
+    color: var(--color-ink-950);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink-900);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-ink-400);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
     }
+  }
+}
 
-    /* helpers */
-    html, body, #root { height: 100%; }
-    body { font-family: var(--font-sans); }
-
-    .dv { @apply min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100; }
-    .nav { @apply bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800; }
-    .nav-inner { @apply max-w-6xl mx-auto w-full px-4 h-14 flex items-center gap-4; }
-    .page { @apply max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8; }
-
-    .btn {
-    @apply inline-flex items-center justify-center rounded-xl px-4 py-2 text-sm font-medium transition
-    shadow-sm text-white bg-[var(--color-brand-600)] hover:bg-[var(--color-brand-700)];
-    }
-    .input {
-    @apply w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm
-    placeholder:text-gray-400 focus:outline-none focus:ring-4 focus:ring-[var(--color-brand-500)];
-    }
-    .card {
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
-    @apply border border-gray-200 dark:border-gray-800 bg-white p-6 dark:bg-gray-900;
-    }
-    .muted { @apply text-gray-500 dark:text-gray-400; }
+@layer components {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--color-ink-100) 0%, var(--color-ink-150) 40%, var(--color-ink-100) 80%);
+    background-size: 800px 100%;
+    animation: var(--animate-shimmer);
+    border-radius: var(--radius-xs);
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-300) transparent;
+  }
+  .sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-700) transparent;
+  }
+}
