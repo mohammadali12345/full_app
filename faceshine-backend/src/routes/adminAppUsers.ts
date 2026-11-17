@@ -180,59 +180,24 @@ r.post(
   validateBody(adminGiveawayDrawBody),
   async (req, res) => {
     try {
-      const body = req.body as
-        | {
-            selectionMode: "selected";
-            selectedUserIds: string[];
-            winnerCount: number;
-          }
-        | { selectionMode: "allEligible"; winnerCount: number };
+      const { winnerCount } = req.body as { winnerCount: number };
 
-      const { winnerCount } = body;
+      const eligible = await prisma.user.findMany({
+        where: appUserWhere(),
+        select: { id: true, email: true, name: true },
+        orderBy: { id: "asc" },
+      });
 
-      let participants: { id: string; email: string; name: string | null }[];
-
-      if (body.selectionMode === "allEligible") {
-        participants = await prisma.user.findMany({
-          where: appUserWhere(),
-          select: { id: true, email: true, name: true },
-          orderBy: { id: "asc" },
-        });
-      } else {
-        const uniqueIds = [
-          ...new Set(body.selectedUserIds.map((id) => id.trim()).filter(Boolean)),
-        ];
-        if (uniqueIds.length === 0) {
-          return res.status(400).json({ error: "No participant IDs provided" });
-        }
-
-        participants = await prisma.user.findMany({
-          where: {
-            ...appUserWhere(),
-            id: { in: uniqueIds },
-          },
-          select: { id: true, email: true, name: true },
-          orderBy: { id: "asc" },
-        });
+      if (eligible.length === 0) {
+        return res.status(400).json({ error: "No eligible app users for giveaway" });
       }
 
-      if (participants.length === 0) {
-        return res.status(400).json({
-          error: "No eligible participants in selection (IDs invalid or no longer eligible)",
-        });
-      }
-
-      if (winnerCount > participants.length) {
-        return res.status(400).json({
-          error: `Winner count cannot exceed validated participant count (${participants.length})`,
-        });
-      }
-
-      const pool = [...participants];
+      const pool = [...eligible];
       const winners: { userId: string; email: string; name: string | null }[] =
         [];
+      const count = Math.min(winnerCount, pool.length);
 
-      for (let i = 0; i < winnerCount; i++) {
+      for (let i = 0; i < count; i++) {
         const idx = randomInt(0, pool.length);
         const picked = pool.splice(idx, 1)[0]!;
         winners.push({
@@ -244,7 +209,7 @@ r.post(
 
       const draw = await prisma.giveawayDraw.create({
         data: {
-          eligibleCount: participants.length,
+          eligibleCount: eligible.length,
           winnerCount: winners.length,
           winners,
         },
@@ -253,10 +218,9 @@ r.post(
       res.json({
         drawId: draw.id,
         drawnAt: draw.drawnAt.toISOString(),
-        eligibleCount: participants.length,
+        eligibleCount: eligible.length,
         winnerCount: winners.length,
         winners: winners.map((w) => ({
-          userId: w.userId,
           name: w.name,
           email: w.email,
         })),

@@ -1,8 +1,11 @@
 import { Router, type Response } from "express";
 import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
-import { collectionFiltersBody, shopifyCheckoutBody } from "../validation/bodies";
+import { collectionFiltersBody, shopifyCartSummaryBody, shopifyCheckoutBody } from "../validation/bodies";
+import { CART_SUMMARY_FIELDS, summarizeShopifyCart } from "../lib/cartSummary";
 import { devInfo, safeError } from "../lib/runtimeGuard";
+import { COMPACT_LISTING_VARIANT_FIELDS, LISTING_VARIANT_FIELDS, summarizeAvailability } from "../lib/productAvailability";
+import { TtlCache } from "../lib/ttlCache";
 import { prisma } from "../lib/prisma";
 import {
   CART_ATTR_APP_USER_EMAIL,
@@ -16,6 +19,13 @@ const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_TOKEN || "";
 const ADMIN_API_URL = `https://${SHOPIFY_DOMAIN}/admin/api/${API_VERSION}`;
 
 const r = Router();
+
+/** /shopify/categories walks every collection with up to 10 variants per product; cache it briefly
+ * (stock changes show within 2 minutes). */
+const categoriesCache = new TtlCache<unknown[]>(2 * 60 * 1000, 20);
+
+/** Identical bag summaries within 30 s reuse the result instead of creating another Shopify cart. */
+const cartSummaryCache = new TtlCache<unknown>(30 * 1000, 500);
 
 const upstreamFail = (res: Response, e: any) =>
   res.status(502).json({ message: "Shopify upstream failed", error: String(e) });
@@ -71,9 +81,43 @@ function mapVariantNode(vNode: any, withTitle = true) {
   };
 }
 
-function listingPricingFromNode(node: any) {
-  const vNode = node?.variants?.edges?.[0]?.node ?? null;
-  return pricingFromVariantNode(vNode);
+/**
+ * Availability, price and quick-add variant for a product card (see lib/productAvailability.ts):
+ * a product is available when ANY variant can be bought; price and variantId come from the cheapest
+ * purchasable variant. Field names are unchanged for the published app; the last three are additive.
+ */
+function listingFieldsFromNode(node: any) {
+  const summary = summarizeAvailability(node ?? {});
+  const pricing = pricingFromVariantNode(summary.priceVariant as any);
+  return {
+    price: pricing.price,
+    compareAtPrice: pricing.compareAtPrice,
+    priceAmount: pricing.priceAmount,
+    compareAtPriceAmount: pricing.compareAtPriceAmount,
+    currencyCode: pricing.currencyCode,
+    availableForSale: summary.availableForSale,
+    variantId: summary.defaultVariant?.id ?? null,
+    priceVaries: summary.priceVaries,
+    variantCount: summary.variantCount,
+    availableVariantCount: summary.availableVariantCount,
+  };
+}
+
+/** Same items, with the given id first. Published app builds read variants[0] in some screens. */
+function defaultFirst<T>(items: T[], idOf: (t: T) => string | null | undefined, firstId: string | null): T[] {
+  if (!firstId) return items;
+  const i = items.findIndex((t) => idOf(t) === firstId);
+  if (i <= 0) return items;
+  return [items[i]!, ...items.slice(0, i), ...items.slice(i + 1)];
+}
+
+/** Raw Storefront product node passed through to the app: purchasable default variant first. */
+function withDefaultVariantFirst(node: any) {
+  const edges = node?.variants?.edges;
+  if (!Array.isArray(edges)) return node;
+  const summary = summarizeAvailability(node);
+  const ordered = defaultFirst(edges, (e: any) => e?.node?.id, summary.defaultVariant?.id ?? null);
+  return { ...node, variants: { ...node.variants, edges: ordered } };
 }
 
 const PRODUCT_LIST_NODE_FIELDS = `
@@ -82,9 +126,20 @@ const PRODUCT_LIST_NODE_FIELDS = `
           description
           productType
           tags
+          availableForSale
           images(first: 1) { edges { node { url } } }
-          variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } } } }
+          ${LISTING_VARIANT_FIELDS}
 `;
+
+/** Raw `products.edges` response with each product's purchasable default variant first. */
+function orderRawProductEdges(json: any) {
+  const edges = json?.products?.edges;
+  if (!Array.isArray(edges)) return json;
+  return {
+    ...json,
+    products: { ...json.products, edges: edges.map((e: any) => ({ ...e, node: withDefaultVariantFirst(e?.node) })) },
+  };
+}
 
 r.get("/products", async (req, res) => {
   const productTypeRaw =
@@ -110,7 +165,7 @@ ${PRODUCT_LIST_NODE_FIELDS}
       const escaped = productTypeRaw.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
       const search = `product_type:"${escaped}"`;
       const json = await sf<any>(q, { search, first });
-      return res.json(json);
+      return res.json(orderRawProductEdges(json));
     }
 
     const q = `query ($first: Int!) {
@@ -123,7 +178,7 @@ ${PRODUCT_LIST_NODE_FIELDS}
       }
     }`;
     const json = await sf<any>(q, { first });
-    return res.json(json);
+    return res.json(orderRawProductEdges(json));
   } catch (e) {
     return upstreamFail(res, e);
   }
@@ -156,23 +211,7 @@ r.get("/search", async (req, res) => {
               currencyCode
             }
           }
-          variants(first: 5) {
-            edges {
-              node {
-                id
-                title
-                availableForSale
-                price {
-                  amount
-                  currencyCode
-                }
-                compareAtPrice {
-                  amount
-                  currencyCode
-                }
-              }
-            }
-          }
+          ${LISTING_VARIANT_FIELDS}
         }
       }
     }
@@ -185,23 +224,17 @@ r.get("/search", async (req, res) => {
       const variants = variantEdges
         .map((variantEdge: any) => mapVariantNode(variantEdge?.node))
         .filter(Boolean);
-      const pricing = pricingFromVariantNode(variantEdges[0]?.node);
+      const listing = listingFieldsFromNode(edge.node);
 
       return {
         id: edge.node.id,
         title: edge.node.title,
         description: edge.node.description,
-        price: pricing.price,
-        compareAtPrice: pricing.compareAtPrice,
-        priceAmount: pricing.priceAmount,
-        compareAtPriceAmount: pricing.compareAtPriceAmount,
-        currencyCode: pricing.currencyCode,
+        ...listing,
         image:
           edge.node.images?.edges?.[0]?.node?.url ||
           "https://via.placeholder.com/300",
-        availableForSale: edge.node.availableForSale,
-        variantId: variants[0]?.id ?? null,
-        variants,
+        variants: defaultFirst(variants, (v: any) => v?.id, listing.variantId),
       };
     });
     return res.json(products);
@@ -226,13 +259,14 @@ r.get("/products/:id/recommendations", async (req, res) => {
       title
       productType
       tags
+      availableForSale
       images(first: 1) { edges { node { url } } }
-      variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
+      ${LISTING_VARIANT_FIELDS}
     }
   }`;
   try {
     const json = await sf<any>(q, { productId });
-    const list = json.productRecommendations ?? [];
+    const list = (json.productRecommendations ?? []).map(withDefaultVariantFirst);
     return res.json({ products: list });
   } catch (e) {
     return upstreamFail(res, e);
@@ -408,6 +442,9 @@ r.get("/banners", async (_req, res) => {
 });
 
 r.get("/categories", async (req, res) => {
+  const cacheKey = req.originalUrl;
+  const cached = categoriesCache.get(cacheKey);
+  if (cached) return res.json(cached);
   // Allow query param to control products per collection (default 3 for fast loading)
   const productsPerCollection = parseInt(req.query.products as string) || 3;
   // Fetch ALL collections to match store structure
@@ -456,23 +493,7 @@ r.get("/categories", async (req, res) => {
                     }
                   }
                   availableForSale
-                  variants(first: 1) {
-                    edges {
-                      node {
-                        id
-                        title
-                        price {
-                          amount
-                          currencyCode
-                        }
-                        compareAtPrice {
-                          amount
-                          currencyCode
-                        }
-                        availableForSale
-                      }
-                    }
-                  }
+                  ${COMPACT_LISTING_VARIANT_FIELDS}
                 } 
               }
               pageInfo {
@@ -550,23 +571,17 @@ r.get("/categories", async (req, res) => {
 
           // Get sample products (first few for preview) — flat array for mobile (not GraphQL edges shape)
           const sampleProducts = firstBatch.slice(0, productsPerCollection).map((p: any) => {
-            const v = p.node.variants?.edges?.[0]?.node;
-            const pricing = pricingFromVariantNode(v);
+            const listing = listingFieldsFromNode(p.node);
             return {
               id: p.node.id,
               title: p.node.title,
               image: p.node.images?.edges?.[0]?.node?.url || null,
-              price: pricing.price,
-              compareAtPrice: pricing.compareAtPrice,
-              priceAmount: pricing.priceAmount,
-              compareAtPriceAmount: pricing.compareAtPriceAmount,
-              currencyCode: pricing.currencyCode,
-              variantId: v?.id ?? null,
-              availableForSale:
-                Boolean(p.node.availableForSale) && Boolean(v?.availableForSale ?? true),
-              variants: (p.node.variants?.edges ?? [])
-                .map((ve: any) => mapVariantNode(ve.node))
-                .filter(Boolean),
+              ...listing,
+              variants: defaultFirst(
+                (p.node.variants?.edges ?? []).map((ve: any) => mapVariantNode(ve.node)).filter(Boolean),
+                (v: any) => v?.id,
+                listing.variantId
+              ),
             };
           });
 
@@ -585,6 +600,7 @@ r.get("/categories", async (req, res) => {
     }
 
     devInfo("[shopify/categories] ok", { count: allCollections.length });
+    categoriesCache.set(cacheKey, allCollections);
     return res.json(allCollections);
   } catch (e) {
     safeError("[shopify/categories] failed", e);
@@ -611,17 +627,7 @@ r.get("/categories/:id/products", async (req, res) => {
             availableForSale
             priceRange { minVariantPrice { amount currencyCode } }
             images(first: 1) { edges { node { url } } }
-            variants(first: 10) {
-              edges {
-                node {
-                  id
-                  title
-                  availableForSale
-                  price { amount currencyCode }
-                  compareAtPrice { amount currencyCode }
-                }
-              }
-            }
+            ${LISTING_VARIANT_FIELDS}
           }
         }
       }
@@ -640,29 +646,20 @@ r.get("/categories/:id/products", async (req, res) => {
         .map((variantEdge: any) => mapVariantNode(variantEdge?.node))
         .filter(Boolean);
 
-      const primaryVariantNode = variantEdges[0]?.node ?? null;
-      const pricing = pricingFromVariantNode(primaryVariantNode);
-      const primaryVariant = variants[0] ?? null;
+      const listing = listingFieldsFromNode(node);
 
       return {
         id: node.id,
         title: node.title,
-        price: pricing.price,
-        compareAtPrice: pricing.compareAtPrice,
-        priceAmount: pricing.priceAmount,
-        compareAtPriceAmount: pricing.compareAtPriceAmount,
-        currencyCode: pricing.currencyCode,
+        ...listing,
         image:
           node.images?.edges?.[0]?.node?.url ||
           "https://via.placeholder.com/300",
         category: collection?.title || node.productType || "Collection",
-        availableForSale:
-          node.availableForSale && (primaryVariant?.availableForSale ?? true),
-        variantId: primaryVariant?.id ?? null,
         tags: Array.isArray(node.tags)
           ? node.tags.map((t: string) => String(t).toLowerCase())
           : [],
-        variants,
+        variants: defaultFirst(variants, (v: any) => v?.id, listing.variantId),
       };
     });
 
@@ -686,7 +683,7 @@ r.get("/collections/all/products", async (req, res) => {
           productType
           tags
           images(first: 1) { edges { node { url } } }
-          variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
+          ${LISTING_VARIANT_FIELDS}
           availableForSale
         }
       }
@@ -702,26 +699,19 @@ r.get("/collections/all/products", async (req, res) => {
     const pageInfo = json?.products?.pageInfo;
     const items = edges.map((e: any) => {
       const node = e.node;
-      const pricing = listingPricingFromNode(node);
+      const listing = listingFieldsFromNode(node);
       const variants =
         node.variants?.edges?.map((variantEdge: any) => mapVariantNode(variantEdge.node)).filter(Boolean) ??
         [];
       return {
         id: node.id,
         title: node.title,
-        price: pricing.price,
-        compareAtPrice: pricing.compareAtPrice,
-        priceAmount: pricing.priceAmount,
-        compareAtPriceAmount: pricing.compareAtPriceAmount,
-        currencyCode: pricing.currencyCode,
+        ...listing,
         image: node.images?.edges?.[0]?.node?.url || "https://via.placeholder.com/300",
-        variantId: node.variants?.edges?.[0]?.node?.id,
         category: node.productType || "Featured",
         tags: (node.tags || []).map((t: string) => t.toLowerCase()),
-        availableForSale:
-          node.availableForSale && node.variants?.edges?.[0]?.node?.availableForSale,
         rating: Math.floor(Math.random() * 5) + 1,
-        variants,
+        variants: defaultFirst(variants, (v: any) => v?.id, listing.variantId),
       };
     });
     return res.json({
@@ -750,7 +740,7 @@ r.get("/collections/:handle/products", async (req, res) => {
             productType
             tags
             images(first: 1) { edges { node { url } } }
-            variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } availableForSale } } }
+            ${LISTING_VARIANT_FIELDS}
             availableForSale
           }
         }
@@ -763,21 +753,13 @@ r.get("/collections/:handle/products", async (req, res) => {
     const edges = collection?.products?.edges ?? [];
     const items = edges.map((e: any) => {
       const node = e.node;
-      const pricing = listingPricingFromNode(node);
       return {
         id: node.id,
         title: node.title,
-        price: pricing.price,
-        compareAtPrice: pricing.compareAtPrice,
-        priceAmount: pricing.priceAmount,
-        compareAtPriceAmount: pricing.compareAtPriceAmount,
-        currencyCode: pricing.currencyCode,
+        ...listingFieldsFromNode(node),
         image: node.images?.edges?.[0]?.node?.url || "https://via.placeholder.com/300",
-        variantId: node.variants?.edges?.[0]?.node?.id,
         category: collection.title,
         tags: (node.tags || []).map((t: string) => t.toLowerCase()),
-        availableForSale:
-          node.availableForSale && node.variants?.edges?.[0]?.node?.availableForSale,
         rating: Math.floor(Math.random() * 5) + 1,
       };
     });
@@ -806,7 +788,8 @@ r.post("/collections/:handle/filters", validateBody(collectionFiltersBody), asyn
             productType
             tags
             images(first: 1) { edges { node { url } } }
-            variants(first: 1) { edges { node { id price { amount currencyCode } compareAtPrice { amount currencyCode } } } }
+            availableForSale
+            ${LISTING_VARIANT_FIELDS}
           }
         }
       }
@@ -817,17 +800,11 @@ r.post("/collections/:handle/filters", validateBody(collectionFiltersBody), asyn
     const edges = json?.collectionByHandle?.products?.edges ?? [];
     const items = edges.map((e: any) => {
       const node = e.node;
-      const pricing = listingPricingFromNode(node);
       return {
         id: node.id,
         title: node.title,
-        price: pricing.price,
-        compareAtPrice: pricing.compareAtPrice,
-        priceAmount: pricing.priceAmount,
-        compareAtPriceAmount: pricing.compareAtPriceAmount,
-        currencyCode: pricing.currencyCode,
+        ...listingFieldsFromNode(node),
         imageUrl: node.images?.edges?.[0]?.node?.url,
-        variantId: node.variants?.edges?.[0]?.node?.id,
         category: (node.productType || "").toLowerCase(),
         tags: (node.tags || []).map((t: string) => t.toLowerCase()),
         rating: Math.floor(Math.random() * 5) + 1,
@@ -847,10 +824,88 @@ r.post("/collections/:handle/filters", validateBody(collectionFiltersBody), asyn
   }
 });
 
+/** Variant ids Shopify reports as not purchasable (or deleted). Empty when the lookup itself fails. */
+async function findUnavailableVariants(variantIds: string[]): Promise<string[]> {
+  const ids = [...new Set(variantIds)];
+  try {
+    const data = await sf<{ nodes: Array<{ id?: string; availableForSale?: boolean } | null> }>(
+      `query CheckoutVariantAvailability($ids: [ID!]!) {
+        nodes(ids: $ids) { ... on ProductVariant { id availableForSale } }
+      }`,
+      { ids }
+    );
+    const byId = new Map((data.nodes ?? []).filter(Boolean).map((n) => [n!.id, n!.availableForSale === true]));
+    return ids.filter((id) => byId.get(id) !== true);
+  } catch (err) {
+    safeError("[shopify.checkout] availability pre-check failed; continuing", err);
+    return [];
+  }
+}
+
+/**
+ * POST /shopify/cart/summary — Shopify-calculated subtotal, discounts and total for the bag, plus
+ * which variants can no longer be bought. Creates a Storefront cart (not an order) so Shopify applies
+ * its own automatic discounts and the optional code. Shipping and taxes are left to checkout.
+ */
+r.post("/cart/summary", validateBody(shopifyCartSummaryBody), async (req, res) => {
+  const { items, discountCode } = req.body as {
+    items: { variantId: string; quantity: number }[];
+    discountCode: string | null;
+  };
+  const merged = new Map<string, number>();
+  for (const it of items) {
+    const id = String(it.variantId);
+    if (!id.startsWith("gid://shopify/ProductVariant/")) continue;
+    merged.set(id, (merged.get(id) ?? 0) + (Number(it.quantity) || 1));
+  }
+  if (!merged.size) return res.status(400).json({ message: "Valid Shopify variant IDs are required." });
+
+  const cacheKey = JSON.stringify([[...merged.entries()].sort(), discountCode?.toLowerCase() ?? null]);
+  const cached = cartSummaryCache.get(cacheKey);
+  if (cached) return res.json(cached);
+
+  try {
+    const unavailable = await findUnavailableVariants([...merged.keys()]);
+    const lines = [...merged.entries()]
+      .filter(([id]) => !unavailable.includes(id))
+      .map(([merchandiseId, quantity]) => ({ merchandiseId, quantity }));
+
+    let cart: any = null;
+    const warnings: string[] = [];
+    if (lines.length) {
+      const result = await sf<any>(
+        `mutation CartSummary($lines: [CartLineInput!]!, $discountCodes: [String!]) {
+          cartCreate(input: { lines: $lines, discountCodes: $discountCodes }) {
+            cart { ${CART_SUMMARY_FIELDS} }
+            userErrors { field message }
+            warnings { code message }
+          }
+        }`,
+        { lines, discountCodes: discountCode ? [discountCode] : [] }
+      );
+      const payload = result?.cartCreate;
+      for (const e of payload?.userErrors ?? []) if (e?.message) warnings.push(String(e.message));
+      for (const w of payload?.warnings ?? []) if (w?.message) warnings.push(String(w.message));
+      cart = payload?.cart ?? null;
+      if (!cart) {
+        safeError("[shopify.cart/summary] no cart", new Error(warnings.join("; ").slice(0, 200)));
+        return res.status(502).json({ message: "Could not calculate the bag total. Prices are confirmed at checkout." });
+      }
+    }
+    const summary = summarizeShopifyCart(cart, unavailable, discountCode, warnings);
+    cartSummaryCache.set(cacheKey, summary);
+    return res.json(summary);
+  } catch (e) {
+    safeError("[shopify.cart/summary] failed", e);
+    return res.status(502).json({ message: "Could not calculate the bag total. Prices are confirmed at checkout." });
+  }
+});
+
 r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
-  const { items, userEmail: bodyUserEmail } = req.body as {
+  const { items, userEmail: bodyUserEmail, discountCode } = req.body as {
     items: { variantId: string; quantity: number }[];
     userEmail: string | null;
+    discountCode?: string | null;
   };
   const authUserId = (req as { userId?: string }).userId;
 
@@ -871,6 +926,21 @@ r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
       return res
         .status(400)
         .json({ message: "Valid Shopify variant IDs are required." });
+    }
+
+    // Re-check availability right before creating the cart; Shopify checkout stays the final authority.
+    // 422 (not 409): the published app shows the server message for 422 but maps every 409 to
+    // "This email is already registered".
+    const unavailable = await findUnavailableVariants(lines.map((l) => l.merchandiseId));
+    if (unavailable.length) {
+      return res.status(422).json({
+        code: "ITEMS_UNAVAILABLE",
+        message:
+          unavailable.length === 1
+            ? "One item in your bag is no longer available. Please remove it to continue."
+            : "Some items in your bag are no longer available. Please remove them to continue.",
+        unavailableVariantIds: unavailable,
+      });
     }
 
     let resolvedUserEmail: string | null =
@@ -897,8 +967,8 @@ r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
       });
     }
 
-    const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!, $attributes: [AttributeInput!]) {
-      cartCreate(input: { lines: $lines, attributes: $attributes }) {
+    const createCartMutation = `mutation cartCreate($lines: [CartLineInput!]!, $attributes: [AttributeInput!], $discountCodes: [String!]) {
+      cartCreate(input: { lines: $lines, attributes: $attributes, discountCodes: $discountCodes }) {
         cart {
           id
           checkoutUrl
@@ -915,7 +985,7 @@ r.post("/checkout", validateBody(shopifyCheckoutBody), async (req, res) => {
         cart?: { id?: string | null; checkoutUrl?: string | null } | null;
         userErrors?: Array<{ field?: string[] | null; message: string }>;
       } | null;
-    }>(createCartMutation, { lines, attributes });
+    }>(createCartMutation, { lines, attributes, discountCodes: discountCode ? [discountCode] : [] });
 
     const cartCreate = result?.cartCreate;
     if (!cartCreate) {

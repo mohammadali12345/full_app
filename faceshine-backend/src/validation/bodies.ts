@@ -116,8 +116,23 @@ const checkoutLineItem = z.object({
 });
 
 /** POST /shopify/checkout */
+/** Optional Shopify discount code typed by the customer; Shopify decides whether it applies. */
+const discountCodeField = z
+    .string()
+    .trim()
+    .max(64)
+    .nullish()
+    .transform((v) => (v == null || v === "" ? null : v));
+
+/** POST /shopify/cart/summary: Shopify-calculated prices, discounts and availability for the bag. */
+export const shopifyCartSummaryBody = z.object({
+    items: z.array(checkoutLineItem).min(1).max(100),
+    discountCode: discountCodeField,
+});
+
 export const shopifyCheckoutBody = z.object({
     items: z.array(checkoutLineItem).min(1).max(100),
+    discountCode: discountCodeField,
     userEmail: z
         .string()
         .trim()
@@ -131,22 +146,36 @@ export const adminPushBroadcastBody = z.object({
     title: z.string().trim().min(1).max(200),
     body: z.string().trim().min(1).max(4000),
     data: z.record(z.string(), z.unknown()).optional(),
+    /** Same key = same broadcast: a retry or double-click never sends twice. */
+    idempotencyKey: z.string().trim().regex(/^[A-Za-z0-9_-]{8,100}$/).optional(),
+    /** Explicitly send the same content again within 30 minutes. */
+    allowRepeat: z.boolean().optional(),
 });
 
-const giveawayWinnerCount = z.coerce.number().int().min(1).max(500);
-
-/** POST /admin/app-users/giveaway/draw */
-export const adminGiveawayDrawBody = z.discriminatedUnion("selectionMode", [
+/** POST /admin/push/test: check (dryRun) or send one test to a single customer's only device. */
+const pushTestEmail = z.string().trim().toLowerCase().max(320).pipe(z.email());
+export const adminPushTestBody = z.union([
     z.object({
-        selectionMode: z.literal("selected"),
-        selectedUserIds: z
-            .array(z.string().trim().min(1).max(64))
-            .min(1, "At least one participant must be selected")
-            .max(5000),
-        winnerCount: giveawayWinnerCount,
+        email: pushTestEmail,
+        dryRun: z.literal(true),
     }),
     z.object({
-        selectionMode: z.literal("allEligible"),
-        winnerCount: giveawayWinnerCount,
+        email: pushTestEmail,
+        dryRun: z.literal(false).optional(),
+        title: z.string().trim().min(1).max(200),
+        body: z.string().trim().min(1).max(1000),
+        /** The admin must state the device count they checked; only 1 is ever accepted. */
+        expectedDevices: z.literal(1),
     }),
 ]);
+export type AdminPushTestBody = z.infer<typeof adminPushTestBody>;
+
+/** POST /admin/push/test/receipt */
+export const adminPushReceiptBody = z.object({
+    ticketId: z.string().trim().min(1).max(100),
+});
+
+/** POST /admin/app-users/giveaway/draw */
+export const adminGiveawayDrawBody = z.object({
+    winnerCount: z.coerce.number().int().min(1).max(500),
+});
