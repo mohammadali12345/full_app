@@ -9,7 +9,7 @@ import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { adminPushBroadcastBody } from "../validation/bodies";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
-import { DELETED_ACCOUNT_BLOCK_MARKER, GUEST_USER_EMAIL } from "../lib/appUsers";
+import { GUEST_USER_EMAIL, notDeletedAccountWhere } from "../lib/appUsers";
 import { selectBroadcastTokens } from "../lib/pushTargets";
 import {
     broadcastFingerprint,
@@ -606,10 +606,8 @@ r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
 async function broadcastRecipients() {
     const tokens = await prisma.deviceToken.findMany({
         where: {
-            user: {
-                pushNotificationsEnabled: true,
-                NOT: { name: DELETED_ACCOUNT_BLOCK_MARKER },
-            },
+            // NULL-safe "not deleted": customers without a name were excluded before.
+            user: { AND: [{ pushNotificationsEnabled: true }, notDeletedAccountWhere()] },
         },
         select: {
             id: true,

@@ -226,3 +226,26 @@ describe("computeOverview", () => {
     expect(o.unavailable.map((u) => u.metric)).toContain("Active users");
   });
 });
+
+describe("accounts without a name (NULL-safe deletion filter)", () => {
+  it("uses an explicit name IS NULL branch, because SQL NOT (name = marker) drops NULL names", async () => {
+    const { notDeletedAccountWhere, appUserWhere } = await import("../src/lib/appUsers");
+    expect(notDeletedAccountWhere()).toEqual({ OR: [{ name: null }, { NOT: { name: "__DELETED_ACCOUNT_BLOCKED__" } }] });
+    // A caller's search OR must not replace the deletion filter.
+    const w = appUserWhere({ OR: [{ email: { contains: "x" } }] }) as any;
+    expect(w.AND).toHaveLength(3);
+    expect(w.AND[1]).toEqual(notDeletedAccountWhere());
+  });
+
+  it("broadcast preview counts a nameless customer's device and still excludes deleted accounts", async () => {
+    const nameless = await account("nameless@example.com", { name: null });
+    const deleted = await account("gone@example.com", { name: "__DELETED_ACCOUNT_BLOCKED__" });
+    fake.__db.devices.length = 0;
+    fake.__db.devices.push(
+      { id: "d1", userId: nameless.user.id, platform: "ios", expoToken: "ExponentPushToken[a]", createdAt: new Date() },
+      { id: "d2", userId: deleted.user.id, platform: "ios", expoToken: "ExponentPushToken[b]", createdAt: new Date() }
+    );
+    const body = await (await req("GET", "/push/broadcast/preview")).json();
+    expect(body.recipients).toBe(1);
+  });
+});

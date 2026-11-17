@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { safeError } from "../lib/runtimeGuard";
-import { DELETED_ACCOUNT_BLOCK_MARKER } from "../lib/appUsers";
+import { notDeletedAccountWhere } from "../lib/appUsers";
 import { selectBroadcastTokens } from "../lib/pushTargets";
 import { broadcastState } from "../lib/broadcastGuard";
 import { computeOverview, OVERVIEW_RANGES } from "../lib/adminOverview";
@@ -47,7 +47,7 @@ r.get("/overview", auth, adminOnly, async (req, res) => {
             prisma.wishlistItem.findMany({ select: { productGid: true, title: true } }),
             // Same selection as a real broadcast (opted-in, not deleted, each token once).
             prisma.deviceToken.findMany({
-                where: { user: { pushNotificationsEnabled: true, NOT: { name: DELETED_ACCOUNT_BLOCK_MARKER } } },
+                where: { user: { AND: [{ pushNotificationsEnabled: true }, notDeletedAccountWhere()] } },
                 select: { id: true, userId: true, platform: true, expoToken: true, createdAt: true },
                 orderBy: { createdAt: "desc" },
             }),

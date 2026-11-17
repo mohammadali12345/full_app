@@ -6,14 +6,28 @@ export const FACE_SHINE_APP_SOURCE = "mobile_app";
 export const CART_ATTR_SOURCE = "_faceshine_source";
 export const CART_ATTR_APP_USER_EMAIL = "_app_user_email";
 
+/**
+ * "Not deleted in the app". NULL-safe: Prisma turns `NOT: { name: MARKER }` into SQL `NOT (name = $1)`,
+ * which is never true when name IS NULL, so every account without a name was silently excluded
+ * (from App Users, giveaways, exports and push broadcasts).
+ */
+export function notDeletedAccountWhere(): Prisma.UserWhereInput {
+  return { OR: [{ name: null }, { NOT: { name: DELETED_ACCOUNT_BLOCK_MARKER } }] };
+}
+
 /** Eligible App Users: authenticated via FaceShine signup/login (not webhook-only website rows). */
 export function appUserWhere(extra?: Prisma.UserWhereInput): Prisma.UserWhereInput {
+  // AND keeps the caller's own OR (e.g. search) from replacing the deletion filter.
   return {
-    role: "USER",
-    passwordHash: { not: null },
-    email: { not: GUEST_USER_EMAIL },
-    NOT: { name: DELETED_ACCOUNT_BLOCK_MARKER },
-    ...extra,
+    AND: [
+      {
+        role: "USER",
+        passwordHash: { not: null },
+        email: { not: GUEST_USER_EMAIL },
+      },
+      notDeletedAccountWhere(),
+      ...(extra ? [extra] : []),
+    ],
   };
 }
 
