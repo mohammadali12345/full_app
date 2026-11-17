@@ -1,0 +1,337 @@
+{
+  "at": "2026-11-17T20:55:00.301Z",
+  "passed": 66,
+  "failed": 0,
+  "results": [
+    {
+      "name": "unauthenticated visit redirects to /login",
+      "ok": true,
+      "detail": "http://127.0.0.1:5180/login"
+    },
+    {
+      "name": "non-admin customer is refused at sign-in and no token is kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wrong password shows the server error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin signs in and lands on the dashboard",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "desktop dashboard: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Dashboard\" overflow=0"
+    },
+    {
+      "name": "desktop analytics: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Analytics\" overflow=0"
+    },
+    {
+      "name": "desktop app-users: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"App users\" overflow=0"
+    },
+    {
+      "name": "desktop loyalty: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Loyalty\" overflow=0"
+    },
+    {
+      "name": "desktop loyalty-members: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Loyalty\" overflow=0"
+    },
+    {
+      "name": "desktop accounts: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"All accounts\" overflow=0"
+    },
+    {
+      "name": "desktop app-orders: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"App orders\" overflow=0"
+    },
+    {
+      "name": "desktop point-orders: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Point-earning orders\" overflow=0"
+    },
+    {
+      "name": "desktop products: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Products\" overflow=0"
+    },
+    {
+      "name": "desktop collections: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Collections\" overflow=0"
+    },
+    {
+      "name": "desktop wishlists: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Wishlists\" overflow=0"
+    },
+    {
+      "name": "desktop push: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Push notifications\" overflow=0"
+    },
+    {
+      "name": "desktop system: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"System & settings\" overflow=0"
+    },
+    {
+      "name": "tablet dashboard: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Dashboard\" overflow=0"
+    },
+    {
+      "name": "tablet analytics: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Analytics\" overflow=0"
+    },
+    {
+      "name": "tablet app-users: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"App users\" overflow=0"
+    },
+    {
+      "name": "tablet loyalty: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Loyalty\" overflow=0"
+    },
+    {
+      "name": "tablet loyalty-members: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Loyalty\" overflow=0"
+    },
+    {
+      "name": "tablet accounts: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"All accounts\" overflow=0"
+    },
+    {
+      "name": "tablet app-orders: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"App orders\" overflow=0"
+    },
+    {
+      "name": "tablet point-orders: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Point-earning orders\" overflow=0"
+    },
+    {
+      "name": "tablet products: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Products\" overflow=0"
+    },
+    {
+      "name": "tablet collections: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Collections\" overflow=0"
+    },
+    {
+      "name": "tablet wishlists: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Wishlists\" overflow=0"
+    },
+    {
+      "name": "tablet push: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Push notifications\" overflow=0"
+    },
+    {
+      "name": "tablet system: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"System & settings\" overflow=0"
+    },
+    {
+      "name": "mobile dashboard: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Dashboard\" overflow=0"
+    },
+    {
+      "name": "mobile analytics: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Analytics\" overflow=0"
+    },
+    {
+      "name": "mobile app-users: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"App users\" overflow=0"
+    },
+    {
+      "name": "mobile loyalty: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Loyalty\" overflow=0"
+    },
+    {
+      "name": "mobile loyalty-members: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Loyalty\" overflow=0"
+    },
+    {
+      "name": "mobile accounts: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"All accounts\" overflow=0"
+    },
+    {
+      "name": "mobile app-orders: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"App orders\" overflow=0"
+    },
+    {
+      "name": "mobile point-orders: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Point-earning orders\" overflow=0"
+    },
+    {
+      "name": "mobile products: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Products\" overflow=0"
+    },
+    {
+      "name": "mobile collections: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Collections\" overflow=0"
+    },
+    {
+      "name": "mobile wishlists: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Wishlists\" overflow=0"
+    },
+    {
+      "name": "mobile push: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"Push notifications\" overflow=0"
+    },
+    {
+      "name": "mobile system: renders, no error state, no horizontal page scroll",
+      "ok": true,
+      "detail": "h1=\"System & settings\" overflow=0"
+    },
+    {
+      "name": "Ctrl+K palette finds and opens a page",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy /user-loyalty redirects to Loyalty → Members",
+      "ok": true,
+      "detail": "http://127.0.0.1:5180/loyalty?tab=members"
+    },
+    {
+      "name": "unknown route shows Not found inside the shell",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dashboard has no fabricated trend text",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dashboard lists unmeasured metrics",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "date range switch keeps the dashboard rendered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "error state with retry when the API fails",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "loading skeleton shows while data loads",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "loyalty member drawer opens with a ledger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Escape closes the drawer",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "app order drawer shows items and a Shopify link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "giveaway draws only among the 3 selected users",
+      "ok": true,
+      "detail": "Winners CSV DM — dana.mansour.79@example.test 1 of 3 participants · Nov 17, 2026, 10:54 PM"
+    },
+    {
+      "name": "own/admin account delete button is disabled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "permanent delete stays disabled until the email is typed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "preview account deleted after typed confirmation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bracketed template text blocks sending",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "confirmation shows the server's real recipient count",
+      "ok": true,
+      "detail": "99 devices"
+    },
+    {
+      "name": "mocked broadcast reports a result and appears in history",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "repeating the same broadcast requires explicit confirmation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile navigation drawer navigates and closes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "after Sign out the old token is rejected by the server",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "no uncaught console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "browser called no external host except fonts and Shopify CDN images",
+      "ok": true,
+      "detail": "fonts.googleapis.com, fonts.gstatic.com, cdn.shopify.com"
+    }
+  ]
+}

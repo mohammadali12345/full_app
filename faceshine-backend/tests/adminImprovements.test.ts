@@ -174,7 +174,10 @@ describe("computeOverview", () => {
       { userId: "b", platform: "android", createdAt: ago(39) },
       { userId: "guest", platform: "ios", createdAt: ago(1) },
     ],
-    reachableDevices: 2,
+    reachable: [
+      { userId: "a", platform: "ios", createdAt: ago(2) },
+      { userId: "guest", platform: "ios", createdAt: ago(1) },
+    ],
     points: [
       { delta: 50, reason: "order_paid", createdAt: ago(2) },
       { delta: -20, reason: "redeem", createdAt: ago(1) },
@@ -216,7 +219,7 @@ describe("computeOverview", () => {
 
   it("reports push acceptance from history, devices, series and wishlist demand", () => {
     expect(o.push).toMatchObject({ broadcastsInRange: 1, acceptedInRange: 9, acceptanceRate: 90 });
-    expect(o.devices).toMatchObject({ total: 3, guest: 1, reachable: 2, optedOut: 1, newInRange: 2 });
+    expect(o.devices).toMatchObject({ total: 3, guest: 1, reachable: 2, reachableGuest: 1, reachableByPlatform: { ios: 2 }, optedOut: 1, newInRange: 2 });
     expect(o.series.length).toBeGreaterThanOrEqual(30);
     expect(o.series.reduce((s, d) => s + d.revenue, 0)).toBe(50);
     expect(o.wishlistTop[0]).toEqual({ productGid: "g1", title: "Serum", count: 2 });

@@ -43,7 +43,8 @@ export type OverviewInput = {
     days: number;
     users: OverviewUser[];
     devices: OverviewDevice[];
-    reachableDevices: number;
+    /** Devices a broadcast would reach now (same selection as the broadcast itself). */
+    reachable: OverviewDevice[];
     points: OverviewPoint[];
     orders: OverviewOrder[];
     pushes: OverviewPush[];
@@ -213,7 +214,9 @@ export function computeOverview(input: OverviewInput) {
             byPlatform,
             guest: guest ? input.devices.filter((d) => d.userId === guest.id).length : 0,
             customer: input.devices.filter((d) => appUserIds.has(d.userId)).length,
-            reachable: input.reachableDevices,
+            reachable: input.reachable.length,
+            reachableByPlatform: input.reachable.reduce<Record<string, number>>((m, d) => ((m[d.platform] = (m[d.platform] ?? 0) + 1), m), {}),
+            reachableGuest: guest ? input.reachable.filter((d) => d.userId === guest.id).length : 0,
             optedOut: input.devices.filter((d) => optedOutIds.has(d.userId)).length,
             newInRange: input.devices.filter((d) => inRange(d.createdAt)).length,
         },

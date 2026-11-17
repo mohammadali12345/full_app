@@ -68,7 +68,7 @@ r.get("/overview", auth, adminOnly, async (req, res) => {
                     createdAt: u.createdAt,
                 })),
                 devices,
-                reachableDevices: selectBroadcastTokens(reachableRows).length,
+                reachable: selectBroadcastTokens(reachableRows),
                 points,
                 orders: orders.map((o) => ({ ...o, at: o.orderCreatedAt ?? o.createdAt })),
                 pushes: pushes.map((p) => ({

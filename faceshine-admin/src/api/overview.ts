@@ -22,6 +22,8 @@ export type Overview = {
     guest: number;
     customer: number;
     reachable: number;
+    reachableByPlatform: Record<string, number>;
+    reachableGuest: number;
     optedOut: number;
     newInRange: number;
   };

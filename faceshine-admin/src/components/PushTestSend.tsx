@@ -131,7 +131,7 @@ export default function PushTestSend() {
       />
 
       <form
-        className="mt-4 flex flex-col gap-2 sm:flex-row"
+        className="mt-4 flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void runCheck();

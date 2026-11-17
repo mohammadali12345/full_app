@@ -91,7 +91,7 @@ function TrendCard({ o, metric, setMetric }: { o: Overview; metric: Metric; setM
 }
 
 function ReachCard({ o }: { o: Overview }) {
-  const platforms = Object.entries(o.devices.byPlatform).sort((a, b) => b[1] - a[1]);
+  const platforms = Object.entries(o.devices.reachableByPlatform).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...platforms.map((p) => p[1]));
   return (
     <Card className="flex flex-col">
@@ -123,15 +123,15 @@ function ReachCard({ o }: { o: Overview }) {
       </div>
       <dl className="mt-5 grid grid-cols-3 gap-2 border-t border-ink-150 pt-4 text-[12px]">
         <div>
-          <dt className="text-ink-500">Customers</dt>
-          <dd className="mt-0.5 text-[14px] font-semibold tabular">{fmtNumber(o.devices.customer)}</dd>
+          <dt className="text-ink-500">Signed in</dt>
+          <dd className="mt-0.5 text-[14px] font-semibold tabular">{fmtNumber(o.devices.reachable - o.devices.reachableGuest)}</dd>
         </div>
         <div>
           <dt className="text-ink-500">Guests</dt>
-          <dd className="mt-0.5 text-[14px] font-semibold tabular">{fmtNumber(o.devices.guest)}</dd>
+          <dd className="mt-0.5 text-[14px] font-semibold tabular">{fmtNumber(o.devices.reachableGuest)}</dd>
         </div>
         <div>
-          <dt className="text-ink-500">Opted out</dt>
+          <dt className="text-ink-500" title="Devices of customers who turned notifications off (not reachable)">Opted out</dt>
           <dd className="mt-0.5 text-[14px] font-semibold tabular">{fmtNumber(o.devices.optedOut)}</dd>
         </div>
       </dl>

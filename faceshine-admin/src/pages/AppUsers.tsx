@@ -232,7 +232,7 @@ export default function AppUsers() {
 
       {error ? <Notice tone="danger" className="mb-4">{error}</Notice> : null}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <TableFrame
           toolbar={
             <>
@@ -358,7 +358,7 @@ export default function AppUsers() {
             </p>
 
             {lastDraw ? (
-              <div className="mt-4 rounded-md border border-brand-600/30 bg-brand-50 p-3.5">
+              <div className="mt-4 rounded-md border border-brand-600/30 bg-brand-50 p-3.5" data-testid="giveaway-result">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-900">
                     <Icon name="trophy" size={15} /> Winners

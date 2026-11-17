@@ -9,7 +9,7 @@ export type { SortDir } from "./sort";
 
 export function TableFrame({ children, toolbar, footer, className }: { children: ReactNode; toolbar?: ReactNode; footer?: ReactNode; className?: string }) {
   return (
-    <div className={cx("overflow-hidden rounded-lg border border-ink-200/80 bg-surface shadow-card", className)}>
+    <div className={cx("min-w-0 overflow-hidden rounded-lg border border-ink-200/80 bg-surface shadow-card", className)}>
       {toolbar ? <div className="flex flex-wrap items-center gap-2 border-b border-ink-150 px-4 py-3">{toolbar}</div> : null}
       <div className="overflow-x-auto scrollbar-thin">
         <table className="w-full border-collapse text-left text-[13.5px]">{children}</table>
