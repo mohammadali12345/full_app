@@ -126,15 +126,11 @@ export function computeOverview(input: OverviewInput) {
         pointsRedeemed: number;
     }> = [];
     const index = new Map<string, (typeof series)[number]>();
-    for (let t = from + DAY; t <= to + 1; t += DAY) {
+    // One bucket per UTC day from the day containing `from` through today. The first day is partial,
+    // but records in it are in range, so it must have a bucket (it was skipped before and crashed).
+    const firstDay = Date.parse(`${dayKey(new Date(from))}T00:00:00Z`);
+    for (let t = firstDay; t <= to; t += DAY) {
         const row = { date: dayKey(new Date(t)), signups: 0, orders: 0, revenue: 0, pointsIssued: 0, pointsRedeemed: 0 };
-        if (!index.has(row.date)) {
-            index.set(row.date, row);
-            series.push(row);
-        }
-    }
-    if (!index.has(dayKey(now))) {
-        const row = { date: dayKey(now), signups: 0, orders: 0, revenue: 0, pointsIssued: 0, pointsRedeemed: 0 };
         index.set(row.date, row);
         series.push(row);
     }

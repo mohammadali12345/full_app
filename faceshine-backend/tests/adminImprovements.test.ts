@@ -252,3 +252,26 @@ describe("accounts without a name (NULL-safe deletion filter)", () => {
     expect(body.recipients).toBe(1);
   });
 });
+
+describe("computeOverview day buckets", () => {
+  it("buckets records created on the first, partial day of the range (crashed before)", () => {
+    const now = new Date("2026-11-20T15:25:00Z");
+    const justInside = new Date(now.getTime() - 30 * 86_400_000 + 60_000); // 2026-10-21T15:26Z
+    const o = computeOverview({
+      now,
+      days: 30,
+      users: [{ id: "u", email: "u@example.test", name: null, role: "USER", hasPassword: true, shopifyLinked: false, pushNotificationsEnabled: true, createdAt: justInside }],
+      devices: [],
+      reachable: [],
+      points: [{ delta: 5, reason: "order_paid", createdAt: justInside }],
+      orders: [{ orderName: "#1", totalAmount: "9.00", currency: "USD", financialStatus: "paid", customerEmail: null, customerName: null, at: justInside }],
+      pushes: [],
+      giveaways: [],
+      wishlist: [],
+    });
+    expect(o.series[0].date).toBe("2026-10-21");
+    expect(o.series[0]).toMatchObject({ signups: 1, orders: 1, revenue: 9, pointsIssued: 5 });
+    expect(o.series.at(-1)!.date).toBe("2026-11-20");
+    expect(new Set(o.series.map((d) => d.date)).size).toBe(o.series.length);
+  });
+});
