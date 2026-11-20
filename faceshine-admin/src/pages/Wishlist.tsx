@@ -2,9 +2,12 @@ import { useMemo, useState } from "react";
 import api from "../api/client";
 import { useAsync } from "../lib/useAsync";
 import { Icon } from "../ui/Icon";
-import { KpiCard } from "../ui/KpiCard";
-import { Avatar, Card, CardHeader, EmptyState, ErrorState, PageHeader, SearchInput, Segmented } from "../ui/primitives";
-import { Pagination, SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
+import { Link } from "react-router-dom";
+import { CountUp } from "../ui/CountUp";
+import { cx } from "../ui/cx";
+import { buttonClass } from "../ui/buttonStyles";
+import { Avatar, Card, EmptyState, ErrorState, Meter, PageHeader, SearchInput, Segmented, Skeleton, Stat } from "../ui/primitives";
+import { MobileList, MobileRow, MobileSkeleton, Pagination, SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
 import { fmtDate, fmtDateTime, fmtNumber, fmtRelative } from "../ui/format";
 
 interface WishlistItem {
@@ -49,24 +52,52 @@ export default function Wishlist() {
   const max = Math.max(1, ...byProduct.map((p) => p.count));
   const rows = view === "products" ? filteredProducts : filteredItems;
 
+  const firstLoad = loading && !data;
+  const pageProducts = filteredProducts.slice((page - 1) * PAGE, page * PAGE);
+  const pageItems = filteredItems.slice((page - 1) * PAGE, page * PAGE);
+  const rankOf = (gid: string) => byProduct.findIndex((p) => p.gid === gid) + 1;
+  const empty = <EmptyState compact icon="heart" title={term ? "No saves match" : "No wishlist items"} description={term ? "Try another search." : undefined} />;
+
   return (
     <div>
-      <PageHeader title="Wishlists" description="Products customers saved in the app — a direct signal of demand for restocks, offers and push campaigns." />
+      <PageHeader
+        eyebrow="Demand · saved in the app"
+        title="Wishlists"
+        description="Products customers saved in the app: a direct signal of demand for restocks, offers and push campaigns."
+      />
 
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <KpiCard label="Saved items" icon="heart" loading={loading && !data} value={fmtNumber(items.length)} />
-        <KpiCard label="Customers with a wishlist" icon="users" loading={loading && !data} value={fmtNumber(customers)} />
-        <KpiCard label="Added in last 7 days" icon="clock" loading={loading && !data} value={fmtNumber(last7)} />
-      </div>
+      <Card lit hero padded={false} className="mb-5">
+        <dl className="grid grid-cols-2 sm:grid-cols-3">
+          {[
+            { k: "Saved items", v: items.length, hint: `${fmtNumber(byProduct.length)} distinct products` },
+            { k: "Customers with a wishlist", v: customers, hint: "Distinct app accounts" },
+            { k: "Added in last 7 days", v: last7, hint: "By save date" },
+          ].map((s, i) => (
+            <div key={s.k} className={cx("border-line-soft p-4 sm:p-5", i === 1 && "border-l", i === 2 && "col-span-2 border-t sm:col-span-1 sm:border-l sm:border-t-0")}>
+              {firstLoad ? (
+                <div>
+                  <div className="label-caps text-fg-subtle">{s.k}</div>
+                  <Skeleton className="mt-2.5 h-7 w-20" />
+                  <Skeleton className="mt-2.5 h-3 w-28" />
+                </div>
+              ) : (
+                <Stat label={s.k} value={<CountUp value={s.v} format={fmtNumber} />} hint={s.hint} />
+              )}
+            </div>
+          ))}
+        </dl>
+      </Card>
 
       {error && !data ? (
-        <Card><ErrorState message={error} onRetry={() => void reload()} /></Card>
+        <Card>
+          <ErrorState message={error} onRetry={() => void reload()} />
+        </Card>
       ) : (
         <TableFrame
           toolbar={
-            <>
+            <div className="flex w-full flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
               <SearchInput
-                className="w-full sm:w-72"
+                className="w-full md:w-72"
                 value={q}
                 onChange={(v) => {
                   setQ(v);
@@ -75,64 +106,109 @@ export default function Wishlist() {
                 placeholder={view === "products" ? "Search products" : "Search product or customer"}
                 aria-label="Search wishlists"
               />
-              <div className="sm:ml-auto">
-                <Segmented
-                  size="sm"
-                  label="View"
-                  value={view}
-                  onChange={(v) => {
-                    setView(v);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: "products", label: "By product" },
-                    { value: "items", label: "All saves" },
-                  ]}
-                />
-              </div>
-            </>
+              <Segmented
+                size="sm"
+                label="View"
+                value={view}
+                onChange={(v) => {
+                  setView(v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "products", label: "By product" },
+                  { value: "items", label: "All saves" },
+                ]}
+              />
+            </div>
           }
           footer={<Pagination page={page} pageSize={PAGE} total={rows.length} onPage={setPage} label={view === "products" ? "products" : "saves"} />}
+          mobile={
+            firstLoad ? (
+              <MobileSkeleton />
+            ) : rows.length === 0 ? (
+              empty
+            ) : view === "products" ? (
+              <ul className="divide-y divide-line-soft" aria-label="Most saved products">
+                {pageProducts.map((p) => (
+                  <li key={p.gid} className="flex gap-3 px-4 py-3.5">
+                    <ProductThumb src={p.image} size={48} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="line-clamp-2 font-medium text-fg">{p.title}</span>
+                        <span className="num shrink-0 text-sm font-semibold text-fg">{p.count}</span>
+                      </div>
+                      <div className="mt-2">
+                        <Meter value={p.count} max={max} lit={rankOf(p.gid) === 1} label={`${p.count} customers`} />
+                      </div>
+                      <div className="mt-1.5 flex justify-between text-xs text-fg-subtle">
+                        <span className="num">{p.price ?? ""}</span>
+                        <span>last {fmtRelative(p.last)}</span>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <MobileList label="All saves">
+                {pageItems.map((it) => (
+                  <MobileRow
+                    key={it.id}
+                    leading={<ProductThumb src={it.imageUrl ?? null} size={40} />}
+                    title={it.title ?? "Untitled product"}
+                    subtitle={it.user.name || it.user.email}
+                    meta={<span className="num text-xs text-fg-subtle">{fmtDate(it.addedAt)}</span>}
+                  />
+                ))}
+              </MobileList>
+            )
+          }
         >
           {view === "products" ? (
             <>
               <THead>
+                <Th className="w-12">#</Th>
                 <Th>Product</Th>
-                <Th className="w-[40%]">Saved by</Th>
-                <Th className="hidden md:table-cell">Last saved</Th>
+                <Th className="w-[38%]">Saved by</Th>
+                <Th align="right" className="hidden lg:table-cell">
+                  Last saved
+                </Th>
               </THead>
               <tbody>
-                {loading && !data ? (
-                  <SkeletonRows cols={3} />
+                {firstLoad ? (
+                  <SkeletonRows cols={4} />
                 ) : filteredProducts.length === 0 ? (
-                  <TableMessage cols={3}><EmptyState compact icon="heart" title="No wishlist items" /></TableMessage>
+                  <TableMessage cols={4}>{empty}</TableMessage>
                 ) : (
-                  filteredProducts.slice((page - 1) * PAGE, page * PAGE).map((p) => (
-                    <Tr key={p.gid}>
-                      <Td>
-                        <div className="flex items-center gap-3">
-                          {p.image ? (
-                            <img src={p.image} alt="" loading="lazy" className="h-10 w-10 rounded-[8px] border border-ink-150 object-cover" />
-                          ) : (
-                            <div className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-ink-100 text-ink-400"><Icon name="image" size={16} /></div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="truncate font-medium text-ink-900">{p.title}</div>
-                            <div className="text-[12px] text-ink-500">{p.price ?? ""}</div>
+                  pageProducts.map((p) => {
+                    const rank = rankOf(p.gid);
+                    return (
+                      <Tr key={p.gid}>
+                        <Td className={cx("num text-sm", rank === 1 ? "font-semibold text-accent" : "text-fg-subtle")}>{String(rank).padStart(2, "0")}</Td>
+                        <Td className="py-2">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <ProductThumb src={p.image} />
+                            <div className="min-w-0">
+                              <div className="max-w-[360px] truncate font-medium text-fg">{p.title}</div>
+                              <div className="num text-xs text-fg-subtle">{p.price ?? ""}</div>
+                            </div>
                           </div>
-                        </div>
-                      </Td>
-                      <Td>
-                        <div className="flex items-center gap-3">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100">
-                            <div className="h-full rounded-full bg-brand-500" style={{ width: `${(p.count / max) * 100}%` }} />
+                        </Td>
+                        <Td>
+                          <div className="flex items-center gap-3">
+                            <div className="min-w-0 flex-1">
+                              <Meter value={p.count} max={max} lit={rank === 1} />
+                            </div>
+                            <span className="w-24 shrink-0 text-right text-sm text-fg-muted">
+                              <span className="num font-semibold text-fg">{p.count}</span> {p.count === 1 ? "customer" : "customers"}
+                            </span>
                           </div>
-                          <span className="w-16 text-right text-[13px] font-medium tabular">{p.count} {p.count === 1 ? "customer" : "customers"}</span>
-                        </div>
-                      </Td>
-                      <Td className="hidden text-ink-500 md:table-cell">{fmtRelative(p.last)}</Td>
-                    </Tr>
-                  ))
+                        </Td>
+                        <Td align="right" className="hidden whitespace-nowrap text-fg-subtle lg:table-cell">
+                          {fmtRelative(p.last)}
+                        </Td>
+                      </Tr>
+                    );
+                  })
                 )}
               </tbody>
             </>
@@ -141,24 +217,31 @@ export default function Wishlist() {
               <THead>
                 <Th>Product</Th>
                 <Th>Customer</Th>
-                <Th className="hidden md:table-cell">Saved</Th>
+                <Th align="right">Saved</Th>
               </THead>
               <tbody>
-                {loading && !data ? (
+                {firstLoad ? (
                   <SkeletonRows cols={3} />
                 ) : filteredItems.length === 0 ? (
-                  <TableMessage cols={3}><EmptyState compact icon="heart" title="No wishlist items" /></TableMessage>
+                  <TableMessage cols={3}>{empty}</TableMessage>
                 ) : (
-                  filteredItems.slice((page - 1) * PAGE, page * PAGE).map((it) => (
+                  pageItems.map((it) => (
                     <Tr key={it.id}>
-                      <Td className="font-medium text-ink-900">{it.title ?? "Untitled product"}</Td>
-                      <Td>
-                        <div className="flex items-center gap-2.5">
-                          <Avatar name={it.user.name} email={it.user.email} size={26} />
-                          <span className="truncate">{it.user.name || it.user.email}</span>
+                      <Td className="py-2">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <ProductThumb src={it.imageUrl ?? null} size={32} />
+                          <span className="max-w-[360px] truncate font-medium text-fg">{it.title ?? "Untitled product"}</span>
                         </div>
                       </Td>
-                      <Td className="hidden whitespace-nowrap text-ink-500 md:table-cell" title={fmtDateTime(it.addedAt)}>{fmtDate(it.addedAt)}</Td>
+                      <Td className="max-w-[300px]">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar name={it.user.name} email={it.user.email} size={26} />
+                          <span className="truncate text-fg-muted">{it.user.name || it.user.email}</span>
+                        </div>
+                      </Td>
+                      <Td align="right" className="num whitespace-nowrap text-fg-subtle" title={fmtDateTime(it.addedAt)}>
+                        {fmtDate(it.addedAt)}
+                      </Td>
                     </Tr>
                   ))
                 )}
@@ -168,10 +251,29 @@ export default function Wishlist() {
         </TableFrame>
       )}
       {byProduct.length > 0 ? (
-        <Card className="mt-5">
-          <CardHeader title="Use this" description="Products with many saves are good candidates for a Product push when they are back in stock or on offer." />
-        </Card>
+        <div className="mt-5 flex flex-col gap-3 rounded-lg border border-dashed border-line-strong/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex gap-3">
+            <Icon name="sparkle" size={18} className="mt-0.5 shrink-0 text-accent" />
+            <div>
+              <div className="font-medium text-fg">Use this</div>
+              <p className="mt-0.5 text-sm text-fg-subtle">Products with many saves are good candidates for a Product push when they are back in stock or on offer.</p>
+            </div>
+          </div>
+          <Link to="/push" className={buttonClass("secondary", "sm", "self-start sm:self-auto")}>
+            Open Push composer <Icon name="arrowRight" size={14} />
+          </Link>
+        </div>
       ) : null}
+    </div>
+  );
+}
+
+function ProductThumb({ src, size = 40 }: { src: string | null; size?: number }) {
+  return src ? (
+    <img src={src} alt="" loading="lazy" className="shrink-0 rounded-[8px] border border-line bg-white object-cover" style={{ width: size, height: size }} />
+  ) : (
+    <div className="flex shrink-0 items-center justify-center rounded-[8px] border border-line-soft bg-sunken text-fg-faint" style={{ width: size, height: size }}>
+      <Icon name="image" size={15} />
     </div>
   );
 }

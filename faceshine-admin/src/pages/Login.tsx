@@ -4,7 +4,8 @@ import { login, logout } from "../api/auth";
 import { IS_PREVIEW, PREVIEW_BLOCKED, PROFILE_KEY, TOKEN_KEY } from "../api/client";
 import { apiErrorMessage } from "../lib/useAsync";
 import { Icon } from "../ui/Icon";
-import { Button, Field, Input, Notice } from "../ui/primitives";
+import { Button, Field, IconButton, Input, Notice } from "../ui/primitives";
+import { useTheme } from "../ui/themeContext";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -15,6 +16,7 @@ export default function Login() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const expired = params.get("expired") === "1";
+  const { theme, setPref } = useTheme();
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -40,53 +42,69 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_minmax(480px,560px)]">
-      <div className="relative hidden overflow-hidden bg-side lg:flex lg:flex-col lg:justify-between lg:p-12">
+    <div className="relative grid min-h-screen bg-canvas lg:grid-cols-[minmax(0,1fr)_minmax(480px,560px)]">
+      {/* Night panel: the brand light rises behind the headline (CSS gradients only). */}
+      <div className="relative hidden overflow-hidden border-r border-side-line bg-side lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div
-          className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full opacity-[0.12]"
+          className="pointer-events-none absolute -right-48 -top-56 h-[640px] w-[640px] rounded-full opacity-[0.16] animate-drift motion-reduce:animate-none"
           style={{ background: "radial-gradient(closest-side, #fcd913, transparent)" }}
+          aria-hidden
         />
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-brand-500">
-            <span className="text-[16px] font-black tracking-[-0.06em] text-ink-950">fs</span>
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage: "linear-gradient(rgb(255 255 255/.5) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255/.5) 1px, transparent 1px)",
+            backgroundSize: "56px 56px",
+            maskImage: "radial-gradient(ellipse at 70% 20%, black, transparent 70%)",
+          }}
+          aria-hidden
+        />
+        <div className="relative flex items-center gap-2.5">
+          <Mark size={36} />
+          <div className="leading-tight">
+            <div className="font-display text-[16px] font-semibold tracking-[-0.02em] text-white">FaceShine</div>
+            <div className="label-caps mt-0.5 text-side-muted">Admin</div>
           </div>
-          <span className="text-[15px] font-semibold text-white">FaceShine</span>
         </div>
-        <div className="max-w-md">
-          <h1 className="text-[34px] font-semibold leading-[1.15] tracking-[-0.03em] text-white">
-            Run the FaceShine app from one place.
-          </h1>
-          <p className="mt-4 text-[15px] leading-relaxed text-ink-300">
-            Customers, loyalty, app orders and push notifications — with numbers taken straight from the backend.
+        <div className="relative max-w-lg">
+          <div className="label-caps text-brand-400">Operations console</div>
+          <h1 className="display mt-3 text-[44px] leading-[1.05] text-white">Run the FaceShine app from one place.</h1>
+          <p className="mt-4 max-w-md text-md leading-relaxed text-side-muted">
+            Customers, loyalty, app orders and push notifications, with numbers taken straight from the backend.
           </p>
-          <ul className="mt-8 space-y-3 text-[14px] text-ink-300">
-            {["Broadcasts confirmed with the real recipient count", "Loyalty ledgers and app orders per customer", "Catalog read live from Shopify"].map(
-              (t) => (
-                <li key={t} className="flex items-center gap-3">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-500/15 text-brand-400">
-                    <Icon name="check" size={13} strokeWidth={2.25} />
-                  </span>
-                  {t}
-                </li>
-              )
-            )}
+          <ul className="mt-9 space-y-3.5 text-base text-side-fg">
+            {["Broadcasts confirmed with the real recipient count", "Loyalty ledgers and app orders per customer", "Catalog read live from Shopify"].map((t) => (
+              <li key={t} className="flex items-center gap-3">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-brand-400 ring-1 ring-inset ring-brand-500/30">
+                  <Icon name="check" size={12} strokeWidth={2.4} />
+                </span>
+                {t}
+              </li>
+            ))}
           </ul>
         </div>
-        <p className="text-[12px] text-ink-500">Authorized staff only. Sessions are tied to your admin account.</p>
+        <p className="label-caps relative text-side-muted">Authorized staff only · sessions are tied to your admin account</p>
       </div>
 
-      <div className="flex items-center justify-center px-5 py-12 sm:px-10">
-        <div className="w-full max-w-[380px]">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <div className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-brand-500">
-              <span className="text-[14px] font-black tracking-[-0.06em] text-ink-950">fs</span>
-            </div>
-            <span className="text-[15px] font-semibold">FaceShine Admin</span>
+      <div className="relative flex items-center justify-center overflow-hidden px-5 py-12 sm:px-10">
+        <div className="lit-hero pointer-events-none absolute inset-0 lg:hidden" aria-hidden />
+        <div className="absolute right-4 top-4">
+          <IconButton
+            icon={theme === "dark" ? "sun" : "moon"}
+            label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            onClick={() => setPref(theme === "dark" ? "light" : "dark")}
+          />
+        </div>
+        <div className="relative w-full max-w-[380px] animate-rise">
+          <div className="mb-10 flex items-center gap-2.5 lg:hidden">
+            <Mark size={34} />
+            <span className="font-display text-[16px] font-semibold tracking-[-0.02em] text-fg">FaceShine Admin</span>
           </div>
-          <h2 className="text-[24px] font-semibold tracking-[-0.02em] text-ink-950">Sign in</h2>
-          <p className="mt-1.5 text-[14px] text-ink-500">Use your FaceShine administrator account.</p>
+          <div className="label-caps text-fg-subtle">Welcome back</div>
+          <h2 className="display mt-2 text-3xl text-fg">Sign in</h2>
+          <p className="mt-2 text-base text-fg-muted">Use your FaceShine administrator account.</p>
 
-          <div className="mt-6 space-y-3">
+          <div className="mt-6 space-y-3 empty:hidden">
             {IS_PREVIEW ? (
               <Notice tone="brand" title="Local preview">
                 Connected to the isolated preview backend with fixture data. Nothing here reaches production.
@@ -106,7 +124,7 @@ export default function Login() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="h-10"
+                className="h-11"
                 placeholder="you@faceshine.me"
               />
             </Field>
@@ -119,24 +137,40 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="h-10 pr-16"
+                  className="h-11 pr-16"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPw((s) => !s)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-[12px] font-medium text-ink-500 hover:text-ink-900"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-sm px-2.5 py-1.5 text-xs font-medium text-fg-subtle transition-colors hover:bg-hover hover:text-fg"
                   aria-pressed={showPw}
                 >
                   {showPw ? "Hide" : "Show"}
                 </button>
               </div>
             </Field>
-            <Button type="submit" variant="primary" className="h-10 w-full" loading={loading} disabled={!email.trim() || !password}>
+            <Button type="submit" variant="primary" size="lg" className="w-full" loading={loading} disabled={!email.trim() || !password}>
               {loading ? "Signing in…" : "Sign in"}
             </Button>
           </form>
+          <p className="mt-8 flex items-center gap-1.5 text-xs text-fg-subtle">
+            <Icon name="shield" size={13} /> Access is checked by the server on every request.
+          </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Mark({ size }: { size: number }) {
+  return (
+    <div
+      className="flex items-center justify-center rounded-[10px] bg-brand-500 shadow-[inset_0_1px_0_rgb(255_255_255/0.5),inset_0_-2px_0_rgb(0_0_0/0.1),0_0_22px_rgb(252_217_19/0.4)]"
+      style={{ width: size, height: size }}
+    >
+      <span className="font-display font-extrabold leading-none tracking-[-0.06em] text-on-brand" style={{ fontSize: Math.round(size * 0.42) }}>
+        fs
+      </span>
     </div>
   );
 }

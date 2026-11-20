@@ -147,6 +147,7 @@ try {
   await page.waitForURL(/tab=members/, { timeout: 5000 }).catch(() => {});
   check("legacy /user-loyalty redirects to Loyalty → Members", page.url().includes("/loyalty?tab=members"), page.url());
   await page.goto(`${BASE}/does-not-exist`);
+  await page.waitForSelector("text=Page not found", { timeout: 5000 }).catch(() => {}); // page chunk loads on demand
   check("unknown route shows Not found inside the shell", (await page.content()).includes("Page not found"));
 
   // ---------------------------------------------------------------- dashboard honesty + states

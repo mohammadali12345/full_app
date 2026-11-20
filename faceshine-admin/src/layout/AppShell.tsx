@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ADMIN_NAV, ADMIN_NAV_GROUPS, groupForPath, titleForPath } from "../config/adminNav";
 import { logout, storedProfile } from "../api/auth";
 import { API_BASE_URL, IS_PREVIEW } from "../api/client";
 import { Icon, type IconName } from "../ui/Icon";
-import { Avatar, IconButton, Kbd } from "../ui/primitives";
+import { Avatar, IconButton, Kbd, Skeleton } from "../ui/primitives";
 import { cx } from "../ui/cx";
 import { DUR, EASE, SPRING } from "../ui/motion";
 import { useTheme } from "../ui/themeContext";
@@ -461,7 +461,18 @@ export default function AppShell() {
                 exit={{ opacity: 0, transition: { duration: DUR.micro } }}
                 transition={{ duration: DUR.base, ease: EASE.out }}
               >
-                <Outlet />
+                {/* Pages load per route; the fallback mirrors a page header + content block. */}
+                <Suspense
+                  fallback={
+                    <div aria-busy="true" aria-label="Loading page">
+                      <Skeleton className="h-3 w-32" />
+                      <Skeleton className="mt-3 h-8 w-56" />
+                      <Skeleton className="mt-8 h-[320px]" />
+                    </div>
+                  }
+                >
+                  <Outlet />
+                </Suspense>
               </motion.div>
             </AnimatePresence>
           </main>

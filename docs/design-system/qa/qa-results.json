@@ -24,6 +24,118 @@
     "file": "push-desktop-light.png"
   },
   {
+    "page": "analytics",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "analytics-desktop-light.png"
+  },
+  {
+    "page": "app-users",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "app-users-desktop-light.png"
+  },
+  {
+    "page": "loyalty",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-desktop-light.png"
+  },
+  {
+    "page": "loyalty-members",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-members-desktop-light.png"
+  },
+  {
+    "page": "accounts",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "accounts-desktop-light.png"
+  },
+  {
+    "page": "orders",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "orders-desktop-light.png"
+  },
+  {
+    "page": "products",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "products-desktop-light.png"
+  },
+  {
+    "page": "collections",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "collections-desktop-light.png"
+  },
+  {
+    "page": "wishlists",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "wishlists-desktop-light.png"
+  },
+  {
+    "page": "system",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "system-desktop-light.png"
+  },
+  {
+    "page": "not-found",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "not-found-desktop-light.png"
+  },
+  {
+    "page": "product-detail",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "product-detail-desktop-light.png"
+  },
+  {
+    "page": "order-detail",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "order-detail-desktop-light.png"
+  },
+  {
+    "page": "login",
+    "viewport": "desktop",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "login-desktop-light.png"
+  },
+  {
     "page": "dashboard",
     "viewport": "tablet",
     "theme": "light",
@@ -46,6 +158,118 @@
     "overflowPx": 0,
     "consoleErrors": [],
     "file": "push-tablet-light.png"
+  },
+  {
+    "page": "analytics",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "analytics-tablet-light.png"
+  },
+  {
+    "page": "app-users",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "app-users-tablet-light.png"
+  },
+  {
+    "page": "loyalty",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-tablet-light.png"
+  },
+  {
+    "page": "loyalty-members",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-members-tablet-light.png"
+  },
+  {
+    "page": "accounts",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "accounts-tablet-light.png"
+  },
+  {
+    "page": "orders",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "orders-tablet-light.png"
+  },
+  {
+    "page": "products",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "products-tablet-light.png"
+  },
+  {
+    "page": "collections",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "collections-tablet-light.png"
+  },
+  {
+    "page": "wishlists",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "wishlists-tablet-light.png"
+  },
+  {
+    "page": "system",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "system-tablet-light.png"
+  },
+  {
+    "page": "not-found",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "not-found-tablet-light.png"
+  },
+  {
+    "page": "product-detail",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "product-detail-tablet-light.png"
+  },
+  {
+    "page": "order-detail",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "order-detail-tablet-light.png"
+  },
+  {
+    "page": "login",
+    "viewport": "tablet",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "login-tablet-light.png"
   },
   {
     "page": "dashboard",
@@ -72,6 +296,118 @@
     "file": "push-mobile-light.png"
   },
   {
+    "page": "analytics",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "analytics-mobile-light.png"
+  },
+  {
+    "page": "app-users",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "app-users-mobile-light.png"
+  },
+  {
+    "page": "loyalty",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-mobile-light.png"
+  },
+  {
+    "page": "loyalty-members",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-members-mobile-light.png"
+  },
+  {
+    "page": "accounts",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "accounts-mobile-light.png"
+  },
+  {
+    "page": "orders",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "orders-mobile-light.png"
+  },
+  {
+    "page": "products",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "products-mobile-light.png"
+  },
+  {
+    "page": "collections",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "collections-mobile-light.png"
+  },
+  {
+    "page": "wishlists",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "wishlists-mobile-light.png"
+  },
+  {
+    "page": "system",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "system-mobile-light.png"
+  },
+  {
+    "page": "not-found",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "not-found-mobile-light.png"
+  },
+  {
+    "page": "product-detail",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "product-detail-mobile-light.png"
+  },
+  {
+    "page": "order-detail",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "order-detail-mobile-light.png"
+  },
+  {
+    "page": "login",
+    "viewport": "mobile",
+    "theme": "light",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "login-mobile-light.png"
+  },
+  {
     "page": "dashboard",
     "viewport": "desktop",
     "theme": "dark",
@@ -94,6 +430,118 @@
     "overflowPx": 0,
     "consoleErrors": [],
     "file": "push-desktop-dark.png"
+  },
+  {
+    "page": "analytics",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "analytics-desktop-dark.png"
+  },
+  {
+    "page": "app-users",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "app-users-desktop-dark.png"
+  },
+  {
+    "page": "loyalty",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-desktop-dark.png"
+  },
+  {
+    "page": "loyalty-members",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-members-desktop-dark.png"
+  },
+  {
+    "page": "accounts",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "accounts-desktop-dark.png"
+  },
+  {
+    "page": "orders",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "orders-desktop-dark.png"
+  },
+  {
+    "page": "products",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "products-desktop-dark.png"
+  },
+  {
+    "page": "collections",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "collections-desktop-dark.png"
+  },
+  {
+    "page": "wishlists",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "wishlists-desktop-dark.png"
+  },
+  {
+    "page": "system",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "system-desktop-dark.png"
+  },
+  {
+    "page": "not-found",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "not-found-desktop-dark.png"
+  },
+  {
+    "page": "product-detail",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "product-detail-desktop-dark.png"
+  },
+  {
+    "page": "order-detail",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "order-detail-desktop-dark.png"
+  },
+  {
+    "page": "login",
+    "viewport": "desktop",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "login-desktop-dark.png"
   },
   {
     "page": "dashboard",
@@ -120,6 +568,118 @@
     "file": "push-tablet-dark.png"
   },
   {
+    "page": "analytics",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "analytics-tablet-dark.png"
+  },
+  {
+    "page": "app-users",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "app-users-tablet-dark.png"
+  },
+  {
+    "page": "loyalty",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-tablet-dark.png"
+  },
+  {
+    "page": "loyalty-members",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-members-tablet-dark.png"
+  },
+  {
+    "page": "accounts",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "accounts-tablet-dark.png"
+  },
+  {
+    "page": "orders",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "orders-tablet-dark.png"
+  },
+  {
+    "page": "products",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "products-tablet-dark.png"
+  },
+  {
+    "page": "collections",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "collections-tablet-dark.png"
+  },
+  {
+    "page": "wishlists",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "wishlists-tablet-dark.png"
+  },
+  {
+    "page": "system",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "system-tablet-dark.png"
+  },
+  {
+    "page": "not-found",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "not-found-tablet-dark.png"
+  },
+  {
+    "page": "product-detail",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "product-detail-tablet-dark.png"
+  },
+  {
+    "page": "order-detail",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "order-detail-tablet-dark.png"
+  },
+  {
+    "page": "login",
+    "viewport": "tablet",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "login-tablet-dark.png"
+  },
+  {
     "page": "dashboard",
     "viewport": "mobile",
     "theme": "dark",
@@ -142,5 +702,117 @@
     "overflowPx": 0,
     "consoleErrors": [],
     "file": "push-mobile-dark.png"
+  },
+  {
+    "page": "analytics",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "analytics-mobile-dark.png"
+  },
+  {
+    "page": "app-users",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "app-users-mobile-dark.png"
+  },
+  {
+    "page": "loyalty",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-mobile-dark.png"
+  },
+  {
+    "page": "loyalty-members",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "loyalty-members-mobile-dark.png"
+  },
+  {
+    "page": "accounts",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "accounts-mobile-dark.png"
+  },
+  {
+    "page": "orders",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "orders-mobile-dark.png"
+  },
+  {
+    "page": "products",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "products-mobile-dark.png"
+  },
+  {
+    "page": "collections",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "collections-mobile-dark.png"
+  },
+  {
+    "page": "wishlists",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "wishlists-mobile-dark.png"
+  },
+  {
+    "page": "system",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "system-mobile-dark.png"
+  },
+  {
+    "page": "not-found",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "not-found-mobile-dark.png"
+  },
+  {
+    "page": "product-detail",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "product-detail-mobile-dark.png"
+  },
+  {
+    "page": "order-detail",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "order-detail-mobile-dark.png"
+  },
+  {
+    "page": "login",
+    "viewport": "mobile",
+    "theme": "dark",
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "file": "login-mobile-dark.png"
   }
 ]

@@ -30,6 +30,76 @@
     "detail": "y=710"
   },
   {
+    "name": "[light] analytics 12M switches to weekly buckets",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] loyalty member opens from the keyboard with a ledger",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] app users: selecting 2 rows makes 2 participants",
+    "ok": true,
+    "detail": "2\n2"
+  },
+  {
+    "name": "[light] giveaway confirm cancels without drawing",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] delete stays disabled and flags a mismatched email",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] collection handle copies to the clipboard",
+    "ok": true,
+    "detail": "cleansers"
+  },
+  {
+    "name": "[light] wishlist switches to all saves",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] point-earning order opens its detail page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] phone: app users table replaced by cards",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] phone: selection bar appears above the tab bar",
+    "ok": true,
+    "detail": "y=719"
+  },
+  {
+    "name": "[light] phone: Giveaway button scrolls to the draw panel",
+    "ok": true,
+    "detail": "top=136"
+  },
+  {
+    "name": "[light] phone: member sheet opens",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] login: submit enables once both fields are filled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] tablet: table kept, selection bar shown",
+    "ok": true,
+    "detail": ""
+  },
+  {
     "name": "[dark] template chip reports pressed state",
     "ok": true,
     "detail": ""
@@ -58,6 +128,76 @@
     "name": "[dark] phone: send button stays on screen while composing",
     "ok": true,
     "detail": "y=710"
+  },
+  {
+    "name": "[dark] analytics 12M switches to weekly buckets",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] loyalty member opens from the keyboard with a ledger",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] app users: selecting 2 rows makes 2 participants",
+    "ok": true,
+    "detail": "2\n2"
+  },
+  {
+    "name": "[dark] giveaway confirm cancels without drawing",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] delete stays disabled and flags a mismatched email",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] collection handle copies to the clipboard",
+    "ok": true,
+    "detail": "cleansers"
+  },
+  {
+    "name": "[dark] wishlist switches to all saves",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] point-earning order opens its detail page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] phone: app users table replaced by cards",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] phone: selection bar appears above the tab bar",
+    "ok": true,
+    "detail": "y=719"
+  },
+  {
+    "name": "[dark] phone: Giveaway button scrolls to the draw panel",
+    "ok": true,
+    "detail": "top=136"
+  },
+  {
+    "name": "[dark] phone: member sheet opens",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] login: submit enables once both fields are filled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] tablet: table kept, selection bar shown",
+    "ok": true,
+    "detail": ""
   },
   {
     "name": "reduced motion: ambient light does not drift",

@@ -6,9 +6,10 @@ Approved direction: **B · Luminance** with **A · Formula** data discipline (se
 > exactly where attention belongs — the active place, the key figure, the primary action, live state.
 > Tables, forms and lists follow Formula: mono tabular figures, hairlines instead of boxes, dense rows.
 
-Status: tokens, components, app shell, **Dashboard**, **App orders** and **Push composer** are done.
-The other pages use the same tokens (so they follow the theme) but keep their previous layouts until the
-direction is approved for the rest of the app.
+Status (2026-11-21): **every admin page** is on the system: Login, Dashboard, Analytics, App users, Loyalty
+(overview, members, member sheet), All accounts, App orders, Point-earning orders and order detail, Products,
+Product link page, Collections, Wishlists, Push composer, System & settings, and Not found. Pages load per route
+(code-split); the chart library is fetched only after sign-in.
 
 ## Files
 
@@ -19,7 +20,8 @@ direction is approved for the rest of the app.
 | Theme runtime (preference, apply, no-flash) | `src/ui/theme.ts`, `ThemeProvider.tsx`, `themeContext.ts`, inline script in `index.html` |
 | Chart palette per theme | `src/ui/chartTheme.ts` (`useChartTheme()`) |
 | Components | `src/ui/primitives.tsx`, `Table.tsx`, `KpiCard.tsx`, `charts.tsx`, `Dialog.tsx`, `Toast.tsx`, `CountUp.tsx`, `useSpotlight.ts` |
-| Shell | `src/layout/AppShell.tsx` |
+| Button look for links (`<Link>`, `<a>`) | `src/ui/buttonStyles.ts` (`buttonClass(variant, size)`) |
+| Shell (+ route-level `Suspense` fallback) | `src/layout/AppShell.tsx`; lazy routes in `src/App.tsx` |
 
 ## Tokens
 

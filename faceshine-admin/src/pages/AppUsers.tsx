@@ -13,8 +13,11 @@ import {
 } from "../api/appUsers";
 import { apiErrorMessage } from "../lib/useAsync";
 import { Dialog } from "../ui/Dialog";
+import { AnimatePresence, motion } from "framer-motion";
 import { Icon } from "../ui/Icon";
-import { KpiCard } from "../ui/KpiCard";
+import { CountUp } from "../ui/CountUp";
+import { cx } from "../ui/cx";
+import { DUR, EASE } from "../ui/motion";
 import {
   Avatar,
   Badge,
@@ -24,12 +27,17 @@ import {
   Checkbox,
   EmptyState,
   ErrorState,
+  Field,
+  IconButton,
   Input,
+  KeyValue,
   Notice,
   PageHeader,
   SearchInput,
+  Skeleton,
+  Stat,
 } from "../ui/primitives";
-import { Pagination, SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
+import { MobileSkeleton, Pagination, SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
 import { useToast } from "../ui/toastContext";
 import { fmtDate, fmtDateTime, fmtNumber, fmtRelative, platformLabel } from "../ui/format";
 
@@ -212,11 +220,15 @@ export default function AppUsers() {
       : "Export selected";
 
 
+  const showSkeleton = loading && items.length === 0;
+  const emptyTitle = q ? "No users match this search" : "No app users yet";
+
   return (
     <div>
       <PageHeader
+        eyebrow="Audience · mobile app"
         title="App users"
-        description="Customers who signed up or signed in through the FaceShine mobile app. Website-only customers (created by Shopify order webhooks) are not listed."
+        description="Customers who signed up or signed in through the FaceShine app. Website-only customers (created by Shopify order webhooks) are not listed."
         actions={
           <Button icon="download" onClick={() => void handleExportCsv()} disabled={exportDisabled}>
             {exportButtonLabel}
@@ -224,37 +236,110 @@ export default function AppUsers() {
         }
       />
 
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <KpiCard label="Eligible app users" icon="users" value={fmtNumber(totalEligible)} loading={loading && !totalEligible} footnote="Signed up in the app, not deleted" />
-        <KpiCard label={q ? "Matching search" : "Listed"} icon="search" value={fmtNumber(total)} loading={loading && !total && !q} footnote={q ? `for “${q}”` : "All eligible accounts"} />
-        <KpiCard label="Giveaway draws" icon="gift" value={fmtNumber(history.length)} footnote={history[0] ? `Last ${fmtRelative(history[0].drawnAt)}` : "None yet"} />
-      </div>
+      {/* Summary strip: real counts from the server, hairline-separated. */}
+      <Card lit hero padded={false} className="mb-5">
+        <dl className="grid grid-cols-2 sm:grid-cols-3">
+          <div className="p-4 sm:p-5">
+            {loading && !totalEligible ? (
+              <StatSkeleton label="Eligible app users" />
+            ) : (
+              <Stat label="Eligible app users" value={<CountUp value={totalEligible} format={fmtNumber} />} hint="Signed up in the app, not deleted" />
+            )}
+          </div>
+          <div className="border-l border-line-soft p-4 sm:p-5">
+            {loading && !total && !q ? (
+              <StatSkeleton label="Listed" />
+            ) : (
+              <Stat label={q ? "Matching search" : "Listed"} value={<CountUp value={total} format={fmtNumber} />} hint={q ? `for “${q}”` : "All eligible accounts"} />
+            )}
+          </div>
+          <div className="col-span-2 border-t border-line-soft p-4 sm:col-span-1 sm:border-l sm:border-t-0 sm:p-5">
+            <Stat
+              label="Giveaway draws"
+              value={<CountUp value={history.length} format={fmtNumber} />}
+              hint={history[0] ? `Last ${fmtRelative(history[0].drawnAt)}` : "None yet"}
+            />
+          </div>
+        </dl>
+      </Card>
 
-      {error ? <Notice tone="danger" className="mb-4">{error}</Notice> : null}
+      {error ? (
+        <Notice tone="danger" className="mb-4">
+          {error}
+        </Notice>
+      ) : null}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_344px]">
         <TableFrame
           toolbar={
-            <>
-              <form onSubmit={onSearch} className="w-full sm:w-72">
+            <div className="flex w-full flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+              <form onSubmit={onSearch} className="w-full md:w-72">
                 <SearchInput value={searchInput} onChange={setSearchInput} placeholder="Search name or email" aria-label="Search app users" />
               </form>
-              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {participantCount > 0 ? (
-                  <Badge tone={allEligibleMode ? "dark" : "brand"}>
-                    {allEligibleMode ? `All ${fmtNumber(totalEligible)} eligible selected` : `${fmtNumber(selectedIds.size)} selected`}
+                  <Badge tone={allEligibleMode ? "dark" : "brand"} dot>
+                    {allEligibleMode ? `All ${fmtNumber(totalEligible)} eligible` : `${fmtNumber(selectedIds.size)} selected`}
                   </Badge>
                 ) : null}
-                <Button size="sm" variant="ghost" onClick={selectAllEligible} disabled={totalEligible === 0 || allEligibleMode}>
+                <Button size="sm" variant="ghost" icon="users" onClick={selectAllEligible} disabled={totalEligible === 0 || allEligibleMode}>
                   Select all eligible
                 </Button>
                 <Button size="sm" variant="ghost" onClick={clearSelection} disabled={participantCount === 0}>
                   Clear
                 </Button>
               </div>
-            </>
+            </div>
           }
           footer={<Pagination page={page} pageSize={limit} total={total} onPage={setPage} label="users" />}
+          mobile={
+            showSkeleton ? (
+              <MobileSkeleton />
+            ) : loadError ? (
+              <ErrorState compact message={loadError} onRetry={() => void load()} />
+            ) : items.length === 0 ? (
+              <EmptyState compact icon="users" title={emptyTitle} description={q ? "Try another name or email." : undefined} />
+            ) : (
+              <ul className="divide-y divide-line-soft" aria-label="App users">
+                {!allEligibleMode ? (
+                  <li className="flex items-center gap-3 bg-sunken/60 px-4 py-2.5 text-sm text-fg-subtle">
+                    <Checkbox
+                      label="Select current page"
+                      checked={pageAllSelected}
+                      indeterminate={pageSomeSelected}
+                      onChange={togglePageSelection}
+                      disabled={loading || items.length === 0}
+                    />
+                    Select this page
+                  </li>
+                ) : null}
+                {items.map((u) => {
+                  const checked = isRowChecked(u.id);
+                  return (
+                    <li key={u.id} className={cx(!allEligibleMode && selectedIds.has(u.id) && "bg-selected")}>
+                      <label className={cx("flex gap-3 px-4 py-3.5", allEligibleMode ? "cursor-default" : "cursor-pointer active:bg-hover")}>
+                        <span className="pt-1">
+                          <Checkbox label={`Select ${u.email}`} checked={checked} onChange={() => toggleUser(u)} disabled={allEligibleMode} />
+                        </span>
+                        <Avatar name={u.name} email={u.email} size={32} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline justify-between gap-3">
+                            <span className="truncate font-medium text-fg">{u.name || u.email}</span>
+                            <span className="num shrink-0 text-xs text-fg-subtle">{fmtDate(u.createdAt)}</span>
+                          </span>
+                          {u.name ? <span className="block truncate text-sm text-fg-subtle">{u.email}</span> : null}
+                          <span className="mt-2 flex flex-wrap gap-1.5">
+                            <ShopifyBadge long linked={u.shopifyLinked} />
+                            <DeviceBadges platforms={u.devicePlatforms} />
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          }
         >
           <THead>
             <Th className="w-10">
@@ -271,11 +356,13 @@ export default function AppUsers() {
             <Th>Customer</Th>
             <Th>Shopify</Th>
             <Th>Devices</Th>
-            <Th>Joined</Th>
-            <Th className="hidden lg:table-cell">Last updated</Th>
+            <Th align="right">Joined</Th>
+            <Th align="right" className="hidden 2xl:table-cell">
+              Updated
+            </Th>
           </THead>
-          <tbody>
-            {loading && items.length === 0 ? (
+          <tbody className={cx("transition-opacity duration-150", loading && items.length > 0 && "opacity-55")}>
+            {showSkeleton ? (
               <SkeletonRows cols={6} />
             ) : loadError ? (
               <TableMessage cols={6}>
@@ -283,7 +370,7 @@ export default function AppUsers() {
               </TableMessage>
             ) : items.length === 0 ? (
               <TableMessage cols={6}>
-                <EmptyState compact icon="users" title={q ? "No users match this search" : "No app users yet"} description={q ? "Try another name or email." : undefined} />
+                <EmptyState compact icon="users" title={emptyTitle} description={q ? "Try another name or email." : undefined} />
               </TableMessage>
             ) : (
               items.map((u) => (
@@ -291,118 +378,135 @@ export default function AppUsers() {
                   <Td>
                     <Checkbox label={`Select ${u.email}`} checked={isRowChecked(u.id)} onChange={() => toggleUser(u)} disabled={allEligibleMode} />
                   </Td>
-                  <Td>
-                    <div className="flex items-center gap-3">
-                      <Avatar name={u.name} email={u.email} />
+                  <Td className="max-w-[320px]">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Avatar name={u.name} email={u.email} size={28} />
                       <div className="min-w-0">
-                        <div className="truncate font-medium text-ink-900">{u.name || "—"}</div>
-                        <div className="truncate text-[12.5px] text-ink-500">{u.email}</div>
+                        {u.name ? <div className="truncate font-medium text-fg">{u.name}</div> : null}
+                        <div className={u.name ? "truncate text-xs text-fg-subtle" : "truncate font-medium text-fg"}>{u.email}</div>
                       </div>
                     </div>
                   </Td>
-                  <Td>{u.shopifyLinked ? <Badge tone="success" dot>Linked</Badge> : <Badge>Not linked</Badge>}</Td>
                   <Td>
-                    {u.devicePlatforms.length ? (
-                      <div className="flex gap-1">
-                        {u.devicePlatforms.map((p) => (
-                          <Badge key={p} tone="neutral">
-                            <Icon name="phone" size={12} />
-                            {platformLabel(p)}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-ink-400">None</span>
-                    )}
+                    <ShopifyBadge linked={u.shopifyLinked} />
                   </Td>
-                  <Td className="whitespace-nowrap text-ink-600" title={fmtDateTime(u.createdAt)}>{fmtDate(u.createdAt)}</Td>
-                  <Td className="hidden whitespace-nowrap text-ink-500 lg:table-cell">{fmtRelative(u.updatedAt)}</Td>
+                  <Td>
+                    <DeviceBadges platforms={u.devicePlatforms} />
+                  </Td>
+                  <Td align="right" className="num whitespace-nowrap text-fg-muted" title={fmtDateTime(u.createdAt)}>
+                    {fmtDate(u.createdAt)}
+                  </Td>
+                  <Td align="right" className="hidden whitespace-nowrap text-fg-subtle 2xl:table-cell">
+                    {fmtRelative(u.updatedAt)}
+                  </Td>
                 </Tr>
               ))
             )}
           </tbody>
         </TableFrame>
 
-        <div className="space-y-5">
-          <Card>
-            <CardHeader title="Giveaway draw" description="Pick random winners from the selected participants." />
-            <div className="mt-4 rounded-md bg-ink-50 px-3.5 py-3">
-              <div className="text-[12px] text-ink-500">Participants</div>
-              <div className="mt-0.5 text-[22px] font-semibold tracking-[-0.02em] tabular">{fmtNumber(participantCount)}</div>
-              <div className="text-[12px] text-ink-500">
-                {allEligibleMode ? "All eligible app users" : participantCount ? "Selected in the table" : "Select users in the table, or select all eligible"}
-              </div>
-            </div>
-            <div className="mt-4 flex items-end gap-3">
-              <label className="flex-1 text-[13px] font-medium text-ink-800">
-                Winners
-                <Input
-                  type="number"
-                  min={1}
-                  max={Math.max(1, participantCount)}
-                  value={winnerCount}
-                  onChange={(e) => setWinnerCount(Math.max(1, Number(e.target.value) || 1))}
-                  className="mt-1.5"
-                />
-              </label>
-              <Button variant="primary" icon="gift" disabled={drawDisabled} onClick={() => setConfirmDraw(true)}>
-                Draw
-              </Button>
-            </div>
-            {winnerCount > participantCount && participantCount > 0 ? (
-              <p className="mt-2 text-[12.5px] text-danger-700">More winners than participants.</p>
-            ) : null}
-            <p className="mt-3 text-[12px] leading-relaxed text-ink-500">
-              Winners are drawn on the server from eligible app users only (selected IDs that are not eligible are ignored). The draw is
-              recorded; no customer data is changed.
-            </p>
-
-            {lastDraw ? (
-              <div className="mt-4 rounded-md border border-brand-600/30 bg-brand-50 p-3.5" data-testid="giveaway-result">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-900">
-                    <Icon name="trophy" size={15} /> Winners
-                  </span>
-                  <Button size="sm" variant="ghost" icon="download" onClick={() => void downloadGiveawayCsv(lastDraw.drawId)}>
-                    CSV
-                  </Button>
+        <div id="giveaway" className="scroll-mt-24 space-y-5 xl:sticky xl:top-[84px] xl:self-start">
+          <Card lit padded={false}>
+            <div className="p-4 sm:p-5">
+              <CardHeader eyebrow="Giveaway" title="Draw winners" description="Random winners from the selected participants, drawn on the server." />
+              <div className="mt-4 flex items-end justify-between gap-3 rounded-md border border-line-soft bg-sunken px-3.5 py-3">
+                <div className="min-w-0">
+                  <div className="label-caps text-fg-subtle">Participants</div>
+                  <div className="figure mt-1.5 text-[28px] leading-none text-fg">
+                    <CountUp value={participantCount} format={fmtNumber} />
+                  </div>
+                  <div className="mt-1.5 text-xs text-fg-subtle">
+                    {allEligibleMode ? "All eligible app users" : participantCount ? "Selected in the table" : "Select users, or select all eligible"}
+                  </div>
                 </div>
-                <ul className="mt-2 space-y-1.5">
-                  {lastDraw.winners.map((w) => (
-                    <li key={w.email} className="flex items-center gap-2 text-[13px]">
-                      <Avatar name={w.name} email={w.email} size={22} />
-                      <span className="truncate">
-                        <span className="font-medium">{w.name || "—"}</span> <span className="text-ink-500">{w.email}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 text-[12px] text-ink-600">
-                  {fmtNumber(lastDraw.winnerCount)} of {fmtNumber(lastDraw.eligibleCount)} participants · {fmtDateTime(lastDraw.drawnAt)}
-                </p>
+                <Icon name="gift" size={22} className="mb-1 shrink-0 text-accent" />
               </div>
-            ) : null}
+              <div className="mt-4 flex items-end gap-2.5">
+                <Field label="Winners" htmlFor="giveaway-winners" className="flex-1">
+                  <Input
+                    id="giveaway-winners"
+                    type="number"
+                    min={1}
+                    max={Math.max(1, participantCount)}
+                    value={winnerCount}
+                    onChange={(e) => setWinnerCount(Math.max(1, Number(e.target.value) || 1))}
+                    aria-invalid={winnerCount > participantCount && participantCount > 0}
+                    className="num"
+                  />
+                </Field>
+                <Button variant="primary" icon="gift" disabled={drawDisabled} onClick={() => setConfirmDraw(true)}>
+                  Draw
+                </Button>
+              </div>
+              {winnerCount > participantCount && participantCount > 0 ? (
+                <p className="mt-2 flex items-center gap-1.5 text-sm text-danger-700">
+                  <Icon name="alert" size={13} /> More winners than participants.
+                </p>
+              ) : null}
+              <p className="mt-3 text-xs leading-relaxed text-fg-subtle">
+                Only eligible app users can win (selected IDs that are not eligible are ignored). The draw is recorded; no customer data is
+                changed.
+              </p>
+            </div>
+
+            <AnimatePresence initial={false}>
+              {lastDraw ? (
+                <motion.div
+                  key={lastDraw.drawId}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: DUR.base, ease: EASE.out }}
+                  className="lit-hero border-t border-brand-600/30 bg-brand-50 p-4 sm:p-5"
+                  data-testid="giveaway-result"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-display text-md font-semibold text-fg">
+                      <Icon name="trophy" size={16} className="text-accent" /> Winners
+                    </span>
+                    <Button size="sm" variant="ghost" icon="download" onClick={() => void downloadGiveawayCsv(lastDraw.drawId)}>
+                      CSV
+                    </Button>
+                  </div>
+                  <ol className="mt-2.5 space-y-2">
+                    {lastDraw.winners.map((w, i) => (
+                      <li key={w.email} className="flex items-center gap-2.5 text-base">
+                        <span className="num w-5 shrink-0 text-xs text-fg-subtle">{String(i + 1).padStart(2, "0")}</span>
+                        <Avatar name={w.name} email={w.email} size={24} />
+                        <span className="min-w-0 truncate">
+                          <span className="font-medium text-fg">{w.name || "—"}</span> <span className="text-fg-subtle">{w.email}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-3 text-xs text-fg-muted">
+                    <span className="num">{fmtNumber(lastDraw.winnerCount)}</span> of <span className="num">{fmtNumber(lastDraw.eligibleCount)}</span>{" "}
+                    participants · <span className="num">{fmtDateTime(lastDraw.drawnAt)}</span>
+                  </p>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </Card>
 
           <Card padded={false}>
-            <div className="p-5 pb-3">
-              <CardHeader title="Draw history" />
+            <div className="px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
+              <CardHeader eyebrow="Record" title="Draw history" />
             </div>
             {history.length === 0 ? (
-              <p className="px-5 pb-5 text-[13px] text-ink-500">No draws yet.</p>
+              <p className="border-t border-line-soft px-4 py-5 text-sm text-fg-subtle sm:px-5">No draws yet.</p>
             ) : (
-              <ul className="divide-y divide-ink-100 border-t border-ink-100">
+              <ul className="divide-y divide-line-soft border-t border-line-soft">
                 {history.map((h) => (
-                  <li key={h.id} className="flex items-center gap-3 px-5 py-3">
-                    <div className="min-w-0 flex-1 text-[13px]">
-                      <div className="font-medium text-ink-900">
-                        {h.winnerCount} winner{h.winnerCount === 1 ? "" : "s"} · {fmtNumber(h.eligibleCount)} participants
+                  <li key={h.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-base font-medium text-fg">
+                        <span className="num">{h.winnerCount}</span> winner{h.winnerCount === 1 ? "" : "s"} ·{" "}
+                        <span className="num">{fmtNumber(h.eligibleCount)}</span> participants
                       </div>
-                      <div className="truncate text-[12px] text-ink-500">
-                        {fmtDateTime(h.drawnAt)} · {h.winners.map((w) => w.name || w.email).join(", ")}
+                      <div className="truncate text-xs text-fg-subtle">
+                        <span className="num">{fmtDateTime(h.drawnAt)}</span> · {h.winners.map((w) => w.name || w.email).join(", ")}
                       </div>
                     </div>
-                    <Button size="sm" variant="ghost" icon="download" aria-label="Export winners CSV" onClick={() => void downloadGiveawayCsv(h.id)} />
+                    <IconButton icon="download" label="Export winners CSV" onClick={() => void downloadGiveawayCsv(h.id)} />
                   </li>
                 ))}
               </ul>
@@ -410,6 +514,26 @@ export default function AppUsers() {
           </Card>
         </div>
       </div>
+
+      {/* Below xl the giveaway panel sits under the list: a floating bar keeps the selection in reach. */}
+      <AnimatePresence>
+        {participantCount > 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: DUR.base, ease: EASE.out }}
+            className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border border-line bg-raised/95 py-2 pl-4 pr-2 shadow-pop backdrop-blur-md lg:bottom-5 lg:left-[calc(252px+1rem)] xl:hidden"
+          >
+            <span className="text-sm text-fg">
+              <span className="num font-semibold">{fmtNumber(participantCount)}</span> {allEligibleMode ? "eligible users" : "selected"}
+            </span>
+            <Button size="sm" variant="primary" iconRight="arrowDown" onClick={() => document.getElementById("giveaway")?.scrollIntoView({ behavior: "smooth" })}>
+              Giveaway
+            </Button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <Dialog
         open={confirmDraw}
@@ -429,21 +553,49 @@ export default function AppUsers() {
           </>
         }
       >
-        <div className="rounded-md bg-ink-50 p-3.5 text-[13px]">
-          <div className="flex justify-between">
-            <span className="text-ink-500">Participants</span>
-            <span className="font-medium tabular">{fmtNumber(participantCount)}</span>
-          </div>
-          <div className="mt-1 flex justify-between">
-            <span className="text-ink-500">Pool</span>
-            <span className="font-medium">{allEligibleMode ? "All eligible app users" : "Selected users"}</span>
-          </div>
-          <div className="mt-1 flex justify-between">
-            <span className="text-ink-500">Winners</span>
-            <span className="font-medium tabular">{winnerCount}</span>
-          </div>
-        </div>
+        <KeyValue
+          className="rounded-md border border-line-soft bg-sunken px-3.5"
+          items={[
+            { label: "Participants", value: <span className="num">{fmtNumber(participantCount)}</span> },
+            { label: "Pool", value: allEligibleMode ? "All eligible app users" : "Selected users" },
+            { label: "Winners", value: <span className="num">{winnerCount}</span> },
+          ]}
+        />
       </Dialog>
     </div>
+  );
+}
+
+function StatSkeleton({ label }: { label: string }) {
+  return (
+    <div>
+      <div className="label-caps text-fg-subtle">{label}</div>
+      <Skeleton className="mt-2.5 h-7 w-20" />
+      <Skeleton className="mt-2.5 h-3 w-32" />
+    </div>
+  );
+}
+
+function ShopifyBadge({ linked, long }: { linked: boolean; long?: boolean }) {
+  return linked ? (
+    <Badge tone="success" dot>
+      {long ? "Shopify linked" : "Linked"}
+    </Badge>
+  ) : (
+    <Badge>Not linked</Badge>
+  );
+}
+
+function DeviceBadges({ platforms }: { platforms: string[] }) {
+  if (!platforms.length) return <span className="text-sm text-fg-faint">No device</span>;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {platforms.map((p) => (
+        <Badge key={p} tone="neutral">
+          <Icon name="phone" size={12} />
+          {platformLabel(p)}
+        </Badge>
+      ))}
+    </span>
   );
 }

@@ -132,6 +132,132 @@ try {
       await shot(page, `nav-drawer-mobile-${theme}`);
       await ctx.close();
     }
+    // ---- remaining pages, desktop (read-only: dialogs are opened and cancelled)
+    {
+      const { ctx, page } = await ctxFor(theme, { width: 1440, height: 900 }, { permissions: ["clipboard-read", "clipboard-write"] });
+      await page.goto(`${BASE}/analytics`);
+      await settle(page, 2400);
+      await page.click('role=radio[name="12M"]');
+      await settle(page, 2400);
+      check(`[${theme}] analytics 12M switches to weekly buckets`, (await page.locator("text=Weekly · orders placed in the app").count()) > 0);
+      await shot(page, `analytics-12m-desktop-${theme}`);
+
+      await page.goto(`${BASE}/loyalty?tab=members`);
+      await settle(page);
+      await page.locator("tbody tr").first().focus();
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("text=Ledger (latest 100)");
+      await settle(page, 900);
+      check(`[${theme}] loyalty member opens from the keyboard with a ledger`, (await page.locator('[role="dialog"] li').count()) > 0);
+      await shot(page, `loyalty-member-drawer-desktop-${theme}`);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+
+      await page.goto(`${BASE}/app-users`);
+      await settle(page);
+      await page.locator('tbody input[type="checkbox"]').nth(0).check();
+      await page.locator('tbody input[type="checkbox"]').nth(1).check();
+      await page.waitForTimeout(900);
+      const participants = await page.locator("#giveaway .figure").first().innerText();
+      check(`[${theme}] app users: selecting 2 rows makes 2 participants`, /2\s*$/.test(participants.trim()), participants);
+      await page.click('#giveaway button:has-text("Draw")');
+      await page.waitForSelector('[role="dialog"]');
+      await page.waitForTimeout(400);
+      await shot(page, `app-users-draw-confirm-desktop-${theme}`);
+      await page.click('[role="dialog"] button:has-text("Cancel")');
+      const drawClosed = await page.waitForSelector('[role="dialog"]', { state: "detached", timeout: 3000 }).then(() => true, () => false);
+      check(`[${theme}] giveaway confirm cancels without drawing`, drawClosed && (await page.locator("[data-testid=giveaway-result]").count()) === 0);
+
+      await page.goto(`${BASE}/users`);
+      await settle(page);
+      await page.fill('input[aria-label="Search accounts"]', "web.customer");
+      await page.waitForTimeout(400);
+      await page.locator("tbody tr").first().locator("button").click();
+      await page.waitForSelector('[role="dialog"]');
+      await page.fill("#confirm-email", "wrong@");
+      await page.waitForTimeout(300);
+      const delDisabled = await page.locator('[role="dialog"] button:has-text("Delete account")').isDisabled();
+      const invalid = await page.getAttribute("#confirm-email", "aria-invalid");
+      check(`[${theme}] delete stays disabled and flags a mismatched email`, delDisabled && invalid === "true");
+      await shot(page, `accounts-delete-guard-desktop-${theme}`);
+      await page.click('[role="dialog"] button:has-text("Cancel")');
+      await page.waitForTimeout(400);
+
+      await page.goto(`${BASE}/collections`);
+      await settle(page, 2000);
+      await page.locator('button[aria-label^="Copy handle"]').first().click();
+      await page.waitForSelector("text=Handle copied", { timeout: 3000 }).catch(() => {});
+      const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
+      check(`[${theme}] collection handle copies to the clipboard`, clip.length > 0 && (await page.locator("text=Handle copied").count()) > 0, clip);
+      await shot(page, `collections-copied-desktop-${theme}`);
+
+      await page.goto(`${BASE}/wishlist`);
+      await settle(page);
+      await page.click('role=radio[name="All saves"]');
+      await page.waitForTimeout(500);
+      check(`[${theme}] wishlist switches to all saves`, (await page.locator("thead >> text=Customer").count()) > 0);
+
+      await page.goto(`${BASE}/orders`);
+      await settle(page);
+      await page.locator("tbody tr").first().click();
+      await page.waitForURL(/\/orders\/.+/);
+      await settle(page, 900);
+      check(`[${theme}] point-earning order opens its detail page`, (await page.locator("text=points credited").count()) > 0);
+      await shot(page, `order-detail-desktop-${theme}`);
+      await ctx.close();
+    }
+    // ---- remaining pages, phone and tablet
+    {
+      const { ctx, page } = await ctxFor(theme, { width: 390, height: 844 }, { isMobile: true, hasTouch: true });
+      await page.goto(`${BASE}/app-users`);
+      await settle(page);
+      check(`[${theme}] phone: app users table replaced by cards`, !(await page.locator("table").isVisible()));
+      await page.locator('ul[aria-label="App users"] label').nth(1).click();
+      await page.waitForTimeout(700);
+      const giveawayBtn = page.locator('button:has-text("Giveaway")');
+      const gb = await giveawayBtn.boundingBox();
+      check(`[${theme}] phone: selection bar appears above the tab bar`, gb && gb.y + gb.height < 844 - 60, gb ? `y=${Math.round(gb.y)}` : "");
+      await shot(page, `app-users-selected-mobile-${theme}`);
+      await giveawayBtn.click();
+      await page.waitForTimeout(1200);
+      const gTop = await page.locator("#giveaway").evaluate((el) => el.getBoundingClientRect().top);
+      check(`[${theme}] phone: Giveaway button scrolls to the draw panel`, gTop >= 0 && gTop < 300, `top=${Math.round(gTop)}`);
+      await shot(page, `app-users-giveaway-mobile-${theme}`);
+
+      await page.goto(`${BASE}/loyalty?tab=members`);
+      await settle(page);
+      await page.locator('ul[aria-label="Loyalty members"] button').first().click();
+      await page.waitForSelector("text=Ledger (latest 100)");
+      await settle(page, 900);
+      check(`[${theme}] phone: member sheet opens`, true);
+      await shot(page, `loyalty-member-mobile-${theme}`);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      await page.goto(`${BASE}/users`);
+      await settle(page);
+      await shot(page, `accounts-mobile-viewport-${theme}`);
+      await ctx.close();
+
+      const anon = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true });
+      await anon.addInitScript((t) => localStorage.setItem("fs-admin-theme", t), theme);
+      const lp = await anon.newPage();
+      await lp.goto(`${BASE}/login`);
+      await settle(lp, 800);
+      await lp.fill("#login-email", "someone@example.test");
+      await lp.fill("#login-password", "x");
+      await shot(lp, `login-filled-mobile-${theme}`);
+      check(`[${theme}] login: submit enables once both fields are filled`, await lp.locator('button[type="submit"]').isEnabled());
+      await anon.close();
+
+      const t = await ctxFor(theme, { width: 834, height: 1112 });
+      await t.page.goto(`${BASE}/app-users`);
+      await settle(t.page);
+      await t.page.locator('tbody input[type="checkbox"]').first().check();
+      await t.page.waitForTimeout(700);
+      check(`[${theme}] tablet: table kept, selection bar shown`, (await t.page.locator("table").isVisible()) && (await t.page.locator('button:has-text("Giveaway")').isVisible()));
+      await shot(t.page, `app-users-selected-tablet-${theme}`);
+      await t.ctx.close();
+    }
   }
   // ---- reduced motion: content must be visible immediately and the ambient light static
   {
