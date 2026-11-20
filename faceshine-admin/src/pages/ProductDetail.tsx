@@ -22,7 +22,7 @@ export default function ProductDetail() {
               href={shopifyAdminUrl("products", productId === "new" ? null : gid)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-9 items-center gap-2 rounded-sm bg-ink-900 px-3.5 text-[13.5px] font-medium text-white hover:bg-ink-800"
+              className="inline-flex h-9 items-center gap-2 rounded-sm bg-inverse px-3.5 text-[13.5px] font-medium text-on-inverse hover:opacity-90"
             >
               Open in Shopify <Icon name="external" size={15} />
             </a>

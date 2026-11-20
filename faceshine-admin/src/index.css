@@ -1,78 +1,332 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss";
 
 /*
- * FaceShine Admin design tokens.
- * Brand: FaceShine yellow + ink black (from the app icon). Yellow is an accent (marks, active
- * indicators, highlights) and is never used for text on light surfaces (insufficient contrast).
+ * FaceShine Admin — "Luminance" design tokens.
+ *
+ * Light is the brand: warm surfaces, and the FaceShine yellow appears as *light* exactly where
+ * attention belongs (the active place, the key figure, the primary action, live state). Data views
+ * follow "Formula" discipline: mono tabular figures, hairlines instead of boxes, dense rows.
+ *
+ * Every colour below is a theme token. `:root` holds the light values; `[data-theme="dark"]` on
+ * <html> overrides them. Utilities (bg-surface, text-fg, border-line …) therefore switch theme with
+ * no `dark:` variants in components. Full reference: docs/design-system/README.md.
+ *
+ * Contrast rules: fg / fg-muted / fg-subtle meet 4.5:1 on canvas and surface in both themes;
+ * fg-faint is for placeholders and disabled text only. Brand yellow is never body text on light
+ * surfaces; use `accent` (a deep gold in light, the yellow itself in dark).
  */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
+  /* ---------------------------------------------------------------- type */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
 
-  /* Neutrals: a slightly warm ink scale */
-  --color-ink-950: #0c0c0d;
-  --color-ink-900: #151517;
-  --color-ink-850: #1c1c1f;
-  --color-ink-800: #26262a;
-  --color-ink-700: #3a3a3f;
-  --color-ink-600: #55555c;
-  --color-ink-500: #6f6f77;
-  --color-ink-400: #9b9ba3;
-  --color-ink-300: #c9c9ce;
-  --color-ink-200: #e3e3e6;
-  --color-ink-150: #ebebed;
-  --color-ink-100: #f2f2f3;
-  --color-ink-50: #f8f8f8;
+  /* Type scale (px for exact control in dense UI). Pair: text-<size> + its line-height. */
+  --text-2xs: 10.5px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 11.5px;
+  --text-xs--line-height: 16px;
+  --text-sm: 12.5px;
+  --text-sm--line-height: 18px;
+  --text-base: 13.5px;
+  --text-base--line-height: 20px;
+  --text-md: 14.5px;
+  --text-md--line-height: 22px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 19px;
+  --text-xl--line-height: 26px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 30px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 34px;
+  --text-4xl: 38px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 48px;
 
-  --color-canvas: #f6f6f4;
-  --color-surface: #ffffff;
+  --tracking-display: -0.03em;
+  --tracking-tight: -0.015em;
+  --tracking-label: 0.08em;
 
-  /* Brand */
-  --color-brand-50: #fffbe0;
-  --color-brand-100: #fff4b3;
+  /* ---------------------------------------------------------------- colour: semantic */
+  --color-canvas: var(--lum-canvas);
+  --color-surface: var(--lum-surface);
+  --color-raised: var(--lum-raised);
+  --color-sunken: var(--lum-sunken);
+  --color-hover: var(--lum-hover);
+  --color-selected: var(--lum-selected);
+
+  --color-line: var(--lum-line);
+  --color-line-soft: var(--lum-line-soft);
+  --color-line-strong: var(--lum-line-strong);
+
+  --color-fg: var(--lum-fg);
+  --color-fg-muted: var(--lum-fg-muted);
+  --color-fg-subtle: var(--lum-fg-subtle);
+  --color-fg-faint: var(--lum-fg-faint);
+
+  --color-inverse: var(--lum-inverse);
+  --color-on-inverse: var(--lum-on-inverse);
+
+  --color-accent: var(--lum-accent);
+  --color-on-brand: #1b1600;
+  --color-glow: var(--lum-glow);
+
+  /* Sidebar: a warm night surface in both themes (the "studio" the content is lit from). */
+  --color-side: var(--lum-side);
+  --color-side-fg: #d9d4c7;
+  --color-side-muted: #8c867a;
+  --color-side-line: var(--lum-side-line);
+  --color-side-active-fg: #fff6c8;
+
+  /* Brand yellow (fixed across themes: it is the light source). */
+  --color-brand-50: var(--lum-brand-50);
+  --color-brand-100: var(--lum-brand-100);
   --color-brand-300: #ffe75c;
   --color-brand-400: #ffdf2e;
   --color-brand-500: #fcd913;
-  --color-brand-600: #e3c200;
-  --color-brand-700: #8a7400;
+  --color-brand-600: #e6b800;
+  --color-brand-700: var(--lum-brand-700);
 
-  /* Semantic (text on tint backgrounds meets 4.5:1) */
-  --color-success-50: #ecfdf3;
-  --color-success-500: #16a34a;
-  --color-success-700: #15703d;
-  --color-warning-50: #fff8eb;
-  --color-warning-500: #e08a00;
-  --color-warning-700: #9a5200;
-  --color-danger-50: #fef2f2;
-  --color-danger-500: #dc2626;
-  --color-danger-700: #a91d1d;
-  --color-info-50: #eff5ff;
-  --color-info-500: #2f6bf0;
-  --color-info-700: #1f4fbf;
+  /* Status: -50 tint background, -500 solid / dot, -700 text on tint (4.5:1 in both themes). */
+  --color-success-50: var(--lum-success-bg);
+  --color-success-500: var(--lum-success-solid);
+  --color-success-700: var(--lum-success-fg);
+  --color-warning-50: var(--lum-warning-bg);
+  --color-warning-500: var(--lum-warning-solid);
+  --color-warning-700: var(--lum-warning-fg);
+  --color-danger-50: var(--lum-danger-bg);
+  --color-danger-500: var(--lum-danger-solid);
+  --color-danger-700: var(--lum-danger-fg);
+  --color-info-50: var(--lum-info-bg);
+  --color-info-500: var(--lum-info-solid);
+  --color-info-700: var(--lum-info-fg);
 
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* Ink scale. Kept for pages not yet converted; it inverts in dark mode so 900 is always
+     "strongest foreground" and 50 "faintest wash". New code uses the semantic tokens above. */
+  --color-ink-950: var(--ink-950);
+  --color-ink-900: var(--ink-900);
+  --color-ink-850: var(--ink-850);
+  --color-ink-800: var(--ink-800);
+  --color-ink-700: var(--ink-700);
+  --color-ink-600: var(--ink-600);
+  --color-ink-500: var(--ink-500);
+  --color-ink-400: var(--ink-400);
+  --color-ink-300: var(--ink-300);
+  --color-ink-200: var(--ink-200);
+  --color-ink-150: var(--ink-150);
+  --color-ink-100: var(--ink-100);
+  --color-ink-50: var(--ink-50);
 
-  --shadow-xs: 0 1px 2px rgb(16 16 18 / 0.05);
-  --shadow-card: 0 1px 2px rgb(16 16 18 / 0.04), 0 1px 1px rgb(16 16 18 / 0.02);
-  --shadow-pop: 0 12px 32px -8px rgb(16 16 18 / 0.18), 0 2px 6px rgb(16 16 18 / 0.06);
-  --shadow-dialog: 0 24px 64px -12px rgb(16 16 18 / 0.32);
+  /* ---------------------------------------------------------------- radius */
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 22px;
 
-  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
-  --animate-fade-in: fade-in 160ms ease-out both;
+  /* ---------------------------------------------------------------- elevation (theme-aware) */
+  --shadow-xs: var(--lum-e1);
+  --shadow-card: var(--lum-e2);
+  --shadow-lift: var(--lum-e3);
+  --shadow-pop: var(--lum-e4);
+  --shadow-dialog: var(--lum-e5);
+  --shadow-glow: 0 0 0 1px rgb(252 217 19 / 0.28), 0 8px 24px -8px rgb(252 200 19 / 0.55);
+
+  /* ---------------------------------------------------------------- motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --animate-shimmer: shimmer 1.6s var(--ease-in-out) infinite;
+  --animate-rise: rise var(--dur-base) var(--ease-out) both;
+  --animate-pulse-dot: pulse-dot 2s var(--ease-in-out) infinite;
+  --animate-drift: drift 22s var(--ease-in-out) infinite alternate;
 
   @keyframes shimmer {
     0% { background-position: -400px 0; }
     100% { background-position: 400px 0; }
   }
-  @keyframes fade-in {
-    from { opacity: 0; transform: translateY(2px); }
+  @keyframes rise {
+    from { opacity: 0; transform: translate3d(0, 6px, 0); }
     to { opacity: 1; transform: none; }
   }
+  @keyframes pulse-dot {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 45%, transparent); }
+    50% { box-shadow: 0 0 0 4px color-mix(in oklab, currentColor 0%, transparent); }
+  }
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(-8vw, 6vh, 0) scale(1.1); }
+  }
+
+  /* ---------------------------------------------------------------- breakpoints (Tailwind defaults, documented)
+     sm 640 · md 768 · lg 1024 (sidebar appears) · xl 1280 · 2xl 1536 */
 }
 
+/* ====================================================================== theme values */
+:root {
+  color-scheme: light;
+
+  /* duration tokens (also mirrored in src/ui/motion.ts for framer-motion) */
+  --dur-micro: 90ms;
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 360ms;
+
+  --lum-canvas: #f6f3ec;
+  --lum-surface: #fffefb;
+  --lum-raised: #ffffff;
+  --lum-sunken: #f3efe5;
+  --lum-hover: #faf6ea;
+  --lum-selected: #fff6cf;
+
+  --lum-line: #e6e0d2;
+  --lum-line-soft: #efeadf;
+  --lum-line-strong: #d0c7b0;
+
+  --lum-fg: #17150f;
+  --lum-fg-muted: #5f5b51;
+  --lum-fg-subtle: #736e62;
+  --lum-fg-faint: #a29c8e;
+
+  --lum-inverse: #17150f;
+  --lum-on-inverse: #fbf8f0;
+
+  --lum-accent: #866500;
+  --lum-glow: rgb(252 207 19 / 0.5);
+
+  --lum-side: #15130e;
+  --lum-side-line: #29251b;
+
+  --lum-brand-50: #fffbe3;
+  --lum-brand-100: #fff3b8;
+  --lum-brand-700: #866500;
+
+  --lum-success-bg: #e8f4ea;
+  --lum-success-solid: #1f9d55;
+  --lum-success-fg: #17693b;
+  --lum-warning-bg: #fff2d6;
+  --lum-warning-solid: #e08a00;
+  --lum-warning-fg: #8a4f00;
+  --lum-danger-bg: #fcece8;
+  --lum-danger-solid: #d63a2a;
+  --lum-danger-fg: #a2271d;
+  --lum-info-bg: #eaf0fd;
+  --lum-info-solid: #3a6fe0;
+  --lum-info-fg: #1f4fae;
+
+  --lum-e1: 0 1px 2px rgb(60 45 0 / 0.06);
+  --lum-e2: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 1px 2px rgb(60 45 0 / 0.05), 0 8px 22px -14px rgb(90 70 10 / 0.2);
+  --lum-e3: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 2px 4px rgb(60 45 0 / 0.04), 0 18px 36px -16px rgb(150 115 0 / 0.3);
+  --lum-e4: 0 2px 6px rgb(40 30 0 / 0.06), 0 16px 40px -10px rgb(40 30 0 / 0.22);
+  --lum-e5: 0 30px 80px -20px rgb(30 22 0 / 0.38), 0 4px 12px rgb(30 22 0 / 0.08);
+
+  --ink-950: #12100b;
+  --ink-900: #17150f;
+  --ink-850: #201d16;
+  --ink-800: #2b2820;
+  --ink-700: #3f3b31;
+  --ink-600: #57534a;
+  --ink-500: #6b675d;
+  --ink-400: #9a9486;
+  --ink-300: #cbc4b3;
+  --ink-200: #e6e0d2;
+  --ink-150: #eeeadf;
+  --ink-100: #f3efe6;
+  --ink-50: #f9f7f1;
+
+  /* chart palette (read by src/ui/chartTheme.ts) */
+  --chart-1: #17150f;
+  --chart-2: #e0ad00;
+  --chart-3: #a29c8e;
+  --chart-grid: #ece6d8;
+  --chart-axis: #857f71;
+
+  /* ambient key light */
+  --ambient: radial-gradient(closest-side, rgb(255 214 30 / 0.26), rgb(255 228 120 / 0.1) 55%, transparent);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --lum-canvas: #0e0d0a;
+  --lum-surface: #16140f;
+  --lum-raised: #1c1a13;
+  --lum-sunken: #121109;
+  --lum-hover: #1d1a12;
+  --lum-selected: #2a2412;
+
+  --lum-line: #2a2619;
+  --lum-line-soft: #211e15;
+  --lum-line-strong: #4a4128;
+
+  --lum-fg: #f4f0e4;
+  --lum-fg-muted: #b3ad9c;
+  --lum-fg-subtle: #968f7e;
+  --lum-fg-faint: #6b6656;
+
+  --lum-inverse: #f4f0e4;
+  --lum-on-inverse: #16140f;
+
+  --lum-accent: #ffd92e;
+  --lum-glow: rgb(255 214 30 / 0.5);
+
+  --lum-side: #0a0907;
+  --lum-side-line: #1f1c14;
+
+  --lum-brand-50: #221d0b;
+  --lum-brand-100: #2f2810;
+  --lum-brand-700: #ffd92e;
+
+  --lum-success-bg: #13241a;
+  --lum-success-solid: #3fbf73;
+  --lum-success-fg: #6fd897;
+  --lum-warning-bg: #2a2011;
+  --lum-warning-solid: #f0a020;
+  --lum-warning-fg: #ffc466;
+  --lum-danger-bg: #2b1612;
+  --lum-danger-solid: #c93c2e;
+  --lum-danger-fg: #ff958a;
+  --lum-info-bg: #141c2e;
+  --lum-info-solid: #5b8cf0;
+  --lum-info-fg: #9dbcff;
+
+  --lum-e1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --lum-e2: 0 1px 0 rgb(255 240 200 / 0.045) inset, 0 12px 30px -16px rgb(0 0 0 / 0.85);
+  --lum-e3: 0 1px 0 rgb(255 240 200 / 0.07) inset, 0 0 0 1px rgb(252 217 19 / 0.14), 0 20px 40px -18px rgb(252 200 19 / 0.22);
+  --lum-e4: 0 1px 0 rgb(255 240 200 / 0.06) inset, 0 20px 48px -12px rgb(0 0 0 / 0.75);
+  --lum-e5: 0 1px 0 rgb(255 240 200 / 0.06) inset, 0 40px 90px -20px rgb(0 0 0 / 0.85);
+
+  --ink-950: #f8f4ea;
+  --ink-900: #f4f0e4;
+  --ink-850: #e8e3d5;
+  --ink-800: #d9d3c3;
+  --ink-700: #c2bba8;
+  --ink-600: #aaa392;
+  --ink-500: #968f7e;
+  --ink-400: #736d5d;
+  --ink-300: #4a4430;
+  --ink-200: #2e2a1d;
+  --ink-150: #262218;
+  --ink-100: #201d14;
+  --ink-50: #1a1811;
+
+  --chart-1: #ffd92e;
+  --chart-2: #f4f0e4;
+  --chart-3: #6b6656;
+  --chart-grid: #221f16;
+  --chart-axis: #8a8474;
+
+  --ambient: radial-gradient(closest-side, rgb(252 217 19 / 0.16), rgb(252 217 19 / 0.05) 55%, transparent);
+}
+
+/* ====================================================================== base */
 @layer base {
   html,
   body,
@@ -82,23 +336,31 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    background: var(--color-canvas);
   }
   body {
     background: var(--color-canvas);
-    color: var(--color-ink-900);
+    color: var(--color-fg);
     font-family: var(--font-sans);
-    font-size: 14px;
+    font-size: var(--text-base);
     line-height: 1.5;
     font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  /* Theme switch: colours cross-fade once, then transitions are off again (set by theme.ts). */
+  html.theme-switching *,
+  html.theme-switching *::before,
+  html.theme-switching *::after {
+    transition: background-color var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out),
+      color var(--dur-slow) var(--ease-out), fill var(--dur-slow) var(--ease-out) !important;
+  }
   ::selection {
     background: var(--color-brand-300);
-    color: var(--color-ink-950);
+    color: var(--color-on-brand);
   }
   :focus-visible {
-    outline: 2px solid var(--color-ink-900);
+    outline: 2px solid var(--color-fg);
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -111,34 +373,135 @@
   }
   input::placeholder,
   textarea::placeholder {
-    color: var(--color-ink-400);
+    color: var(--color-fg-faint);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 1ms !important;
     }
   }
 }
 
+/* ====================================================================== shared patterns */
 @layer components {
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  /* Figures in tables, IDs, timestamps: mono, tabular, slightly tightened. */
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  /* Big display figures (KPIs). Bricolage at large optical size. */
+  .figure {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums;
+    font-weight: 620;
+    letter-spacing: var(--tracking-display);
+    font-optical-sizing: auto;
+  }
+  .display {
+    font-family: var(--font-display);
+    font-weight: 650;
+    letter-spacing: -0.028em;
+    font-optical-sizing: auto;
+  }
+  /* Small uppercase label used for eyebrows, group labels and table headers. */
+  .label-caps {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    line-height: 14px;
+    font-weight: 500;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+  }
   .skeleton {
-    background: linear-gradient(90deg, var(--color-ink-100) 0%, var(--color-ink-150) 40%, var(--color-ink-100) 80%);
+    background: linear-gradient(90deg, var(--color-sunken) 0%, var(--color-line-soft) 40%, var(--color-sunken) 80%);
     background-size: 800px 100%;
     animation: var(--animate-shimmer);
     border-radius: var(--radius-xs);
   }
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-ink-300) transparent;
+    scrollbar-color: var(--color-line-strong) transparent;
   }
   .sidebar-scroll {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-ink-700) transparent;
+    scrollbar-color: #3a3526 transparent;
+  }
+
+  /* --- Luminance signature 1: lit surfaces. A specular highlight follows the pointer.
+     The pointer position is written to --mx/--my by useSpotlight (one listener for the app). */
+  .lit {
+    position: relative;
+    isolation: isolate;
+  }
+  .lit::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--dur-slow) var(--ease-out);
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(255 222 90 / 0.16), transparent 62%);
+  }
+  :root[data-theme="dark"] .lit::before {
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(255 214 30 / 0.09), transparent 62%);
+  }
+  .lit:hover::before {
+    opacity: 1;
+  }
+  @media (hover: none), (prefers-reduced-motion: reduce) {
+    .lit::before {
+      display: none;
+    }
+  }
+
+  /* --- signature 2: the key figure is lit from the top-right corner. */
+  .lit-hero {
+    background-image: radial-gradient(120% 140% at 100% 0%, rgb(252 217 19 / 0.17), transparent 55%);
+  }
+  :root[data-theme="dark"] .lit-hero {
+    background-image: radial-gradient(120% 140% at 100% 0%, rgb(252 217 19 / 0.12), transparent 55%);
+  }
+
+  /* --- signature 3: glowing data line. */
+  .chart-glow .recharts-area-curve,
+  .chart-glow .recharts-line-curve {
+    filter: drop-shadow(0 2px 6px rgb(200 150 0 / 0.35));
+  }
+  :root[data-theme="dark"] .chart-glow .recharts-area-curve,
+  :root[data-theme="dark"] .chart-glow .recharts-line-curve {
+    filter: drop-shadow(0 0 6px rgb(255 214 30 / 0.5));
+  }
+
+  /* --- signature 4: ambient key light behind the content (transform-only animation, GPU). */
+  .ambient {
+    position: fixed;
+    z-index: 0;
+    width: 900px;
+    height: 900px;
+    right: -260px;
+    top: -460px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: var(--ambient);
+    animation: var(--animate-drift);
+    will-change: transform;
+  }
+  @media (max-width: 640px) {
+    .ambient {
+      width: 520px;
+      height: 520px;
+      right: -200px;
+      top: -280px;
+    }
   }
 }

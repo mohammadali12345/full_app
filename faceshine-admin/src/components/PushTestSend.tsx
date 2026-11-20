@@ -131,7 +131,7 @@ export default function PushTestSend() {
       />
 
       <form
-        className="mt-4 flex flex-col gap-2"
+        className="mt-4 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void runCheck();
@@ -144,7 +144,7 @@ export default function PushTestSend() {
           placeholder="customer@example.com"
           autoComplete="off"
           aria-label="Customer email"
-          className="flex-1"
+          className="min-w-0 flex-1"
         />
         <Button type="submit" disabled={!normalized || checking} loading={checking} icon="search">
           Check devices
@@ -154,9 +154,9 @@ export default function PushTestSend() {
       {checkError ? <Notice tone="danger" className="mt-3">{checkError}</Notice> : null}
 
       {checkIsCurrent && check ? (
-        <div className="mt-4 rounded-md border border-ink-200 p-3.5 text-[13px]">
+        <div className="mt-4 rounded-md border border-line p-3.5 text-base">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 truncate font-medium text-ink-900">
+            <div className="min-w-0 truncate font-medium text-fg">
               {check.customer.name ? `${check.customer.name} · ` : ""}
               {check.customer.email}
             </div>
@@ -165,7 +165,7 @@ export default function PushTestSend() {
             </Badge>
           </div>
           {check.devices.length > 0 ? (
-            <ul className="mt-2 space-y-1 text-ink-600">
+            <ul className="mt-2 space-y-1 text-fg-muted">
               {check.devices.map((d, i) => (
                 <li key={i} className="flex items-center gap-1.5">
                   <Icon name="phone" size={13} /> {platformLabel(d.platform)} · registered {fmtDateTime(d.registeredAt)}
@@ -257,10 +257,10 @@ export default function PushTestSend() {
           </>
         }
       >
-        <div className="space-y-1.5 rounded-md bg-ink-50 p-3.5 text-[13px]">
-          <div><span className="text-ink-500">Device:</span> {device ? platformLabel(device.platform) : "1 device"}</div>
-          <div><span className="text-ink-500">Title:</span> {title.trim()}</div>
-          <div className="text-ink-600">Only this device will receive it.</div>
+        <div className="space-y-1.5 rounded-md bg-sunken p-3.5 text-base">
+          <div><span className="text-fg-subtle">Device:</span> {device ? platformLabel(device.platform) : "1 device"}</div>
+          <div><span className="text-fg-subtle">Title:</span> {title.trim()}</div>
+          <div className="text-fg-muted">Only this device will receive it.</div>
         </div>
       </Dialog>
     </Card>

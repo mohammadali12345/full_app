@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { motion } from "framer-motion";
 import { listAppSales, getAppSalesSummary, getAppOrder, downloadAppSalesCsv, type AppOrderRow, type AppSalesSummary } from "../api/appSales";
 import { shopifyAdminUrl } from "../config/shop";
 import { apiErrorMessage } from "../lib/useAsync";
 import { Drawer } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
-import { KpiCard } from "../ui/KpiCard";
-import { Avatar, Badge, Button, EmptyState, ErrorState, KeyValue, Mono, PageHeader, SearchInput, Skeleton, type Tone } from "../ui/primitives";
-import { Pagination, SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
+import { CountUp } from "../ui/CountUp";
+import { Avatar, Badge, Button, Card, EmptyState, ErrorState, Mono, PageHeader, SearchInput, Skeleton, Stat, type Tone } from "../ui/primitives";
+import { MobileList, MobileRow, MobileSkeleton, Pagination, SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
 import { useToast } from "../ui/toastContext";
+import { cx } from "../ui/cx";
+import { SPRING } from "../ui/motion";
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber } from "../ui/format";
 
 function financialTone(s: string | null): Tone {
@@ -28,6 +31,53 @@ function financialTone(s: string | null): Tone {
   }
 }
 const label = (s: string | null, fallback: string) => (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : fallback);
+const itemCount = (o: AppOrderRow) => (Array.isArray(o.lineItems) ? o.lineItems.reduce((s, l) => s + (l.quantity || 0), 0) : null);
+
+/** Payment filters map to the backend's exact `financialStatus` match (Shopify values). */
+const STATUS_FILTERS: Array<{ value: string; label: string }> = [
+  { value: "", label: "All" },
+  { value: "paid", label: "Paid" },
+  { value: "pending", label: "Pending" },
+  { value: "partially_refunded", label: "Part refunded" },
+  { value: "refunded", label: "Refunded" },
+];
+
+function StatusFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Payment status" className="-mx-1 flex gap-1 overflow-x-auto px-1 scrollbar-thin [mask-image:linear-gradient(90deg,#000_82%,transparent)] md:[mask-image:none]">
+      {STATUS_FILTERS.map((f) => {
+        const active = f.value === value;
+        return (
+          <button
+            key={f.value || "all"}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(f.value)}
+            className={cx(
+              "relative h-8 shrink-0 rounded-full px-3 text-sm font-medium transition-colors",
+              active ? "text-on-inverse" : "text-fg-muted hover:bg-hover hover:text-fg"
+            )}
+          >
+            {active ? <motion.span layoutId="status-chip" transition={SPRING.indicator} className="absolute inset-0 rounded-full bg-inverse" aria-hidden /> : null}
+            <span className="relative">{f.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PaymentBadge({ s }: { s: string | null }) {
+  return (
+    <Badge tone={financialTone(s)} dot>
+      {label(s, "Unknown")}
+    </Badge>
+  );
+}
+function FulfilmentBadge({ s }: { s: string | null }) {
+  return s ? <Badge tone="success">{label(s, "")}</Badge> : <Badge>Unfulfilled</Badge>;
+}
 
 export default function AppSales() {
   const toast = useToast();
@@ -37,6 +87,7 @@ export default function AppSales() {
   const [page, setPage] = useState(1);
   const [limit] = useState(25);
   const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -48,7 +99,10 @@ export default function AppSales() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [sum, list] = await Promise.all([getAppSalesSummary(), listAppSales({ page, limit, q: q || undefined })]);
+      const [sum, list] = await Promise.all([
+        getAppSalesSummary(),
+        listAppSales({ page, limit, q: q || undefined, financialStatus: status || undefined }),
+      ]);
       setSummary(sum);
       setItems(list.items);
       setTotal(list.total);
@@ -58,7 +112,7 @@ export default function AppSales() {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, q]);
+  }, [page, limit, q, status]);
 
   useEffect(() => {
     void load();
@@ -79,6 +133,11 @@ export default function AppSales() {
     e.preventDefault();
     setPage(1);
     setQ(searchInput.trim());
+  };
+
+  const onStatus = (v: string) => {
+    setPage(1);
+    setStatus(v);
   };
 
   const openDetail = async (row: AppOrderRow) => {
@@ -107,45 +166,123 @@ export default function AppSales() {
 
   const currency = items[0]?.currency ?? "USD";
   const lines = Array.isArray(detail?.lineItems) ? detail!.lineItems : [];
+  const filtered = Boolean(q || status);
+  const showSkeleton = loading && items.length === 0;
 
   return (
     <div>
       <PageHeader
+        eyebrow="Commerce · Shopify webhooks"
         title="App orders"
-        description="Shopify orders placed through the FaceShine app, recorded from Shopify order webhooks. Fulfilment, refunds and edits stay in Shopify."
+        description="Shopify orders placed through the FaceShine app. Fulfilment, refunds and edits stay in Shopify."
         actions={
-          <Button icon="download" onClick={() => void doExport()} loading={exporting}>
-            Export CSV{q ? " (filtered)" : ""}
+          <Button
+            icon="download"
+            onClick={() => void doExport()}
+            loading={exporting}
+            title={status ? "The export follows the search but includes every payment status." : undefined}
+          >
+            Export CSV{q ? " (search)" : ""}
           </Button>
         }
       />
 
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Orders" icon="orders" loading={!summary} value={fmtNumber(summary?.totalOrders)} footnote="All time, all statuses" />
-        <KpiCard label="Gross order value" icon="store" loading={!summary} value={fmtMoney(summary?.totalRevenue, currency, { compact: true })} footnote="Includes refunded orders" />
-        <KpiCard label="Average order" icon="analytics" loading={!summary} value={fmtMoney(summary?.averageOrderValue, currency)} />
-        <KpiCard label="Customers" icon="users" loading={!summary} value={fmtNumber(summary?.uniqueCustomers)} footnote="Distinct order emails" />
-      </div>
+      {/* Summary: one lit strip with hairline dividers instead of four boxes. */}
+      <Card lit hero padded={false} className="mb-5">
+        <dl className="grid grid-cols-2 lg:grid-cols-4">
+          {[
+            { k: "Orders", v: summary?.totalOrders, f: fmtNumber, hint: "All time, all statuses" },
+            { k: "Gross order value", v: summary?.totalRevenue, f: (n: number) => fmtMoney(n, currency, { compact: true }), hint: "Includes refunds" },
+            { k: "Average order", v: summary?.averageOrderValue, f: (n: number) => fmtMoney(n, currency), hint: "Gross value ÷ orders" },
+            { k: "Customers", v: summary?.uniqueCustomers, f: fmtNumber, hint: "Distinct order emails" },
+          ].map((s, i) => (
+            <div
+              key={s.k}
+              className={cx(
+                "border-line-soft p-4 sm:p-5",
+                i % 2 === 1 && "border-l",
+                i >= 2 && "border-t lg:border-t-0",
+                i === 2 && "lg:border-l"
+              )}
+            >
+              {summary && s.v != null ? (
+                <Stat label={s.k} value={<CountUp value={s.v} format={s.f} />} hint={s.hint} />
+              ) : (
+                <div>
+                  <div className="label-caps text-fg-subtle">{s.k}</div>
+                  <Skeleton className="mt-2.5 h-7 w-24" />
+                  <Skeleton className="mt-2.5 h-3 w-28" />
+                </div>
+              )}
+            </div>
+          ))}
+        </dl>
+      </Card>
 
       <TableFrame
         toolbar={
-          <form onSubmit={onSearch} className="w-full sm:w-80">
-            <SearchInput value={searchInput} onChange={setSearchInput} placeholder="Search order, customer or email" aria-label="Search orders" />
-          </form>
+          <div className="flex w-full flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+            <form onSubmit={onSearch} className="w-full md:w-80">
+              <SearchInput value={searchInput} onChange={setSearchInput} placeholder="Order, customer or email" aria-label="Search orders" />
+            </form>
+            <StatusFilter value={status} onChange={onStatus} />
+          </div>
         }
         footer={<Pagination page={page} pageSize={limit} total={total} onPage={setPage} label="orders" />}
+        mobile={
+          showSkeleton ? (
+            <MobileSkeleton />
+          ) : error ? (
+            <ErrorState compact message={error} onRetry={() => void load()} />
+          ) : items.length === 0 ? (
+            <EmptyState
+              compact
+              icon="orders"
+              title={filtered ? "No orders match" : "No app orders yet"}
+              description={filtered ? "Try another search or payment status." : "Orders appear here when Shopify reports an order placed from the app."}
+            />
+          ) : (
+            <MobileList label="App orders">
+              {items.map((o) => (
+                <MobileRow
+                  key={o.id}
+                  onClick={() => void openDetail(o)}
+                  title={
+                    <span>
+                      <span className="num">{o.orderName}</span>
+                      <span className="font-normal text-fg-subtle"> · {o.customerName || o.customerEmail || "Customer"}</span>
+                    </span>
+                  }
+                  figure={fmtMoney(o.total, o.currency)}
+                  subtitle={
+                    <span className="num">
+                      {fmtDate(o.orderDate)}
+                      {itemCount(o) != null ? <span className="font-sans"> · {itemCount(o)} item{itemCount(o) === 1 ? "" : "s"}</span> : null}
+                    </span>
+                  }
+                  meta={
+                    <>
+                      <PaymentBadge s={o.financialStatus} />
+                      <FulfilmentBadge s={o.fulfillmentStatus} />
+                    </>
+                  }
+                />
+              ))}
+            </MobileList>
+          )
+        }
       >
         <THead>
           <Th>Order</Th>
           <Th>Customer</Th>
           <Th>Payment</Th>
-          <Th className="hidden md:table-cell">Fulfilment</Th>
-          <Th className="hidden sm:table-cell">Items</Th>
+          <Th className="hidden lg:table-cell">Fulfilment</Th>
+          <Th align="right" className="hidden xl:table-cell">Items</Th>
           <Th align="right">Total</Th>
-          <Th className="hidden lg:table-cell">Date</Th>
+          <Th align="right">Date</Th>
         </THead>
-        <tbody>
-          {loading && items.length === 0 ? (
+        <tbody className={cx("transition-opacity duration-150", loading && items.length > 0 && "opacity-55")}>
+          {showSkeleton ? (
             <SkeletonRows cols={7} />
           ) : error ? (
             <TableMessage cols={7}>
@@ -153,30 +290,52 @@ export default function AppSales() {
             </TableMessage>
           ) : items.length === 0 ? (
             <TableMessage cols={7}>
-              <EmptyState compact icon="orders" title={q ? "No orders match this search" : "No app orders yet"} description={q ? undefined : "Orders appear here when Shopify reports an order placed from the app."} />
+              <EmptyState
+                compact
+                icon="orders"
+                title={filtered ? "No orders match" : "No app orders yet"}
+                description={filtered ? "Try another search or payment status." : "Orders appear here when Shopify reports an order placed from the app."}
+              />
             </TableMessage>
           ) : (
             items.map((o) => (
-              <Tr key={o.id} onClick={() => void openDetail(o)}>
-                <Td className="font-medium text-ink-900">{o.orderName}</Td>
-                <Td>
-                  <div className="min-w-0">
-                    <div className="truncate text-ink-900">{o.customerName || "—"}</div>
-                    <div className="truncate text-[12.5px] text-ink-500">{o.customerEmail || ""}</div>
+              <Tr key={o.id} onClick={() => void openDetail(o)} label={`Order ${o.orderName}`}>
+                <Td className="num font-medium text-fg">{o.orderName}</Td>
+                <Td className="max-w-[280px]">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar name={o.customerName} email={o.customerEmail ?? undefined} size={26} />
+                    <div className="min-w-0">
+                      <div className="truncate text-fg">{o.customerName || "—"}</div>
+                      <div className="truncate text-xs text-fg-subtle">{o.customerEmail || ""}</div>
+                    </div>
                   </div>
                 </Td>
-                <Td><Badge tone={financialTone(o.financialStatus)} dot>{label(o.financialStatus, "Unknown")}</Badge></Td>
-                <Td className="hidden md:table-cell">
-                  {o.fulfillmentStatus ? <Badge tone="success">{label(o.fulfillmentStatus, "")}</Badge> : <Badge>Unfulfilled</Badge>}
+                <Td>
+                  <PaymentBadge s={o.financialStatus} />
                 </Td>
-                <Td className="hidden text-ink-600 sm:table-cell">{Array.isArray(o.lineItems) ? o.lineItems.reduce((s, l) => s + (l.quantity || 0), 0) : "—"}</Td>
-                <Td align="right" className="font-medium text-ink-900">{fmtMoney(o.total, o.currency)}</Td>
-                <Td className="hidden whitespace-nowrap text-ink-500 lg:table-cell" title={fmtDateTime(o.orderDate)}>{fmtDate(o.orderDate)}</Td>
+                <Td className="hidden lg:table-cell">
+                  <FulfilmentBadge s={o.fulfillmentStatus} />
+                </Td>
+                <Td align="right" className="num hidden xl:table-cell">
+                  {itemCount(o) ?? "—"}
+                </Td>
+                <Td align="right" className="num font-medium text-fg">
+                  {fmtMoney(o.total, o.currency)}
+                </Td>
+                <Td align="right" className="num whitespace-nowrap text-fg-subtle" title={fmtDateTime(o.orderDate)}>
+                  {fmtDate(o.orderDate)}
+                </Td>
               </Tr>
             ))
           )}
         </tbody>
       </TableFrame>
+      {status ? (
+        <p className="mt-2.5 flex items-center gap-1.5 text-xs text-fg-subtle">
+          <Icon name="info" size={13} />
+          The payment filter applies on screen. The CSV export follows the search only and includes every status.
+        </p>
+      ) : null}
 
       <Drawer
         open={detailOpen}
@@ -189,7 +348,7 @@ export default function AppSales() {
               href={shopifyAdminUrl("orders", detail.shopifyOrderId)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-9 items-center gap-2 rounded-sm bg-ink-900 px-3.5 text-[13.5px] font-medium text-white hover:bg-ink-800"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-inverse px-3.5 text-base font-medium text-on-inverse transition-opacity hover:opacity-90"
             >
               Open in Shopify <Icon name="external" size={15} />
             </a>
@@ -197,48 +356,78 @@ export default function AppSales() {
         }
       >
         {detail ? (
-          <div className="space-y-5">
-            <div className="flex flex-wrap gap-2">
-              <Badge tone={financialTone(detail.financialStatus)} dot>{label(detail.financialStatus, "Unknown payment")}</Badge>
-              {detail.fulfillmentStatus ? <Badge tone="success">{label(detail.fulfillmentStatus, "")}</Badge> : <Badge>Unfulfilled</Badge>}
-            </div>
-            <div className="flex items-center gap-3 rounded-md bg-ink-50 p-3.5">
-              <Avatar name={detail.customerName} email={detail.customerEmail ?? undefined} size={36} />
-              <div className="min-w-0 text-[13px]">
-                <div className="truncate font-medium text-ink-900">{detail.customerName || "Customer"}</div>
-                <div className="truncate text-ink-500">{detail.customerEmail || "No email on the order"}</div>
+          <div className="space-y-6">
+            <div className="lit-hero -mx-5 -mt-5 border-b border-line-soft px-5 pb-5 pt-5">
+              <div className="label-caps text-fg-subtle">Order total</div>
+              <div className="figure mt-2 text-4xl leading-none text-fg">{fmtMoney(detail.total, detail.currency)}</div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <PaymentBadge s={detail.financialStatus} />
+                <FulfilmentBadge s={detail.fulfillmentStatus} />
               </div>
             </div>
-            <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-ink-900">Items</h3>
+
+            <section>
+              <h3 className="label-caps mb-2.5 text-fg-subtle">Customer</h3>
+              <div className="flex items-center gap-3">
+                <Avatar name={detail.customerName} email={detail.customerEmail ?? undefined} size={38} />
+                <div className="min-w-0 text-base">
+                  <div className="truncate font-medium text-fg">{detail.customerName || "Customer"}</div>
+                  <div className="truncate text-sm text-fg-subtle">{detail.customerEmail || "No email on the order"}</div>
+                </div>
+              </div>
+            </section>
+
+            <section>
+              <h3 className="label-caps mb-2.5 text-fg-subtle">
+                Items {lines.length ? <span className="num normal-case tracking-normal">({lines.length})</span> : null}
+              </h3>
               {detailLoading && lines.length === 0 ? (
-                <Skeleton className="h-24" />
+                <Skeleton className="h-24 rounded-md" />
               ) : lines.length === 0 ? (
-                <p className="text-[13px] text-ink-500">No line items recorded.</p>
+                <p className="text-base text-fg-subtle">No line items recorded.</p>
               ) : (
-                <ul className="divide-y divide-ink-100 rounded-md border border-ink-150">
+                <ul className="divide-y divide-line-soft rounded-md border border-line">
                   {lines.map((li, i) => (
-                    <li key={li.shopifyLineItemId ?? i} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-[13px]">
-                      <div className="min-w-0">
-                        <div className="font-medium text-ink-900">{li.title}</div>
-                        <div className="text-[12px] text-ink-500">
-                          Qty {li.quantity}
-                          {li.sku ? ` · SKU ${li.sku}` : ""}
+                    <li key={li.shopifyLineItemId ?? i} className="flex items-start justify-between gap-3 px-3.5 py-3 text-base">
+                      <div className="flex min-w-0 gap-3">
+                        <span className="num mt-px flex h-6 min-w-6 shrink-0 items-center justify-center rounded-[6px] bg-sunken px-1 text-xs text-fg-muted ring-1 ring-inset ring-line">
+                          {li.quantity}×
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-medium text-fg">{li.title}</div>
+                          {li.sku ? <div className="num mt-0.5 text-xs text-fg-subtle">SKU {li.sku}</div> : null}
                         </div>
                       </div>
-                      <span className="shrink-0 tabular text-ink-700">{li.unitPrice ? fmtMoney(Number(li.unitPrice) * li.quantity, detail.currency) : "—"}</span>
+                      <span className="num shrink-0 text-fg-muted">{li.unitPrice ? fmtMoney(Number(li.unitPrice) * li.quantity, detail.currency) : "—"}</span>
                     </li>
                   ))}
+                  <li className="flex items-center justify-between bg-sunken/60 px-3.5 py-3 text-base">
+                    <span className="font-medium text-fg">Total</span>
+                    <span className="num font-semibold text-fg">{fmtMoney(detail.total, detail.currency)}</span>
+                  </li>
                 </ul>
               )}
-            </div>
-            <KeyValue
-              items={[
-                { label: "Total", value: <span className="text-[15px]">{fmtMoney(detail.total, detail.currency)}</span> },
-                { label: "Currency", value: detail.currency },
-                { label: "Shopify order", value: <Mono>{detail.shopifyOrderId.replace("gid://shopify/Order/", "")}</Mono> },
-              ]}
-            />
+            </section>
+
+            <section>
+              <h3 className="label-caps mb-1 text-fg-subtle">Reference</h3>
+              <dl className="divide-y divide-line-soft text-base">
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-fg-subtle">Currency</dt>
+                  <dd className="num text-fg">{detail.currency}</dd>
+                </div>
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-fg-subtle">Shopify order</dt>
+                  <dd>
+                    <Mono>{detail.shopifyOrderId.replace("gid://shopify/Order/", "")}</Mono>
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-fg-subtle">Placed</dt>
+                  <dd className="num text-fg">{fmtDateTime(detail.orderDate)}</dd>
+                </div>
+              </dl>
+            </section>
           </div>
         ) : null}
       </Drawer>

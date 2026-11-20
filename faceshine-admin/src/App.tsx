@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Guard from "./components/Guard";
 import AppShell from "./layout/AppShell";
 import { ToastProvider } from "./ui/Toast";
+import { ThemeProvider } from "./ui/ThemeProvider";
 
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -22,6 +23,7 @@ import NotFound from "./pages/NotFound";
 
 export default function App() {
   return (
+    <ThemeProvider>
     <ToastProvider>
       <BrowserRouter>
         <Routes>
@@ -55,5 +57,6 @@ export default function App() {
         </Routes>
       </BrowserRouter>
     </ToastProvider>
+    </ThemeProvider>
   );
 }

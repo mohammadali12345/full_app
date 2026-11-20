@@ -43,11 +43,11 @@ export default function BroadcastConfirmDialog(p: Props) {
         </>
       }
     >
-      <div className="space-y-4 text-[13px]">
+      <div className="space-y-4 text-base">
         {p.repeatWarning ? <Notice tone="warning">{p.repeatWarning}</Notice> : null}
 
-        <div className="rounded-md border border-ink-200 p-4">
-          <div className="text-[12px] font-medium text-ink-500">Recipients</div>
+        <div className="rounded-md border border-line p-4">
+          <div className="text-xs font-medium text-fg-subtle">Recipients</div>
           {p.loadingPreview ? (
             <div className="mt-2 space-y-2">
               <Skeleton className="h-7 w-32" />
@@ -57,17 +57,17 @@ export default function BroadcastConfirmDialog(p: Props) {
             <p className="mt-1 text-danger-700">{p.previewError}</p>
           ) : (
             <>
-              <p className="mt-1 text-[26px] font-semibold leading-tight tracking-[-0.02em] tabular" data-testid="recipient-count">
+              <p className="mt-1 figure text-[32px] leading-tight" data-testid="recipient-count">
                 {count} device{count === 1 ? "" : "s"}
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {Object.entries(p.preview?.byPlatform ?? {}).map(([k, n]) => (
-                  <span key={k} className="inline-flex items-center gap-1 rounded-full bg-ink-100 px-2 py-0.5 text-[12px] text-ink-700">
+                  <span key={k} className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-xs text-fg-muted">
                     <Icon name="phone" size={12} /> {platformLabel(k)} {fmtNumber(n)}
                   </span>
                 ))}
               </div>
-              <p className="mt-2 text-ink-600">
+              <p className="mt-2 text-fg-muted">
                 {p.preview?.customerDevices} signed-in customer device(s), {p.preview?.guestDevices} guest device(s).
                 {p.preview?.excludedOptedOutDevices
                   ? ` ${p.preview.excludedOptedOutDevices} device(s) of customers who turned notifications off are excluded.`
@@ -81,18 +81,18 @@ export default function BroadcastConfirmDialog(p: Props) {
           <span className="font-medium">Audience: {p.audienceLabel}.</span> {AUDIENCE_NOT_FILTERED}
         </Notice>
 
-        <div className="rounded-md bg-ink-50 p-4">
+        <div className="rounded-md bg-sunken p-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-brand-500 text-[11px] font-black tracking-[-0.06em] text-ink-950">fs</div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-brand-500 text-2xs font-display font-extrabold tracking-[-0.06em] text-on-brand">fs</div>
             <div className="min-w-0">
-              <p className="font-semibold text-ink-900">{p.title}</p>
-              <p className="mt-0.5 whitespace-pre-wrap text-ink-700">{p.message}</p>
+              <p className="font-semibold text-fg">{p.title}</p>
+              <p className="mt-0.5 whitespace-pre-wrap text-fg-muted">{p.message}</p>
             </div>
           </div>
-          <p className="mt-3 border-t border-ink-200 pt-2 text-[12px] text-ink-500">On tap: {p.destinationLabel}</p>
+          <p className="mt-3 border-t border-line pt-2 text-xs text-fg-subtle">On tap: {p.destinationLabel}</p>
         </div>
 
-        <p className="text-[12px] leading-relaxed text-ink-500">
+        <p className="text-xs leading-relaxed text-fg-subtle">
           This cannot be undone. The result shows how many devices Expo accepted; delivery to Apple/Google can be checked about 15 minutes
           later. Whether each phone displayed it is not tracked.
         </p>

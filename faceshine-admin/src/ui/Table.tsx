@@ -1,4 +1,4 @@
-import type { ReactNode, ThHTMLAttributes, TdHTMLAttributes } from "react";
+import type { KeyboardEvent, ReactNode, ThHTMLAttributes, TdHTMLAttributes } from "react";
 import { Icon } from "./Icon";
 import { Button, Skeleton } from "./primitives";
 import { cx } from "./cx";
@@ -7,22 +7,41 @@ import { fmtNumber } from "./format";
 import type { SortDir } from "./sort";
 export type { SortDir } from "./sort";
 
-export function TableFrame({ children, toolbar, footer, className }: { children: ReactNode; toolbar?: ReactNode; footer?: ReactNode; className?: string }) {
+/**
+ * Data table frame ("Formula" discipline: hairlines, mono figures, dense rows).
+ *
+ * Responsive contract: pass `mobile` (usually <MobileList>) and the table is shown from md up while
+ * phones get the card list instead. Tables never scroll sideways on phones when `mobile` is given.
+ */
+export function TableFrame({
+  children,
+  toolbar,
+  footer,
+  className,
+  mobile,
+}: {
+  children: ReactNode;
+  toolbar?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+  mobile?: ReactNode;
+}) {
   return (
-    <div className={cx("min-w-0 overflow-hidden rounded-lg border border-ink-200/80 bg-surface shadow-card", className)}>
-      {toolbar ? <div className="flex flex-wrap items-center gap-2 border-b border-ink-150 px-4 py-3">{toolbar}</div> : null}
-      <div className="overflow-x-auto scrollbar-thin">
-        <table className="w-full border-collapse text-left text-[13.5px]">{children}</table>
+    <div className={cx("min-w-0 overflow-hidden rounded-lg border border-line bg-surface shadow-card", className)}>
+      {toolbar ? <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-3 sm:px-4">{toolbar}</div> : null}
+      <div className={cx("overflow-x-auto scrollbar-thin", mobile != null && "hidden md:block")}>
+        <table className="w-full border-collapse text-left text-base">{children}</table>
       </div>
-      {footer ? <div className="border-t border-ink-150 px-4 py-2.5">{footer}</div> : null}
+      {mobile != null ? <div className="md:hidden">{mobile}</div> : null}
+      {footer ? <div className="border-t border-line px-3 py-2.5 sm:px-4">{footer}</div> : null}
     </div>
   );
 }
 
 export function THead({ children }: { children: ReactNode }) {
   return (
-    <thead className="sticky top-0 z-[1] bg-ink-50/95 backdrop-blur">
-      <tr className="border-b border-ink-150">{children}</tr>
+    <thead className="sticky top-0 z-[1] bg-sunken/95 backdrop-blur">
+      <tr className="border-b border-line">{children}</tr>
     </thead>
   );
 }
@@ -46,16 +65,16 @@ export function Th({
       type="button"
       onClick={onSort}
       className={cx(
-        "group inline-flex items-center gap-1 rounded-[4px] hover:text-ink-900",
+        "group inline-flex items-center gap-1 rounded-[4px] uppercase hover:text-fg",
         align === "right" && "flex-row-reverse",
-        sort ? "text-ink-900" : ""
+        sort ? "text-fg" : ""
       )}
     >
       {children}
       <Icon
         name={sort === "asc" ? "arrowUp" : sort === "desc" ? "arrowDown" : "sort"}
-        size={13}
-        className={sort ? "text-ink-900" : "text-ink-300 group-hover:text-ink-500"}
+        size={12}
+        className={sort ? "text-accent" : "text-fg-faint group-hover:text-fg-subtle"}
       />
     </button>
   ) : (
@@ -65,7 +84,7 @@ export function Th({
     <th
       scope="col"
       aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : undefined}
-      className={cx("whitespace-nowrap px-4 py-2.5 text-[12px] font-medium text-ink-500", alignCls, className)}
+      className={cx("label-caps h-9 whitespace-nowrap px-4 font-medium text-fg-subtle", alignCls, className)}
       {...rest}
     >
       {content}
@@ -73,14 +92,27 @@ export function Th({
   );
 }
 
-export function Tr({ children, onClick, selected, className }: { children: ReactNode; onClick?: () => void; selected?: boolean; className?: string }) {
+/** Row. Clickable rows are focusable and open with Enter or Space, not only the mouse. */
+export function Tr({ children, onClick, selected, className, label }: { children: ReactNode; onClick?: () => void; selected?: boolean; className?: string; label?: string }) {
+  const onKey = onClick
+    ? (e: KeyboardEvent<HTMLTableRowElement>) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }
+    : undefined;
   return (
     <tr
       onClick={onClick}
+      onKeyDown={onKey}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={label}
       className={cx(
-        "border-b border-ink-100 transition-colors last:border-b-0",
-        onClick && "cursor-pointer",
-        selected ? "bg-brand-50/70" : "hover:bg-ink-50/80",
+        "group/row border-b border-line-soft transition-colors duration-100 last:border-b-0",
+        onClick && "cursor-pointer focus-visible:bg-hover focus-visible:outline-none focus-visible:[box-shadow:inset_3px_0_0_var(--color-brand-500)]",
+        selected ? "bg-selected" : "hover:bg-hover",
         className
       )}
     >
@@ -93,7 +125,7 @@ export function Td({ children, align = "left", className, ...rest }: TdHTMLAttri
   return (
     <td
       className={cx(
-        "px-4 py-3 align-middle text-ink-800",
+        "h-11 px-4 py-2 align-middle text-fg-muted",
         align === "right" && "text-right tabular",
         align === "center" && "text-center",
         className
@@ -109,10 +141,10 @@ export function SkeletonRows({ rows = 6, cols }: { rows?: number; cols: number }
   return (
     <>
       {Array.from({ length: rows }).map((_, r) => (
-        <tr key={r} className="border-b border-ink-100">
+        <tr key={r} className="border-b border-line-soft">
           {Array.from({ length: cols }).map((__, c) => (
-            <td key={c} className="px-4 py-3.5">
-              <Skeleton className={cx("h-3.5", c === 0 ? "w-40" : "w-16")} />
+            <td key={c} className="h-11 px-4">
+              <Skeleton className={cx("h-3", c === 0 ? "w-36" : "w-14")} />
             </td>
           ))}
         </tr>
@@ -126,6 +158,79 @@ export function TableMessage({ cols, children }: { cols: number; children: React
     <tr>
       <td colSpan={cols}>{children}</td>
     </tr>
+  );
+}
+
+/* ------------------------------------------------------------------ phone layout */
+
+/** Card list used instead of the table on phones. */
+export function MobileList({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <ul className="divide-y divide-line-soft" aria-label={label}>
+      {children}
+    </ul>
+  );
+}
+
+/**
+ * One record on a phone: a primary line (title + figure), a secondary line, and a meta row.
+ * Tappable when `onClick` is given (min 44px target).
+ */
+export function MobileRow({
+  title,
+  figure,
+  subtitle,
+  meta,
+  onClick,
+  leading,
+}: {
+  title: ReactNode;
+  figure?: ReactNode;
+  subtitle?: ReactNode;
+  meta?: ReactNode;
+  onClick?: () => void;
+  leading?: ReactNode;
+}) {
+  const body = (
+    <div className="flex min-w-0 flex-1 gap-3">
+      {leading ? <div className="shrink-0 pt-0.5">{leading}</div> : null}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="min-w-0 truncate font-medium text-fg">{title}</div>
+          {figure != null ? <div className="num shrink-0 font-medium text-fg">{figure}</div> : null}
+        </div>
+        {subtitle ? <div className="mt-0.5 truncate text-sm text-fg-subtle">{subtitle}</div> : null}
+        {meta ? <div className="mt-2 flex flex-wrap items-center gap-1.5">{meta}</div> : null}
+      </div>
+      {onClick ? <Icon name="chevronRight" size={16} className="mt-0.5 shrink-0 text-fg-faint" /> : null}
+    </div>
+  );
+  return (
+    <li>
+      {onClick ? (
+        <button type="button" onClick={onClick} className="flex w-full px-4 py-3.5 text-left text-base transition-colors active:bg-hover">
+          {body}
+        </button>
+      ) : (
+        <div className="flex px-4 py-3.5 text-base">{body}</div>
+      )}
+    </li>
+  );
+}
+
+export function MobileSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <ul className="divide-y divide-line-soft" aria-hidden>
+      {Array.from({ length: rows }).map((_, i) => (
+        <li key={i} className="space-y-2 px-4 py-4">
+          <div className="flex justify-between">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-3.5 w-16" />
+          </div>
+          <Skeleton className="h-3 w-44" />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -146,17 +251,22 @@ export function Pagination({
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-ink-500">
-      <span className="tabular">
-        {total === 0 ? `No ${label}` : (
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-fg-subtle">
+      <span className="num">
+        {total === 0 ? (
+          `No ${label}`
+        ) : (
           <>
-            <span className="font-medium text-ink-800">{fmtNumber(from)}–{fmtNumber(to)}</span> of {fmtNumber(total)} {label}
+            <span className="font-medium text-fg">
+              {fmtNumber(from)}–{fmtNumber(to)}
+            </span>{" "}
+            of {fmtNumber(total)} <span className="font-sans">{label}</span>
           </>
         )}
       </span>
       <div className="flex items-center gap-2">
-        <span className="tabular hidden sm:inline">
-          Page {page} of {pages}
+        <span className="num hidden sm:inline">
+          {page} / {pages}
         </span>
         <Button size="sm" icon="chevronLeft" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="Previous page">
           <span className="hidden sm:inline">Prev</span>
@@ -168,4 +278,3 @@ export function Pagination({
     </div>
   );
 }
-

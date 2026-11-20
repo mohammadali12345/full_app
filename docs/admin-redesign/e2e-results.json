@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-17T20:55:00.301Z",
+  "at": "2026-11-20T19:34:08.372Z",
   "passed": 66,
   "failed": 0,
   "results": [
@@ -276,7 +276,7 @@
     {
       "name": "giveaway draws only among the 3 selected users",
       "ok": true,
-      "detail": "Winners CSV DM — dana.mansour.79@example.test 1 of 3 participants · Nov 17, 2026, 10:54 PM"
+      "detail": "Winners CSV NH Nadim Hamdan nadim.hamdan.83@example.test 1 of 3 participants · Nov 20, 2026, 9:33 PM"
     },
     {
       "name": "own/admin account delete button is disabled",
@@ -331,7 +331,7 @@
     {
       "name": "browser called no external host except fonts and Shopify CDN images",
       "ok": true,
-      "detail": "fonts.googleapis.com, fonts.gstatic.com, cdn.shopify.com"
+      "detail": "cdn.shopify.com"
     }
   ]
 }

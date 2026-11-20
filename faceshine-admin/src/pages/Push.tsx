@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { api } from "../api/client";
 import PushTestSend from "../components/PushTestSend";
 import BroadcastConfirmDialog from "../components/BroadcastConfirmDialog";
@@ -18,11 +19,12 @@ import {
 } from "../lib/broadcast";
 import { apiErrorMessage } from "../lib/useAsync";
 import { Icon } from "../ui/Icon";
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Field, Input, Notice, PageHeader, Segmented, Select, Spinner, Textarea } from "../ui/primitives";
+import { Badge, Button, Card, Counter, EmptyState, ErrorState, Field, Input, Notice, PageHeader, SearchInput, Segmented, Select, Spinner, Textarea } from "../ui/primitives";
 import { cx } from "../ui/cx";
-import { SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
+import { MobileList, MobileSkeleton, SkeletonRows, TableFrame, TableMessage, THead, Td, Th, Tr } from "../ui/Table";
+import { SPRING } from "../ui/motion";
 import { useToast } from "../ui/toastContext";
-import { fmtDateTime, fmtRelative } from "../ui/format";
+import { fmtDateTime, fmtNumber, fmtRelative } from "../ui/format";
 
 interface PushNotification {
   id: string;
@@ -146,9 +148,16 @@ export default function Push() {
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [repeatWarning, setRepeatWarning] = useState<string | null>(null);
   const [sendResult, setSendResult] = useState<Outcome | null>(null);
+  // Current reach for the composer header (read-only count; the confirm dialog fetches its own fresh count).
+  const [reach, setReach] = useState<BroadcastPreview | null>(null);
+  const [reachError, setReachError] = useState(false);
 
   useEffect(() => {
     void loadNotifications();
+    api
+      .get<BroadcastPreview>("/admin/push/broadcast/preview")
+      .then((r) => setReach(r.data))
+      .catch(() => setReachError(true));
   }, []);
 
   useEffect(() => {
@@ -363,12 +372,12 @@ export default function Push() {
     isLoading: boolean,
     more: (() => void) | null
   ) => (
-    <div className="overflow-hidden rounded-md border border-ink-200">
-      <div className="max-h-60 divide-y divide-ink-100 overflow-y-auto scrollbar-thin" role="listbox" aria-label={`Choose a ${kind}`}>
+    <div className="overflow-hidden rounded-md border border-line bg-raised">
+      <div className="max-h-64 divide-y divide-line-soft overflow-y-auto scrollbar-thin" role="listbox" aria-label={`Choose a ${kind}`}>
         {isLoading && rows.length === 0 ? (
-          <div className="flex items-center gap-2 p-3 text-[13px] text-ink-500"><Spinner size={14} /> Loading {kind}s…</div>
+          <div className="flex items-center gap-2 p-3 text-base text-fg-subtle"><Spinner size={14} /> Loading {kind}s…</div>
         ) : rows.length === 0 ? (
-          <div className="p-3 text-[13px] text-ink-500">No {kind}s match your search.</div>
+          <div className="p-3 text-base text-fg-subtle">No {kind}s match your search.</div>
         ) : (
           rows.map((r) => (
             <button
@@ -377,24 +386,27 @@ export default function Push() {
               role="option"
               aria-selected={r.selected}
               onClick={r.pick}
-              className={cx("flex w-full items-center gap-3 px-3 py-2 text-left transition-colors", r.selected ? "bg-brand-50" : "hover:bg-ink-50")}
+              className={cx(
+                "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
+                r.selected ? "bg-selected shadow-[inset_3px_0_0_var(--color-brand-500)]" : "hover:bg-hover"
+              )}
             >
               {r.image ? (
-                <img src={r.image} alt="" loading="lazy" className="h-9 w-9 rounded-[6px] border border-ink-150 object-cover" />
+                <img src={r.image} alt="" loading="lazy" className="h-9 w-9 rounded-sm border border-line object-cover" />
               ) : (
-                <div className="h-9 w-9 rounded-[6px] bg-ink-100" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-sm bg-sunken text-fg-faint"><Icon name="image" size={15} /></div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-medium text-ink-900">{r.title}</div>
-                <div className="truncate font-mono text-[11.5px] text-ink-500">{r.sub}</div>
+                <div className="truncate text-base font-medium text-fg">{r.title}</div>
+                <div className="num truncate text-xs text-fg-subtle">{r.sub}</div>
               </div>
-              {r.selected ? <Icon name="checkCircle" size={17} className="text-ink-900" /> : null}
+              {r.selected ? <Icon name="checkCircle" size={17} className="text-accent" /> : null}
             </button>
           ))
         )}
       </div>
       {more ? (
-        <button type="button" onClick={more} className="w-full border-t border-ink-150 bg-ink-50 py-2 text-[12.5px] font-medium text-ink-700 hover:text-ink-950">
+        <button type="button" onClick={more} className="w-full border-t border-line bg-sunken py-2 text-sm font-medium text-fg-muted hover:text-fg">
           {isLoading ? "Loading…" : `Load more ${kind}s`}
         </button>
       ) : null}
@@ -407,11 +419,16 @@ export default function Push() {
     </Field>
   );
 
+  const titleOver = title.length > 50;
+  const hasBrackets = /\[[^\]]+\]/.test(title + message);
+  const ready = Boolean(title.trim() && message.trim());
+
   return (
     <div>
       <PageHeader
+        eyebrow="Engagement · Expo push"
         title="Push notifications"
-        description="Broadcast to every app device that allows notifications, or test on a single customer first."
+        description="Compose a broadcast for every app device that allows notifications, or test on one customer first."
         actions={<Button icon="refresh" onClick={() => void loadNotifications()}>Refresh history</Button>}
       />
 
@@ -451,148 +468,191 @@ export default function Push() {
         onConfirm={() => void confirmSend()}
       />
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Card>
-          <CardHeader title="New broadcast" description="Every opted-in device receives it, including guests who are not signed in." />
-
-          <div className="mt-5 space-y-5">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+        {/* ------------------------------------------------ composer */}
+        <Card padded={false} className="relative">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-soft px-4 py-4 sm:px-6">
             <div>
-              <div className="mb-2 text-[12.5px] font-medium text-ink-600">Start from a template</div>
-              <div className="flex flex-wrap gap-2">
-                {TEMPLATES.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => applyTemplate(t)}
-                    className={cx(
-                      "rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors",
-                      selectedTemplate === t.id ? "border-ink-900 bg-ink-900 text-white" : "border-ink-200 bg-surface text-ink-700 hover:border-ink-300 hover:bg-ink-50"
+              <div className="label-caps text-fg-subtle">New broadcast</div>
+              <h2 className="display mt-1 text-xl text-fg">Compose</h2>
+            </div>
+            <div className="flex items-center gap-2 rounded-full border border-line bg-sunken py-1 pl-2 pr-3 text-sm" title="Devices a broadcast would reach right now (opted-in, deduplicated)">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-500 shadow-[0_0_8px_rgb(252_217_19/0.9)]" aria-hidden />
+              {reach ? (
+                <span className="text-fg-muted">
+                  Reaches <span className="num font-semibold text-fg">{fmtNumber(reach.recipients)}</span> devices
+                </span>
+              ) : reachError ? (
+                <span className="text-fg-subtle">Reach unavailable</span>
+              ) : (
+                <span className="text-fg-subtle">Counting devices…</span>
+              )}
+            </div>
+          </div>
+
+          <div className="divide-y divide-line-soft">
+            {/* 1 · content */}
+            <section className="px-4 py-5 sm:px-6">
+              <StepHeader n={1} title="Message" hint="Every opted-in device receives it, including guests who are not signed in." />
+              <div className="mt-4">
+                <div className="label-caps mb-2 text-fg-subtle">Start from a template</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {TEMPLATES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => applyTemplate(t)}
+                      aria-pressed={selectedTemplate === t.id}
+                      className={cx(
+                        "h-8 rounded-full border px-3 text-sm font-medium transition-[background-color,border-color,color] duration-150",
+                        selectedTemplate === t.id
+                          ? "border-transparent bg-inverse text-on-inverse"
+                          : "border-line bg-raised text-fg-muted hover:border-line-strong hover:text-fg"
+                      )}
+                    >
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-5 space-y-4">
+                <Field label="Title" aside={<Counter value={title.length} max={50} />} htmlFor="push-title" error={titleOver ? "Keep the title to 50 characters." : undefined}>
+                  <Input id="push-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Short and specific" maxLength={50} aria-invalid={titleOver || undefined} />
+                </Field>
+                <Field
+                  label="Message"
+                  aside={<Counter value={message.length} max={200} />}
+                  htmlFor="push-message"
+                  hint={hasBrackets ? undefined : "Lock screens show about two lines; lead with the benefit."}
+                  error={hasBrackets ? "Replace the [bracketed] template text before sending." : undefined}
+                >
+                  <Textarea id="push-message" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What should customers know?" maxLength={200} rows={3} aria-invalid={hasBrackets || undefined} />
+                </Field>
+              </div>
+              <InlinePreview title={title} message={message} imageUrl={imageUrl} />
+            </section>
+
+            {/* 2 · destination */}
+            <section className="px-4 py-5 sm:px-6">
+              <StepHeader n={2} title="When tapped, open" hint="Where the app takes the customer." />
+              <div className="mt-4">
+                <Segmented
+                  label="Tap destination"
+                  value={actionType}
+                  className="w-full sm:w-auto"
+                  onChange={(v) => {
+                    setActionType(v);
+                    setFormError(null);
+                  }}
+                  options={[
+                    { value: "general", label: "Message" },
+                    { value: "product", label: "Product" },
+                    { value: "collection", label: "Collection" },
+                    { value: "external_url", label: "Link" },
+                  ]}
+                />
+              </div>
+
+              <div className="mt-4">
+                {actionType === "product" ? (
+                  <div className="space-y-3">
+                    <Field label="Product" hint="Only published products the app can sell are listed (Storefront catalog)." htmlFor="push-product-search">
+                      <SearchInput id="push-product-search" value={productSearch} onChange={setProductSearch} placeholder="Search products by name" />
+                    </Field>
+                    {picker(
+                      "product",
+                      productOptions.map((p) => ({
+                        id: p.id,
+                        title: p.title,
+                        sub: p.handle,
+                        image: p.image,
+                        selected: productId === p.id,
+                        pick: () => {
+                          setProductId(p.id);
+                          setProductSearch(p.title);
+                          if (p.image) setImageUrl(p.image);
+                        },
+                      })),
+                      loadingProducts,
+                      productPageInfo.hasNextPage ? () => void loadProductOptions({ search: productSearch, after: productPageInfo.endCursor, reset: false }) : null
                     )}
-                  >
-                    {t.name}
-                  </button>
-                ))}
+                  </div>
+                ) : null}
+
+                {actionType === "collection" ? (
+                  <div className="space-y-3">
+                    <Field label="Collection" hint="The app opens collections by handle; it is stored when you pick a row." htmlFor="push-collection-search">
+                      <SearchInput id="push-collection-search" value={collectionSearch} onChange={setCollectionSearch} placeholder="Search collections by name" />
+                    </Field>
+                    {picker(
+                      "collection",
+                      collectionOptions.map((c) => ({
+                        id: c.id,
+                        title: c.title,
+                        sub: c.handle,
+                        image: c.image,
+                        selected: collectionHandle === c.handle,
+                        pick: () => {
+                          setCollectionHandle(c.handle);
+                          setCollectionSearch(c.title);
+                          if (c.image) setImageUrl(c.image);
+                        },
+                      })),
+                      loadingCollections,
+                      collectionPageInfo.hasNextPage ? () => void loadCollectionOptions({ search: collectionSearch, after: collectionPageInfo.endCursor, reset: false }) : null
+                    )}
+                  </div>
+                ) : null}
+
+                {actionType === "external_url" ? (
+                  <Field label="Link" htmlFor="push-url" hint="Must start with https://">
+                    <Input id="push-url" type="url" value={actionUrl} onChange={(e) => setActionUrl(e.target.value)} placeholder="https://faceshine.me/…" />
+                  </Field>
+                ) : null}
+
+                {actionType === "general" ? (
+                  <Field label="Label" hint="Shown with the message in the app. Does not change who receives it." htmlFor="push-category">
+                    <Select id="push-category" value={category} onChange={(e) => setCategory(e.target.value as Category)}>
+                      {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
+                        <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                ) : null}
               </div>
-            </div>
+            </section>
 
-            <Field label="Title" aside={`${title.length}/50`} htmlFor="push-title">
-              <Input id="push-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Short and specific" maxLength={50} />
-            </Field>
-            <Field label="Message" aside={`${message.length}/200`} htmlFor="push-message">
-              <Textarea id="push-message" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What should customers know?" maxLength={200} rows={3} />
-            </Field>
-
-            <div>
-              <div className="mb-1.5 text-[13px] font-medium text-ink-800">When tapped, open</div>
-              <Segmented
-                label="Tap destination"
-                value={actionType}
-                onChange={(v) => {
-                  setActionType(v);
-                  setFormError(null);
-                }}
-                options={[
-                  { value: "general", label: "Message" },
-                  { value: "product", label: "Product" },
-                  { value: "collection", label: "Collection" },
-                  { value: "external_url", label: "Link" },
-                ]}
-              />
-            </div>
-
-            {actionType === "product" ? (
-              <div className="space-y-3">
-                <Field label="Product" hint="Only published products that the app can sell are listed (Storefront catalog)." htmlFor="push-product-search">
-                  <Input id="push-product-search" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Search products by name" />
-                </Field>
-                {picker(
-                  "product",
-                  productOptions.map((p) => ({
-                    id: p.id,
-                    title: p.title,
-                    sub: p.handle,
-                    image: p.image,
-                    selected: productId === p.id,
-                    pick: () => {
-                      setProductId(p.id);
-                      setProductSearch(p.title);
-                      if (p.image) setImageUrl(p.image);
-                    },
-                  })),
-                  loadingProducts,
-                  productPageInfo.hasNextPage ? () => void loadProductOptions({ search: productSearch, after: productPageInfo.endCursor, reset: false }) : null
-                )}
+            {/* 3 · details */}
+            <section className="px-4 py-5 sm:px-6">
+              <StepHeader n={3} title="Details" hint="Optional image, and the label stored with the broadcast." />
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
                 {imageField}
-              </div>
-            ) : null}
-
-            {actionType === "collection" ? (
-              <div className="space-y-3">
-                <Field label="Collection" hint="The app opens collections by handle; it is stored when you pick a row." htmlFor="push-collection-search">
-                  <Input id="push-collection-search" value={collectionSearch} onChange={(e) => setCollectionSearch(e.target.value)} placeholder="Search collections by name" />
-                </Field>
-                {picker(
-                  "collection",
-                  collectionOptions.map((c) => ({
-                    id: c.id,
-                    title: c.title,
-                    sub: c.handle,
-                    image: c.image,
-                    selected: collectionHandle === c.handle,
-                    pick: () => {
-                      setCollectionHandle(c.handle);
-                      setCollectionSearch(c.title);
-                      if (c.image) setImageUrl(c.image);
-                    },
-                  })),
-                  loadingCollections,
-                  collectionPageInfo.hasNextPage ? () => void loadCollectionOptions({ search: collectionSearch, after: collectionPageInfo.endCursor, reset: false }) : null
-                )}
-                {imageField}
-              </div>
-            ) : null}
-
-            {actionType === "external_url" ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Link" htmlFor="push-url">
-                  <Input id="push-url" type="url" value={actionUrl} onChange={(e) => setActionUrl(e.target.value)} placeholder="https://faceshine.me/…" />
-                </Field>
-                {imageField}
-              </div>
-            ) : null}
-
-            {actionType === "general" ? (
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Label" hint="Shown with the message in the app. Does not change who receives it." htmlFor="push-category">
-                  <Select id="push-category" value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-                    {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
-                      <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
+                <Field label="Audience label" hint={`${AUDIENCE_NOT_FILTERED} Choosing "Loyalty Members" still sends to everyone.`} htmlFor="push-audience">
+                  <Select id="push-audience" value={targetUsers} onChange={(e) => setTargetUsers(e.target.value as Audience)}>
+                    {(Object.keys(AUDIENCE_LABEL) as Audience[]).map((a) => (
+                      <option key={a} value={a}>{AUDIENCE_LABEL[a]}</option>
                     ))}
                   </Select>
                 </Field>
-                {imageField}
               </div>
-            ) : null}
+            </section>
+          </div>
 
-            <Field label="Audience label" hint={`${AUDIENCE_NOT_FILTERED} Choosing "Loyalty Members" still sends to everyone.`} htmlFor="push-audience">
-              <Select id="push-audience" value={targetUsers} onChange={(e) => setTargetUsers(e.target.value as Audience)}>
-                {(Object.keys(AUDIENCE_LABEL) as Audience[]).map((a) => (
-                  <option key={a} value={a}>{AUDIENCE_LABEL[a]}</option>
-                ))}
-              </Select>
-            </Field>
-
-            {formError ? <Notice tone="danger">{formError}</Notice> : null}
-
-            <div className="flex flex-col gap-3 border-t border-ink-150 pt-5 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[12.5px] text-ink-500">Sends immediately after you confirm. Scheduling is not supported.</p>
+          {/* action bar: sticks to the bottom of the screen while composing on small screens */}
+          <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-[2] rounded-b-lg border-t border-line bg-surface/90 px-4 py-3.5 backdrop-blur-md sm:px-6 lg:bottom-0">
+            {formError ? <Notice tone="danger" className="mb-3">{formError}</Notice> : null}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="hidden text-sm text-fg-subtle sm:block">
+                Sends immediately after you confirm the device count. Scheduling is not supported.
+              </p>
               <div className="flex gap-2">
                 <Button variant="ghost" onClick={resetForm} disabled={sending}>Clear</Button>
                 <Button
                   variant="primary"
                   icon="send"
+                  className="flex-1 sm:flex-none"
                   onClick={() => void openConfirm()}
-                  disabled={!title.trim() || !message.trim() || sending || confirmOpen}
+                  disabled={!ready || sending || confirmOpen}
                   loading={sending}
                 >
                   {sending ? "Sending…" : "Review and send to everyone"}
@@ -602,56 +662,96 @@ export default function Push() {
           </div>
         </Card>
 
-        <div className="space-y-5">
-          <Card>
-            <CardHeader title="Preview" description="Approximate lock-screen appearance" />
-            <div className="mt-4 rounded-[22px] bg-gradient-to-b from-ink-800 to-ink-950 p-3.5">
-              <div className="mb-3 text-center text-[11px] font-medium text-white/60">Notification</div>
-              <div className="rounded-[14px] bg-white/90 p-3 shadow-pop backdrop-blur">
-                <div className="flex items-start gap-2.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-brand-500 text-[10px] font-black tracking-[-0.06em] text-ink-950">fs</div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[11px] font-medium uppercase tracking-wide text-ink-500">FaceShine</span>
-                      <span className="text-[11px] text-ink-400">now</span>
-                    </div>
-                    <div className="mt-0.5 truncate text-[13px] font-semibold text-ink-950">{title || "Notification title"}</div>
-                    <div className="line-clamp-3 text-[12.5px] leading-snug text-ink-700">{message || "Your message appears here."}</div>
-                  </div>
-                  {imageUrl ? <img src={imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-[6px] object-cover" /> : null}
-                </div>
+        {/* ------------------------------------------------ right rail */}
+        <div className="space-y-5 xl:sticky xl:top-20 xl:self-start">
+          <Card padded={false} className="overflow-hidden">
+            <div className="flex items-center justify-between px-5 pb-3 pt-4">
+              <div>
+                <div className="label-caps text-fg-subtle">Live preview</div>
+                <div className="mt-0.5 text-sm text-fg-subtle">Approximate lock-screen appearance</div>
               </div>
+              <Badge tone={ready ? "brand" : "neutral"} dot>{ready ? "Ready" : "Draft"}</Badge>
             </div>
-            <div className="mt-3 flex items-center gap-1.5 text-[12.5px] text-ink-500">
-              <Icon name="arrowRight" size={13} /> On tap: <span className="font-medium text-ink-800">{destinationLabel}</span>
+            <PhonePreview title={title} message={message} imageUrl={imageUrl} />
+            <div className="flex items-center gap-2 border-t border-line-soft px-5 py-3 text-sm">
+              <Icon name="arrowRight" size={13} className="text-fg-subtle" />
+              <span className="text-fg-subtle">On tap</span>
+              <span className="min-w-0 truncate font-medium text-fg">{destinationLabel}</span>
             </div>
           </Card>
 
           <PushTestSend />
 
-          <Card className="bg-ink-50/60">
-            <CardHeader title="What the numbers mean" />
-            <dl className="mt-3 space-y-2.5 text-[12.5px]">
-              <div><dt className="font-medium text-ink-900">Accepted by Expo</dt><dd className="text-ink-600">The push service took the message, right after sending.</dd></div>
-              <div><dt className="font-medium text-ink-900">To Apple/Google</dt><dd className="text-ink-600">Apple or Google accepted it for delivery. Use “Check delivery” about 15 minutes after sending.</dd></div>
-              <div><dt className="font-medium text-ink-900">Shown on the phone</dt><dd className="text-ink-600">Not tracked. A phone can still be off, offline or muted. Opens are not tracked.</dd></div>
+          <details className="group rounded-lg border border-line bg-surface shadow-card">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3.5 text-base font-medium text-fg [&::-webkit-details-marker]:hidden">
+              What the delivery numbers mean
+              <Icon name="chevronDown" size={15} className="text-fg-subtle transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <dl className="space-y-3 border-t border-line-soft px-5 py-4 text-sm">
+              <div><dt className="font-medium text-fg">Accepted by Expo</dt><dd className="text-fg-muted">The push service took the message, right after sending.</dd></div>
+              <div><dt className="font-medium text-fg">To Apple/Google</dt><dd className="text-fg-muted">Apple or Google accepted it for delivery. Use “Check delivery” about 15 minutes after sending.</dd></div>
+              <div><dt className="font-medium text-fg">Shown on the phone</dt><dd className="text-fg-muted">Not tracked. A phone can still be off, offline or muted. Opens are not tracked.</dd></div>
             </dl>
-          </Card>
+          </details>
         </div>
       </div>
 
-      <div className="mt-8">
-        <div className="mb-3">
-          <h2 className="text-[15px] font-semibold text-ink-900">Broadcast history</h2>
-          <p className="text-[12.5px] text-ink-500">Every broadcast is saved, newest first — including partial, failed and interrupted sends.</p>
+      {/* ------------------------------------------------ history */}
+      <section className="mt-10">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <div className="label-caps text-fg-subtle">Delivery log</div>
+            <h2 className="display mt-1 text-xl text-fg">Broadcast history</h2>
+          </div>
+          <p className="text-sm text-fg-subtle">Every broadcast is saved, newest first, including partial, failed and interrupted sends.</p>
         </div>
-        <TableFrame>
+        <TableFrame
+          mobile={
+            loading ? (
+              <MobileSkeleton rows={3} />
+            ) : historyError ? (
+              <ErrorState compact message={historyError} onRetry={() => void loadNotifications()} />
+            ) : notifications.length === 0 ? (
+              <EmptyState compact icon="send" title="No broadcasts yet" description="Broadcasts sent from this page appear here with their results." />
+            ) : (
+              <MobileList label="Broadcast history">
+                {notifications.map((n) => {
+                  const stages = deliveryStages(n);
+                  const status = historyStatus(n);
+                  return (
+                    <li key={n.id} className="px-4 py-3.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-fg">{n.title}</div>
+                          <div className="line-clamp-2 text-sm text-fg-subtle">{n.message}</div>
+                        </div>
+                        <Badge tone={TONE_TO_BADGE[status.tone]} dot live={n.state === "sending"}>{status.label}</Badge>
+                      </div>
+                      <dl className="mt-2.5 grid grid-cols-2 gap-2 rounded-md bg-sunken/70 px-3 py-2 text-xs">
+                        <div><dt className="label-caps text-fg-subtle">Expo</dt><dd className="num mt-0.5 text-fg">{stages.expo}</dd></div>
+                        <div><dt className="label-caps text-fg-subtle">Apple/Google</dt><dd className="num mt-0.5 text-fg">{stages.provider}</dd></div>
+                      </dl>
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <span className="num text-xs text-fg-subtle" title={fmtDateTime(n.sentAt)}>{fmtRelative(n.sentAt)}</span>
+                        {n.totalCount != null && n.state !== "sending" ? (
+                          <Button size="sm" icon="refresh" loading={checkingId === n.id} onClick={() => void checkDelivery(n)}>
+                            Check delivery
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </MobileList>
+            )
+          }
+        >
           <THead>
             <Th>Broadcast</Th>
             <Th>Status</Th>
             <Th title="The push service (Expo) took the message.">Accepted by Expo</Th>
-            <Th title="Accepted by Apple (APNs) or Google (FCM) for delivery, from Expo receipts. Not proof the phone displayed it." className="hidden md:table-cell">To Apple/Google</Th>
-            <Th className="hidden lg:table-cell">Sent</Th>
+            <Th title="Accepted by Apple (APNs) or Google (FCM) for delivery, from Expo receipts. Not proof the phone displayed it." className="hidden lg:table-cell">To Apple/Google</Th>
+            <Th align="right" className="hidden lg:table-cell">Sent</Th>
             <Th align="right"><span className="sr-only">Actions</span></Th>
           </THead>
           <tbody>
@@ -675,30 +775,30 @@ export default function Push() {
                 const errs = describeErrorCodes(n.ticketErrors);
                 return (
                   <Tr key={n.id}>
-                    <Td className="max-w-[320px]">
-                      <div className="truncate font-medium text-ink-900">{n.title}</div>
-                      <div className="truncate text-[12.5px] text-ink-500">{n.message}</div>
-                      <div className="mt-1 flex flex-wrap gap-1">
+                    <Td className="max-w-[340px] py-3">
+                      <div className="truncate font-medium text-fg">{n.title}</div>
+                      <div className="truncate text-sm text-fg-subtle">{n.message}</div>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
                         <Badge>{n.category ? (CATEGORY_LABEL[n.category as Category] ?? n.category.replace(/_/g, " ")) : "General"}</Badge>
                         <Badge>{getAudienceDescription(n.audience || "all")}</Badge>
                       </div>
                     </Td>
                     <Td>
-                      <Badge tone={TONE_TO_BADGE[status.tone]} dot>{status.label}</Badge>
+                      <Badge tone={TONE_TO_BADGE[status.tone]} dot live={n.state === "sending"}>{status.label}</Badge>
                       {n.state === "interrupted" ? (
-                        <div className="mt-1 max-w-[220px] whitespace-normal text-[12px] text-warning-700">Cut off part-way (server restart). It was not resent; send a new broadcast only if needed.</div>
+                        <div className="mt-1 max-w-[220px] whitespace-normal text-xs text-warning-700">Cut off part-way (server restart). It was not resent; send a new broadcast only if needed.</div>
                       ) : null}
-                      {n.error ? <div className="mt-1 text-[12px] text-danger-700">{n.error}</div> : null}
+                      {n.error ? <div className="mt-1 text-xs text-danger-700">{n.error}</div> : null}
                     </Td>
-                    <Td className="text-[13px]">
-                      <span className="tabular">{stages.expo}</span>
-                      {errs ? <div className="mt-0.5 text-[12px] text-danger-700">Not accepted: {errs}</div> : null}
+                    <Td>
+                      <span className={cx("whitespace-nowrap text-fg", /\d/.test(stages.expo) ? "num" : "text-fg-subtle")}>{stages.expo}</span>
+                      {errs ? <div className="mt-0.5 text-xs text-danger-700">Not accepted: {errs}</div> : null}
                     </Td>
-                    <Td className="hidden text-[13px] md:table-cell">
-                      <span className="tabular">{stages.provider}</span>
-                      {n.receipts?.removedDeadTokens ? <div className="mt-0.5 text-[12px] text-ink-500">Removed {n.receipts.removedDeadTokens} uninstalled</div> : null}
+                    <Td className="hidden lg:table-cell">
+                      <span className={cx("whitespace-nowrap text-fg", /\d/.test(stages.provider) ? "num" : "text-fg-subtle")}>{stages.provider}</span>
+                      {n.receipts?.removedDeadTokens ? <div className="mt-0.5 text-xs text-fg-subtle">Removed {n.receipts.removedDeadTokens} uninstalled</div> : null}
                     </Td>
-                    <Td className="hidden whitespace-nowrap text-ink-500 lg:table-cell" title={fmtDateTime(n.sentAt)}>{fmtRelative(n.sentAt)}</Td>
+                    <Td align="right" className="num hidden whitespace-nowrap text-fg-subtle lg:table-cell" title={fmtDateTime(n.sentAt)}>{fmtRelative(n.sentAt)}</Td>
                     <Td align="right">
                       {n.totalCount != null && n.state !== "sending" ? (
                         <Button size="sm" icon="refresh" loading={checkingId === n.id} onClick={() => void checkDelivery(n)}>
@@ -712,6 +812,78 @@ export default function Push() {
             )}
           </tbody>
         </TableFrame>
+      </section>
+    </div>
+  );
+}
+
+/** Numbered composer step heading. */
+function StepHeader({ n, title, hint }: { n: number; title: string; hint?: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="num mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-inverse text-xs font-semibold text-on-inverse">{n}</span>
+      <div className="min-w-0">
+        <h3 className="font-display text-md font-semibold tracking-[-0.015em] text-fg">{title}</h3>
+        {hint ? <p className="text-sm text-fg-subtle">{hint}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Lock-screen mock: the notification is the lit object on a dark, warm wallpaper. */
+function PhonePreview({ title, message, imageUrl }: { title: string; message: string; imageUrl: string }) {
+  const now = new Date();
+  const time = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, "");
+  const date = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  return (
+    <div className="px-5 pb-5">
+      <div className="relative mx-auto aspect-[9/12] max-w-[260px] sm:max-w-[300px] overflow-hidden rounded-[30px] border-[5px] border-[#1d1a12] bg-[#0d0b07] shadow-[0_24px_50px_-20px_rgb(0_0_0/0.6)]">
+        <div className="absolute inset-0 bg-[radial-gradient(70%_55%_at_70%_18%,rgb(252_217_19/0.35),transparent_70%),radial-gradient(60%_50%_at_10%_90%,rgb(200_120_20/0.3),transparent_70%)]" aria-hidden />
+        <div className="absolute left-1/2 top-2 h-[18px] w-20 -translate-x-1/2 rounded-full bg-black" aria-hidden />
+        <div className="relative pt-10 text-center text-white">
+          <div className="text-[11px] font-medium text-white/70">{date}</div>
+          <div className="display text-[52px] leading-[1.05] tracking-[-0.04em] text-white/95">{time}</div>
+        </div>
+        <div className="absolute inset-x-2.5 bottom-6">
+          <NotificationCard title={title} message={message} imageUrl={imageUrl} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The notification banner itself (fixed light rendering, like iOS/Android banners). */
+function NotificationCard({ title, message, imageUrl }: { title: string; message: string; imageUrl: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={SPRING.panel}
+      className="rounded-[18px] bg-white/85 p-3 shadow-[0_10px_30px_-10px_rgb(0_0_0/0.5)] backdrop-blur-xl"
+    >
+      <div className="flex items-start gap-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-brand-500 font-display text-[11px] font-extrabold tracking-[-0.06em] text-on-brand">fs</div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#5f5b51]">FaceShine</span>
+            <span className="text-[10.5px] text-[#736e62]">now</span>
+          </div>
+          <div className={cx("mt-0.5 truncate text-[13px] font-semibold", title ? "text-[#17150f]" : "text-[#8a8476]")}>{title || "Notification title"}</div>
+          <div className={cx("line-clamp-3 text-[12px] leading-snug", message ? "text-[#3f3b31]" : "text-[#8a8476]")}>{message || "Your message appears here."}</div>
+        </div>
+        {imageUrl ? <img src={imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-[7px] object-cover" /> : null}
+      </div>
+    </motion.div>
+  );
+}
+
+/** Below xl the phone mock-up is far from the fields, so the banner is previewed inline. */
+function InlinePreview({ title, message, imageUrl }: { title: string; message: string; imageUrl: string }) {
+  return (
+    <div className="mt-5 xl:hidden">
+      <div className="label-caps mb-2 text-fg-subtle">Preview</div>
+      <div className="rounded-xl bg-[#0d0b07] bg-[radial-gradient(80%_120%_at_80%_0%,rgb(252_217_19/0.3),transparent_70%)] p-3">
+        <NotificationCard title={title} message={message} imageUrl={imageUrl} />
       </div>
     </div>
   );

@@ -4,9 +4,25 @@ import { Skeleton } from "./primitives";
 import { cx } from "./cx";
 import { Sparkline } from "./charts";
 
+/** Period-over-period change chip. `change` is a real comparison computed by the caller. */
+export function ChangeChip({ change, invert }: { change: number; invert?: boolean }) {
+  const good = invert ? change < 0 : change > 0;
+  return (
+    <span
+      className={cx(
+        "num inline-flex h-5 items-center gap-0.5 rounded-[5px] px-1.5 text-2xs font-semibold",
+        change === 0 ? "bg-sunken text-fg-muted" : good ? "bg-success-50 text-success-700" : "bg-danger-50 text-danger-700"
+      )}
+    >
+      {change !== 0 ? <Icon name={change > 0 ? "arrowUp" : "arrowDown"} size={11} strokeWidth={2.4} /> : null}
+      {Math.abs(change).toFixed(change !== 0 && Math.abs(change) < 10 ? 1 : 0)}%
+    </span>
+  );
+}
+
 /**
- * Metric tile. `change` is a real period-over-period comparison computed by the caller (null hides it);
- * nothing here invents trends.
+ * Metric tile. Lit surface (pointer highlight); `hero` adds the corner key light for the single
+ * most important figure of a view. Nothing here invents trends: `change` null hides the chip.
  */
 export function KpiCard({
   label,
@@ -20,6 +36,7 @@ export function KpiCard({
   sparkColor,
   loading,
   onClick,
+  hero,
 }: {
   label: string;
   value: ReactNode;
@@ -33,58 +50,57 @@ export function KpiCard({
   sparkColor?: string;
   loading?: boolean;
   onClick?: () => void;
+  hero?: boolean;
 }) {
-  const good = change == null ? null : invertChange ? change < 0 : change > 0;
   const Tag = onClick ? "button" : "div";
   return (
     <Tag
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cx(
-        "group flex min-w-0 flex-col rounded-lg border border-ink-200/80 bg-surface p-4 text-left shadow-card transition-all",
-        onClick && "hover:-translate-y-px hover:border-ink-300 hover:shadow-pop"
+        "lit group flex h-full w-full min-w-0 flex-col rounded-lg border border-line bg-surface p-4 text-left shadow-card sm:p-[18px]",
+        "transition-[transform,box-shadow,border-color] duration-200 ease-out",
+        hero && "lit-hero",
+        onClick && "hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift focus-visible:-translate-y-0.5"
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-[12.5px] font-medium text-ink-500">
+        <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-fg-muted">
           {icon ? (
-            <span className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-ink-100 text-ink-700">
-              <Icon name={icon} size={14} />
+            <span
+              className={cx(
+                "flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] ring-1 ring-inset",
+                hero ? "bg-brand-500 text-on-brand ring-brand-600/40 shadow-[0_0_14px_rgb(252_217_19/0.45)]" : "bg-sunken text-fg-muted ring-line"
+              )}
+            >
+              <Icon name={icon} size={13} />
             </span>
           ) : null}
-          {label}
+          <span className="truncate">{label}</span>
         </span>
-        {onClick ? <Icon name="arrowRight" size={14} className="text-ink-300 transition-colors group-hover:text-ink-700" /> : null}
+        {onClick ? (
+          <Icon name="arrowRight" size={14} className="shrink-0 -translate-x-1 text-fg-faint opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:text-fg group-hover:opacity-100" />
+        ) : null}
       </div>
       {loading ? (
         <>
-          <Skeleton className="mt-3 h-7 w-24" />
-          <Skeleton className="mt-3 h-3 w-32" />
+          <Skeleton className="mt-4 h-8 w-28" />
+          <Skeleton className="mt-3 h-3 w-36" />
         </>
       ) : (
         <>
-          <div className="mt-2.5 flex items-end justify-between gap-3">
-            <div className="text-[26px] font-semibold leading-none tracking-[-0.025em] text-ink-950 tabular">{value}</div>
+          <div className="mt-3 flex items-end justify-between gap-3">
+            <div className={cx("figure truncate leading-none text-fg", hero ? "text-[30px] sm:text-[34px]" : "text-[26px] sm:text-[28px]")}>{value}</div>
             {spark && spark.length > 1 ? (
-              <div className="w-20 shrink-0 sm:w-24">
-                <Sparkline data={spark} color={sparkColor} height={30} />
+              <div className="hidden w-[84px] shrink-0 min-[400px]:block sm:w-24">
+                <Sparkline data={spark} color={sparkColor} height={32} glow={hero} />
               </div>
             ) : null}
           </div>
-          <div className="mt-2.5 flex min-h-[18px] flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]">
-            {change != null ? (
-              <span
-                className={cx(
-                  "inline-flex items-center gap-0.5 rounded-[4px] px-1 font-medium tabular",
-                  good ? "bg-success-50 text-success-700" : change === 0 ? "bg-ink-100 text-ink-600" : "bg-danger-50 text-danger-700"
-                )}
-              >
-                {change !== 0 ? <Icon name={change > 0 ? "arrowUp" : "arrowDown"} size={11} strokeWidth={2.25} /> : null}
-                {Math.abs(change).toFixed(change !== 0 && Math.abs(change) < 10 ? 1 : 0)}%
-              </span>
-            ) : null}
-            {change != null ? <span className="text-ink-400">{changeLabel}</span> : null}
-            {footnote ? <span className="text-ink-500">{footnote}</span> : null}
+          <div className="mt-3 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            {change != null ? <ChangeChip change={change} invert={invertChange} /> : null}
+            {change != null ? <span className="text-fg-subtle">{changeLabel}</span> : null}
+            {footnote ? <span className="text-fg-subtle">{footnote}</span> : null}
           </div>
         </>
       )}

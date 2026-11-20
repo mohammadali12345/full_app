@@ -1,0 +1,67 @@
+[
+  {
+    "name": "[light] template chip reports pressed state",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] confirm dialog cancels without sending",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] bracket text flagged inline",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] Enter on a focused row opens the order",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[light] payment filter shows only refunded orders",
+    "ok": true,
+    "detail": "2 rows"
+  },
+  {
+    "name": "[light] phone: send button stays on screen while composing",
+    "ok": true,
+    "detail": "y=710"
+  },
+  {
+    "name": "[dark] template chip reports pressed state",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] confirm dialog cancels without sending",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] bracket text flagged inline",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] Enter on a focused row opens the order",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[dark] payment filter shows only refunded orders",
+    "ok": true,
+    "detail": "2 rows"
+  },
+  {
+    "name": "[dark] phone: send button stays on screen while composing",
+    "ok": true,
+    "detail": "y=710"
+  },
+  {
+    "name": "reduced motion: ambient light does not drift",
+    "ok": true,
+    "detail": "0.001s"
+  }
+]

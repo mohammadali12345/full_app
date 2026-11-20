@@ -154,7 +154,7 @@ try {
   await settle(page);
   const dashText = await page.evaluate(() => document.body.innerText);
   check("dashboard has no fabricated trend text", !/12\.5%|\+24 this week|8\.2% increase|15\.3% growth/.test(dashText));
-  check("dashboard lists unmeasured metrics", dashText.includes("Not measured") && dashText.includes("Active users"));
+  check("dashboard lists unmeasured metrics", /not measured/i.test(dashText) && dashText.includes("Active users"));
   for (const r of ["7D", "90D", "12M"]) {
     await page.click(`role=radio[name="${r}"]`);
     await settle(page);

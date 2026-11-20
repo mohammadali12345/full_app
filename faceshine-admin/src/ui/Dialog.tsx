@@ -81,7 +81,7 @@ export function Dialog({
       {open ? (
         <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
           <motion.div
-            className="absolute inset-0 bg-ink-950/45 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-[rgb(12_10_5/0.48)] backdrop-blur-[3px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -97,24 +97,24 @@ export function Dialog({
             initial={{ opacity: 0, y: 12, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.985 }}
-            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+            transition={{ type: "spring", stiffness: 420, damping: 36 }}
             className={cx(
-              "relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-xl bg-surface shadow-dialog outline-none sm:rounded-lg",
+              "relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-raised shadow-dialog outline-none sm:rounded-lg",
               width
             )}
           >
             <div className={cx("flex items-start justify-between gap-4 px-5 pb-3 pt-5", tone === "danger" && "")}>
               <div className="min-w-0">
-                <h2 id={`${id}-t`} className="text-[16px] font-semibold tracking-[-0.01em] text-ink-950">
+                <h2 id={`${id}-t`} className="font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                   {title}
                 </h2>
-                {description ? <p className="mt-1 text-[13px] text-ink-500">{description}</p> : null}
+                {description ? <p className="mt-1 text-base text-fg-subtle">{description}</p> : null}
               </div>
               {dismissable ? <IconButton icon="close" label="Close" onClick={onClose} className="-mr-1.5 -mt-1" /> : null}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 scrollbar-thin">{children}</div>
             {footer ? (
-              <div className="flex flex-col-reverse gap-2 border-t border-ink-150 bg-ink-50/60 px-5 py-3.5 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-2 border-t border-line bg-sunken/70 px-5 py-3.5 sm:flex-row sm:justify-end">
                 {footer}
               </div>
             ) : null}
@@ -152,7 +152,7 @@ export function Drawer({
       {open ? (
         <div className="fixed inset-0 z-[60]">
           <motion.div
-            className="absolute inset-0 bg-ink-950/35"
+            className="absolute inset-0 bg-[rgb(12_10_5/0.4)] backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -165,24 +165,24 @@ export function Drawer({
             aria-modal="true"
             aria-labelledby={`${id}-t`}
             tabIndex={-1}
-            initial={{ x: 32, opacity: 0 }}
+            initial={{ x: 48, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 32, opacity: 0 }}
-            transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+            exit={{ x: 48, opacity: 0, transition: { duration: 0.16 } }}
+            transition={{ type: "spring", stiffness: 380, damping: 38 }}
             style={{ maxWidth: width }}
-            className="absolute inset-y-0 right-0 flex w-full flex-col bg-surface shadow-dialog outline-none"
+            className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-line bg-raised shadow-dialog outline-none"
           >
-            <div className="flex items-start justify-between gap-4 border-b border-ink-150 px-5 py-4">
+            <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
               <div className="min-w-0">
-                <h2 id={`${id}-t`} className="truncate text-[16px] font-semibold tracking-[-0.01em] text-ink-950">
+                <h2 id={`${id}-t`} className="truncate font-display text-lg font-semibold tracking-[-0.015em] text-fg">
                   {title}
                 </h2>
-                {subtitle ? <div className="mt-0.5 text-[13px] text-ink-500">{subtitle}</div> : null}
+                {subtitle ? <div className="mt-0.5 text-sm text-fg-subtle num">{subtitle}</div> : null}
               </div>
               <IconButton icon="close" label="Close panel" onClick={onClose} className="-mr-1.5" />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 scrollbar-thin">{children}</div>
-            {footer ? <div className="flex justify-end gap-2 border-t border-ink-150 px-5 py-3.5">{footer}</div> : null}
+            {footer ? <div className="flex justify-end gap-2 border-t border-line px-5 py-3.5">{footer}</div> : null}
           </motion.aside>
         </div>
       ) : null}

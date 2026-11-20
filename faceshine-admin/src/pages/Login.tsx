@@ -41,7 +41,7 @@ export default function Login() {
 
   return (
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_minmax(480px,560px)]">
-      <div className="relative hidden overflow-hidden bg-ink-900 lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <div className="relative hidden overflow-hidden bg-side lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div
           className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full opacity-[0.12]"
           style={{ background: "radial-gradient(closest-side, #fcd913, transparent)" }}
