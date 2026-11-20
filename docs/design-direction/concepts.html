@@ -1,0 +1,618 @@
+<title>FaceShine Admin Directions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Unbounded:wght@500;700;800&family=Archivo:wght@400;500;600;700&display=swap">
+<style>
+/* Board layout: one reading column for the brief, one wide stage for the live concept frame.
+   Board chrome is neutral graphite/paper so the three concepts are judged on their own colours. */
+:root {
+  --bg: #f4f4f2; --panel: #ffffff; --ink: #121314; --ink-2: #4b4d52; --ink-3: #7a7c82;
+  --line: #e2e2df; --line-2: #ececea; --chip: #ececea; --accent: #e8c400; --accent-ink: #121314;
+  --good: #1d7a45; --bad: #b4231f; --warn: #985200;
+  --f-ui: "Instrument Sans", "Inter", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111213; --panel: #18191b; --ink: #f1f1ef; --ink-2: #b7b8bb; --ink-3: #8a8c91;
+  --line: #2a2b2e; --line-2: #222326; --chip: #232427; --accent: #ffd92e; --accent-ink: #121314;
+  --good: #4cc27c; --bad: #ff7a72; --warn: #ffb35c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111213; --panel: #18191b; --ink: #f1f1ef; --ink-2: #b7b8bb; --ink-3: #8a8c91;
+  --line: #2a2b2e; --line-2: #222326; --chip: #232427; --accent: #ffd92e; --accent-ink: #121314;
+  --good: #4cc27c; --bad: #ff7a72; --warn: #ffb35c; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-ui); -webkit-font-smoothing: antialiased }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+h1, h2, h3 { text-wrap: balance; margin: 0 }
+.eyebrow { font: 600 11.5px/1 var(--f-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3) }
+.intro { display: grid; gap: 28px; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; margin-bottom: 36px }
+.intro h1 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.04; letter-spacing: -.03em; font-weight: 650; margin-top: 12px }
+.intro h1 mark { background: linear-gradient(transparent 58%, var(--accent) 58%); color: inherit; padding: 0 .06em }
+.intro p { color: var(--ink-2); max-width: 62ch; margin: 14px 0 0 }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.fact { background: var(--panel); padding: 14px 16px }
+.fact b { display: block; font: 600 22px/1.1 var(--f-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.fact span { font-size: 12.5px; color: var(--ink-3) }
+
+.section { margin-top: 56px }
+.section > header { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px }
+.section h2 { font-size: 24px; letter-spacing: -.02em; font-weight: 650 }
+.section h2 + p { margin: 6px 0 0; color: var(--ink-2); max-width: 70ch }
+
+/* audit */
+.audit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+.acard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px }
+.acard h3 { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px }
+.acard ul { margin: 10px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13.5px }
+.acard li + li { margin-top: 5px }
+.dot { width: 8px; height: 8px; border-radius: 50% }
+
+/* concept switcher */
+.switch { display: flex; gap: 8px; flex-wrap: wrap }
+.ctab { appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 12px; padding: 10px 14px; text-align: left; cursor: pointer; min-width: 0; flex: 1 1 200px; transition: border-color .15s, transform .15s }
+.ctab:hover { border-color: var(--ink-3) }
+.ctab:active { transform: scale(.99) }
+.ctab[aria-selected="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink) }
+.ctab .k { font: 600 11px/1 var(--f-mono); letter-spacing: .08em; color: var(--ink-3); text-transform: uppercase }
+.ctab .n { display: block; font-size: 17px; font-weight: 650; margin-top: 6px; letter-spacing: -.01em }
+.ctab .s { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 2px }
+.ctab .rec { font: 600 10.5px/1 var(--f-mono); background: var(--accent); color: var(--accent-ink); border-radius: 4px; padding: 3px 5px; margin-left: 6px; vertical-align: 2px }
+
+.stagebar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 18px 0 12px }
+.seg { display: inline-flex; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 3px }
+.seg button { appearance: none; border: 0; background: transparent; color: var(--ink-2); font: 500 13px var(--f-ui); padding: 6px 12px; border-radius: 7px; cursor: pointer }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg) }
+.stage { border: 1px solid var(--line); border-radius: 16px; background:
+  repeating-linear-gradient(45deg, transparent 0 10px, color-mix(in srgb, var(--line) 45%, transparent) 10px 11px), var(--panel);
+  padding: 18px; display: flex; justify-content: center; overflow: hidden }
+.frame-host { width: 100%; transition: max-width .35s cubic-bezier(.2,.8,.2,1) }
+.frame-host.phone { max-width: 390px }
+
+.brief { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; margin-top: 18px }
+.brief .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px }
+.brief h3 { font-size: 15px; font-weight: 650 }
+.brief p { margin: 8px 0 0; color: var(--ink-2); font-size: 14px; max-width: 68ch }
+.spec { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 14px; margin-top: 12px; font-size: 13.5px }
+.spec dt { color: var(--ink-3) }
+.spec dd { margin: 0 }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px }
+.sw { display: grid; gap: 4px; font: 500 10.5px/1.2 var(--f-mono); color: var(--ink-3) }
+.sw i { display: block; width: 52px; height: 36px; border-radius: 7px; border: 1px solid var(--line) }
+.typespec { margin-top: 12px; border-top: 1px solid var(--line-2); padding-top: 12px; display: grid; gap: 6px }
+.pl { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: 13.5px; color: var(--ink-2) }
+.pl li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px }
+.pl li::before { content: "+"; font: 600 13px var(--f-mono); color: var(--good) }
+.pl.minus li::before { content: "–"; color: var(--bad) }
+
+/* comparison */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel) }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 720px }
+.cmp th, .cmp td { padding: 11px 14px; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: top }
+.cmp thead th { font: 600 11px var(--f-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3) }
+.cmp tbody tr:last-child td { border-bottom: 0 }
+.cmp td:first-child { color: var(--ink-3); width: 22% }
+.meter { display: inline-flex; gap: 3px; vertical-align: middle; margin-right: 8px }
+.meter i { width: 14px; height: 6px; border-radius: 2px; background: var(--line) }
+.meter i.on { background: var(--ink) }
+.recbox { margin-top: 16px; border-radius: 14px; padding: 20px 22px; background: var(--ink); color: var(--bg) }
+.recbox h3 { font-size: 18px; letter-spacing: -.01em }
+.recbox p { margin: 8px 0 0; opacity: .82; max-width: 80ch; font-size: 14px }
+.recbox ol { margin: 12px 0 0; padding-left: 20px; font-size: 14px; opacity: .9 }
+.recbox li + li { margin-top: 5px }
+.note { font-size: 12.5px; color: var(--ink-3); margin-top: 10px }
+
+@media (max-width: 860px) {
+  .intro, .brief { grid-template-columns: minmax(0, 1fr) }
+  .audit { grid-template-columns: minmax(0, 1fr) }
+}
+
+/* ======================================================================================
+   CONCEPT FRAMES. Each concept is a token set + a few signature rules on the same markup.
+   Every frame defines its own light and dark values (data-mode on the frame), independent of
+   the board theme, so the concepts can be compared in either mode.
+   ====================================================================================== */
+.fx { container: fx / inline-size; --r: 10px; border-radius: 14px; overflow: hidden; background: var(--c-bg); color: var(--c-ink); font-family: var(--c-body); position: relative; isolation: isolate; box-shadow: 0 30px 60px -30px rgb(0 0 0 / .35) }
+.fx * { box-sizing: border-box }
+.fx .app { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 640px }
+.fx .side { padding: 16px 12px; display: flex; flex-direction: column; gap: 3px; background: var(--c-side); color: var(--c-side-ink); border-right: 1px solid var(--c-side-line); position: relative }
+.fx .brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 16px }
+.fx .mark { width: 30px; height: 30px; border-radius: 8px; background: #fcd913; color: #0c0c0d; display: grid; place-items: center; font: 900 12px/1 "Archivo", sans-serif; letter-spacing: -.06em; flex: none }
+.fx .brand b { font: 650 14px/1.1 var(--c-display) }
+.fx .brand small { display: block; font-size: 11px; color: var(--c-side-mute) }
+.fx .grp { font: 600 10px/1 var(--c-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--c-side-mute); padding: 14px 8px 6px }
+.fx .nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; color: var(--c-side-ink); position: relative; cursor: pointer; transition: background .15s, color .15s }
+.fx .nav svg { width: 16px; height: 16px; flex: none; opacity: .75 }
+.fx .nav:hover { background: var(--c-side-hover) }
+.fx .nav.on { background: var(--c-side-active); color: var(--c-side-active-ink) }
+.fx .nav.on svg { opacity: 1 }
+.fx main { padding: 18px 20px 22px; min-width: 0; display: flex; flex-direction: column; gap: 14px; position: relative }
+.fx .top { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.fx .crumb { font-size: 12px; color: var(--c-mute) }
+.fx .crumb b { color: var(--c-ink); font-weight: 600 }
+.fx .search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--c-line); background: var(--c-surface); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--c-mute); min-width: 180px }
+.fx .search kbd { margin-left: auto; font: 500 10.5px var(--c-mono); border: 1px solid var(--c-line); border-radius: 4px; padding: 1px 4px }
+.fx .head { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap }
+.fx h4 { margin: 0; font: var(--c-h-weight) var(--c-h-size)/1.05 var(--c-display); letter-spacing: var(--c-h-track) }
+.fx .sub { font-size: 12.5px; color: var(--c-mute); margin-top: 4px }
+.fx .rng { display: inline-flex; border: 1px solid var(--c-line); border-radius: 8px; padding: 2px; background: var(--c-surface) }
+.fx .rng span { font: 500 11.5px var(--c-mono); padding: 4px 8px; border-radius: 6px; color: var(--c-mute) }
+.fx .rng span.on { background: var(--c-ink); color: var(--c-bg) }
+
+.fx .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.fx .kpi { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r); padding: 12px 14px; position: relative; overflow: hidden; transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s, border-color .2s; box-shadow: var(--c-shadow) }
+.fx .kpi:hover { transform: translateY(-2px); border-color: var(--c-line-strong); box-shadow: var(--c-shadow-hover) }
+.fx .kpi .l { font-size: 11.5px; color: var(--c-mute); display: flex; justify-content: space-between }
+.fx .kpi .v { font: var(--c-num-weight) var(--c-num-size)/1 var(--c-num); letter-spacing: var(--c-num-track); margin-top: 10px; font-variant-numeric: tabular-nums }
+.fx .kpi .d { font: 500 11px var(--c-mono); margin-top: 9px; color: var(--c-mute); display: flex; gap: 6px; align-items: center; flex-wrap: wrap }
+.fx .chg { padding: 1px 5px; border-radius: 4px; font-weight: 600 }
+.fx .chg.up { background: var(--c-good-bg); color: var(--c-good) }
+.fx .chg.dn { background: var(--c-bad-bg); color: var(--c-bad) }
+
+.fx .grid2 { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 10px }
+.fx .card { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r); padding: 14px; box-shadow: var(--c-shadow); position: relative; overflow: hidden; min-width: 0 }
+.fx .ct { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.fx .ct b { font: 600 13px/1.2 var(--c-display) }
+.fx .ct span { font-size: 11px; color: var(--c-mute) }
+.fx svg.chart { width: 100%; height: 170px; display: block; margin-top: 8px; overflow: visible }
+.fx .ring { display: grid; place-items: center; margin: 6px 0 4px; position: relative }
+.fx .ring svg { width: 132px; height: 132px; transform: rotate(-90deg) }
+.fx .ring .c { position: absolute; text-align: center }
+.fx .ring .c b { display: block; font: var(--c-num-weight) 28px/1 var(--c-num); letter-spacing: var(--c-num-track) }
+.fx .ring .c span { font-size: 11px; color: var(--c-mute) }
+.fx .legend { display: grid; gap: 6px; font-size: 12px; margin-top: 6px }
+.fx .legend div { display: flex; justify-content: space-between }
+.fx .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: 0 }
+.fx table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px }
+.fx th { text-align: left; font: 500 10.5px var(--c-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--c-mute); padding: 6px 8px; border-bottom: 1px solid var(--c-line) }
+.fx td { padding: 9px 8px; border-bottom: 1px solid var(--c-line-soft) }
+.fx tr:last-child td { border-bottom: 0 }
+.fx tbody tr { transition: background .12s }
+.fx tbody tr:hover { background: var(--c-hover) }
+.fx td.num { text-align: right; font-family: var(--c-mono); font-variant-numeric: tabular-nums }
+.fx .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--c-good-bg); color: var(--c-good) }
+.fx .pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor }
+.fx .pill.wait { background: var(--c-warn-bg); color: var(--c-warn) }
+.fx .actions { display: flex; gap: 8px; flex-wrap: wrap }
+.fx .btn { appearance: none; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink); font: 600 12.5px var(--c-body); padding: 8px 12px; border-radius: 8px; cursor: pointer; transition: transform .12s, background .15s, box-shadow .2s }
+.fx .btn:active { transform: scale(.97) }
+.fx .btn.pri { background: var(--c-pri); color: var(--c-pri-ink); border-color: transparent; box-shadow: var(--c-pri-shadow) }
+.fx .btn:focus-visible, .ctab:focus-visible, .seg button:focus-visible { outline: 2px solid var(--c-ink, var(--ink)); outline-offset: 2px }
+.fx .mobilebar { display: none }
+
+/* phone layout: intentionally different, not a shrunk desktop */
+@container fx (max-width: 560px) {
+  .fx .app { grid-template-columns: minmax(0, 1fr); min-height: 0 }
+  .fx .side { display: none }
+  .fx main { padding: 14px 14px 80px }
+  .fx .search { display: none }
+  .fx .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .fx .kpi .v { font-size: calc(var(--c-num-size) * .82) }
+  .fx .grid2 { grid-template-columns: minmax(0, 1fr) }
+  .fx .rng span { padding: 4px 6px }
+  .fx table .hide-s { display: none }
+  .fx .mobilebar { display: grid; grid-template-columns: repeat(4, 1fr); position: absolute; left: 10px; right: 10px; bottom: 10px; background: var(--c-side); color: var(--c-side-ink); border-radius: 14px; padding: 6px; box-shadow: 0 10px 30px -10px rgb(0 0 0 / .4); border: 1px solid var(--c-side-line) }
+  .fx .mobilebar span { display: grid; place-items: center; gap: 2px; font-size: 10px; padding: 6px 0; border-radius: 9px; color: var(--c-side-mute) }
+  .fx .mobilebar span svg { width: 18px; height: 18px }
+  .fx .mobilebar span.on { background: var(--c-side-active); color: var(--c-side-active-ink) }
+}
+
+/* ---------------- Concept A: FORMULA (clinical lab precision) ---------------- */
+.fx.formula {
+  --c-display: "Instrument Sans", sans-serif; --c-body: "Inter", sans-serif; --c-mono: "JetBrains Mono", monospace; --c-num: "JetBrains Mono", monospace;
+  --c-h-size: 22px; --c-h-weight: 600; --c-h-track: -.02em; --c-num-size: 24px; --c-num-weight: 500; --c-num-track: -.04em;
+  --c-bg: #f6f6f4; --c-surface: #ffffff; --c-ink: #111214; --c-mute: #6c6e74; --c-line: #dcdcd8; --c-line-soft: #ececea; --c-line-strong: #b9bab6; --c-hover: #f7f7f3;
+  --c-side: #fbfbfa; --c-side-ink: #2a2b2e; --c-side-mute: #8a8b90; --c-side-line: #e3e3df; --c-side-hover: #f0f0ec; --c-side-active: #111214; --c-side-active-ink: #ffffff;
+  --c-pri: #111214; --c-pri-ink: #fff; --c-pri-shadow: none;
+  --c-good: #17663a; --c-good-bg: #e7f3ec; --c-bad: #a3221e; --c-bad-bg: #fbecea; --c-warn: #8a4b00; --c-warn-bg: #fdf1df;
+  --c-shadow: none; --c-shadow-hover: 0 1px 0 #111214;
+  --c-series: #111214; --c-series-2: #e3c200; --c-grid: #ececea; --r: 4px;
+}
+.fx.formula[data-mode="dark"] {
+  --c-bg: #121315; --c-surface: #17181b; --c-ink: #f0f0ee; --c-mute: #8f9197; --c-line: #2b2c30; --c-line-soft: #222327; --c-line-strong: #4a4c52; --c-hover: #1c1d21;
+  --c-side: #0f1012; --c-side-ink: #d6d7da; --c-side-mute: #6f7177; --c-side-line: #232428; --c-side-hover: #1a1b1e; --c-side-active: #f0f0ee; --c-side-active-ink: #111214;
+  --c-pri: #f0f0ee; --c-pri-ink: #111214;
+  --c-good: #5bc98a; --c-good-bg: #15271d; --c-bad: #ff8a80; --c-bad-bg: #2c1716; --c-warn: #ffb766; --c-warn-bg: #2b2014;
+  --c-shadow-hover: 0 1px 0 #f0f0ee; --c-series: #f0f0ee; --c-grid: #24252a;
+}
+/* signature: graduated ruler ticks (lab glassware) + highlighter tape on the active item */
+.fx.formula .kpi::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 5px;
+  background: repeating-linear-gradient(90deg, var(--c-line-strong) 0 1px, transparent 1px 8px); opacity: .7 }
+.fx.formula .nav.on::after { content: ""; position: absolute; right: 8px; width: 14px; height: 4px; border-radius: 1px; background: #fcd913 }
+.fx.formula h4 .hl { background: linear-gradient(transparent 62%, #fcd913 62%); padding: 0 2px }
+.fx.formula .card { border-radius: 4px }
+.fx.formula .btn { border-radius: 4px }
+
+/* ---------------- Concept B: LUMINANCE (light is the brand) ---------------- */
+.fx.lumen {
+  --c-display: "Bricolage Grotesque", sans-serif; --c-body: "Inter", sans-serif; --c-mono: "JetBrains Mono", monospace; --c-num: "Bricolage Grotesque", sans-serif;
+  --c-h-size: 24px; --c-h-weight: 650; --c-h-track: -.025em; --c-num-size: 28px; --c-num-weight: 650; --c-num-track: -.035em;
+  --c-bg: #f7f5f0; --c-surface: #fffefb; --c-ink: #17150f; --c-mute: #6e6a60; --c-line: #e7e2d6; --c-line-soft: #f0ece2; --c-line-strong: #d2c9b2; --c-hover: #fbf7ec;
+  --c-side: #15130e; --c-side-ink: #d9d4c7; --c-side-mute: #8c867a; --c-side-line: #27241c; --c-side-hover: rgb(255 255 255 / .05); --c-side-active: rgb(252 217 19 / .12); --c-side-active-ink: #fff6c8;
+  --c-pri: linear-gradient(180deg, #ffe14a, #f5c800); --c-pri-ink: #1b1600; --c-pri-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 8px 20px -8px rgb(229 182 0 / .7);
+  --c-good: #18703f; --c-good-bg: #e8f4ea; --c-bad: #a72c22; --c-bad-bg: #fbeee9; --c-warn: #8b5200; --c-warn-bg: #fff2d6;
+  --c-shadow: 0 1px 0 rgb(255 255 255 / .9) inset, 0 1px 2px rgb(60 45 0 / .05), 0 10px 24px -14px rgb(90 70 10 / .22);
+  --c-shadow-hover: 0 1px 0 rgb(255 255 255 / .9) inset, 0 16px 34px -14px rgb(150 115 0 / .32);
+  --c-series: #17150f; --c-series-2: #e6b800; --c-grid: #eee8da; --c-glow: rgb(252 207 19 / .55); --r: 12px;
+}
+.fx.lumen[data-mode="dark"] {
+  --c-bg: #0e0d0a; --c-surface: #17150f; --c-ink: #f4f0e4; --c-mute: #a39d8c; --c-line: #2a2619; --c-line-soft: #211e15; --c-line-strong: #4a4128; --c-hover: #1d1a12;
+  --c-side: #0a0907; --c-side-line: #1f1c14;
+  --c-good: #66d18f; --c-good-bg: #13241a; --c-bad: #ff8f80; --c-bad-bg: #2b1612; --c-warn: #ffc15e; --c-warn-bg: #2a2011;
+  --c-shadow: 0 1px 0 rgb(255 240 200 / .05) inset, 0 12px 30px -16px rgb(0 0 0 / .8);
+  --c-shadow-hover: 0 1px 0 rgb(255 240 200 / .08) inset, 0 0 0 1px rgb(252 217 19 / .18), 0 20px 40px -18px rgb(252 200 19 / .25);
+  --c-series: #ffd92e; --c-series-2: #ffd92e; --c-grid: #221f16; --c-glow: rgb(255 214 30 / .5);
+}
+/* signature 1: ambient key light behind the content, drifting slowly (transform only, GPU) */
+.fx.lumen main::before { content: ""; position: absolute; z-index: -1; width: 520px; height: 520px; right: -140px; top: -260px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(252 217 19 / .28), rgb(252 217 19 / .08) 55%, transparent); filter: blur(10px); animation: drift 18s ease-in-out infinite alternate }
+.fx.lumen[data-mode="light"] main::before { background: radial-gradient(closest-side, rgb(255 214 30 / .32), rgb(255 230 120 / .12) 55%, transparent) }
+@keyframes drift { to { transform: translate3d(-60px, 40px, 0) scale(1.08) } }
+/* signature 2: specular highlight that follows the pointer on cards */
+.fx.lumen .kpi::before, .fx.lumen .card::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgb(255 230 120 / .18), transparent 60%) }
+.fx.lumen .kpi:hover::before, .fx.lumen .card:hover::before { opacity: 1 }
+/* signature 3: the active nav item is lit, not filled */
+.fx.lumen .nav.on { box-shadow: inset 0 0 0 1px rgb(252 217 19 / .22) }
+.fx.lumen .nav.on::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: #fcd913; box-shadow: 0 0 12px 2px rgb(252 217 19 / .7) }
+.fx.lumen .kpi.hero { background: radial-gradient(120% 140% at 100% 0%, rgb(252 217 19 / .16), transparent 55%), var(--c-surface) }
+.fx.lumen .btn.pri { background: var(--c-pri) }
+.fx.lumen .chart .line { filter: drop-shadow(0 0 6px var(--c-glow)) }
+.fx.lumen[data-mode="light"] .chart .line { filter: drop-shadow(0 2px 6px rgb(200 150 0 / .35)) }
+
+/* ---------------- Concept C: SHELF (packaging-led, graphic) ---------------- */
+.fx.shelf {
+  --c-display: "Unbounded", sans-serif; --c-body: "Archivo", sans-serif; --c-mono: "JetBrains Mono", monospace; --c-num: "Unbounded", sans-serif;
+  --c-h-size: 22px; --c-h-weight: 800; --c-h-track: -.03em; --c-num-size: 26px; --c-num-weight: 700; --c-num-track: -.04em;
+  --c-bg: #fffbea; --c-surface: #ffffff; --c-ink: #0c0c0d; --c-mute: #55534a; --c-line: #0c0c0d; --c-line-soft: #ece6cc; --c-line-strong: #0c0c0d; --c-hover: #fff6c2;
+  --c-side: #fcd913; --c-side-ink: #0c0c0d; --c-side-mute: #5e5410; --c-side-line: #0c0c0d; --c-side-hover: rgb(0 0 0 / .07); --c-side-active: #0c0c0d; --c-side-active-ink: #fcd913;
+  --c-pri: #0c0c0d; --c-pri-ink: #fcd913; --c-pri-shadow: 3px 3px 0 #fcd913;
+  --c-good: #0c5c2e; --c-good-bg: #d7f2df; --c-bad: #9c1c16; --c-bad-bg: #ffdcd7; --c-warn: #6e4100; --c-warn-bg: #ffe9b8;
+  --c-shadow: 4px 4px 0 #0c0c0d; --c-shadow-hover: 6px 6px 0 #0c0c0d;
+  --c-series: #0c0c0d; --c-series-2: #fcd913; --c-grid: #ece6cc; --r: 6px;
+}
+.fx.shelf[data-mode="dark"] {
+  --c-bg: #0c0c0d; --c-surface: #151517; --c-ink: #fff9dc; --c-mute: #b3ad92; --c-line: #fcd913; --c-line-soft: #2a2817; --c-line-strong: #fcd913; --c-hover: #1d1c12;
+  --c-side: #fcd913;
+  --c-good: #7ce3a0; --c-good-bg: #10261a; --c-bad: #ff9a8f; --c-bad-bg: #2d1411; --c-warn: #ffcf6a; --c-warn-bg: #2b2210;
+  --c-shadow: 4px 4px 0 #fcd913; --c-shadow-hover: 6px 6px 0 #fcd913; --c-series: #fcd913; --c-grid: #26241a;
+  --c-pri: #fcd913; --c-pri-ink: #0c0c0d; --c-pri-shadow: 3px 3px 0 #fff9dc;
+}
+.fx.shelf .kpi, .fx.shelf .card { border-width: 2px }
+.fx.shelf .kpi:hover { transform: translate(-2px, -2px) }
+.fx.shelf .kpi:nth-child(1) { background: #fcd913; color: #0c0c0d }
+.fx.shelf .kpi:nth-child(1) .l, .fx.shelf .kpi:nth-child(1) .d { color: #3b3510 }
+.fx.shelf .btn { border-width: 2px; border-color: var(--c-line) }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx *, .fx *::before, .fx *::after { animation: none !important; transition: none !important }
+  .frame-host { transition: none }
+}
+</style>
+
+<div class="wrap">
+  <section class="intro">
+    <div>
+      <div class="eyebrow">FaceShine admin · creative direction · for approval</div>
+      <h1>Three ways the admin could look and feel. <mark>One recommendation.</mark></h1>
+      <p>Each concept below is the same live dashboard (real figures from the isolated preview database, 30-day range) rendered with a different identity. Switch concepts, light and dark, and desktop and phone width; hover the cards and buttons to feel the interactions. Nothing in the application has been changed yet.</p>
+    </div>
+    <div class="facts" aria-label="Current state of the admin redesign">
+      <div class="fact"><b>46</b><span>design tokens today (SKY CARGO: 252 light · 159 dark)</span></div>
+      <div class="fact"><b>18</b><span>different hard-coded font sizes in pages</span></div>
+      <div class="fact"><b>242</b><span>arbitrary px / hex values in components</span></div>
+      <div class="fact"><b>0</b><span>dark theme rules · motion tokens · type tokens</span></div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="audit-h">
+    <header><div><h2 id="audit-h">Design audit of the current redesign</h2><p>What the 17 Nov redesign got right, what is still generic, and where SKY CARGO is ahead or behind.</p></div></header>
+    <div class="audit">
+      <article class="acard">
+        <h3><span class="dot" style="background:var(--good)"></span>Keep</h3>
+        <ul>
+          <li>Honest data model: no invented numbers, explicit “Not measured” section.</li>
+          <li>Ink + FaceShine yellow brand link; yellow never used as text on white.</li>
+          <li>Accessible dialogs and drawers (focus trap, Escape, focus return), Ctrl+K.</li>
+          <li>Safe destructive flows: typed confirmation, real recipient count before a push.</li>
+          <li>Real loading, empty and error states on every list.</li>
+        </ul>
+      </article>
+      <article class="acard">
+        <h3><span class="dot" style="background:var(--bad)"></span>Weak today</h3>
+        <ul>
+          <li>No dark theme; tokens cover colour only, not type, spacing, motion or elevation.</li>
+          <li>Typography is single-family Inter at 18 ad-hoc sizes: no display voice, no data face.</li>
+          <li>Every block is the same white rounded card: the hierarchy is flat.</li>
+          <li>Phone layouts are shrunk desktop tables that scroll sideways; KPI tiles stack into tall boxes.</li>
+          <li>Motion is limited to page fade and dialogs; numbers, tables and filters do not animate.</li>
+          <li>Charts are default Recharts styling; no storytelling (thresholds, annotations, comparisons).</li>
+        </ul>
+      </article>
+      <article class="acard">
+        <h3><span class="dot" style="background:var(--warn)"></span>SKY CARGO, read critically</h3>
+        <ul>
+          <li>Ahead: full token system with dark overrides, motion inventory, count-ups, spotlight, route rail, screenshot audit.</li>
+          <li>Behind: very dense dashboard (20+ boxes before the first table), repeated amber cards, money-flow and shipment charts rendered empty in its own audit screenshots, blue/aqua gradients that read as generic SaaS.</li>
+          <li>Lesson: match its system depth, not its quantity of effects.</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="concepts-h">
+    <header><div><h2 id="concepts-h">The concepts, rendered</h2><p>Same markup and data in all three; only tokens and a few signature rules differ, which is exactly how the final design system will be built.</p></div></header>
+
+    <div class="switch" role="tablist" aria-label="Concept">
+      <button class="ctab" role="tab" id="tab-formula" data-c="formula" aria-selected="false"><span class="k">Concept A</span><span class="n">Formula</span><span class="s">Clinical precision · light-first</span></button>
+      <button class="ctab" role="tab" id="tab-lumen" data-c="lumen" aria-selected="true"><span class="k">Concept B<span class="rec">Recommended</span></span><span class="n">Luminance</span><span class="s">Light is the brand · both themes</span></button>
+      <button class="ctab" role="tab" id="tab-shelf" data-c="shelf" aria-selected="false"><span class="k">Concept C</span><span class="n">Shelf</span><span class="s">Packaging-led · graphic</span></button>
+    </div>
+
+    <div class="stagebar">
+      <div class="seg" role="group" aria-label="Concept theme">
+        <button type="button" id="m-light" data-mode="light" aria-pressed="false">Light</button>
+        <button type="button" id="m-dark" data-mode="dark" aria-pressed="true">Dark</button>
+      </div>
+      <div class="seg" role="group" aria-label="Viewport">
+        <button type="button" id="v-desk" data-view="desk" aria-pressed="true">Desktop</button>
+        <button type="button" id="v-phone" data-view="phone" aria-pressed="false">Phone</button>
+      </div>
+    </div>
+
+    <div class="stage"><div class="frame-host" id="host"></div></div>
+
+    <div class="brief" id="brief"></div>
+  </section>
+
+  <section class="section" aria-labelledby="cmp-h">
+    <header><div><h2 id="cmp-h">Trade-offs</h2><p>Scored for this product: a small team operating customers, loyalty, orders and push campaigns every day.</p></div></header>
+    <div class="tablewrap">
+      <table class="cmp">
+        <thead><tr><th>Criterion</th><th>A · Formula</th><th>B · Luminance</th><th>C · Shelf</th></tr></thead>
+        <tbody id="cmp"></tbody>
+      </table>
+    </div>
+    <div class="recbox">
+      <h3>Recommendation: B · Luminance, with Formula’s data discipline</h3>
+      <p>FaceShine sells shine. Luminance turns that into the interface’s own material: warm surfaces that are lit, not decorated, with the yellow appearing as light where attention belongs (the active place, the key figure, the primary action, live state). It is the only concept that works equally well in light and dark, and its effects are cheap (CSS transforms and gradients, no WebGL). Tables, forms and lists borrow Formula’s rules: mono tabular figures, hairlines instead of boxes, dense 36–40px rows, so daily work stays fast.</p>
+      <ol>
+        <li>Approve a concept (or ask for a blend).</li>
+        <li>I build the token system (light + dark, type, space, radius, elevation, motion) and the component library in the branch.</li>
+        <li>Three representative screens first: Dashboard, App orders (data-heavy), Push composer (workflow), then a visual QA round at desktop, tablet and phone in both themes.</li>
+        <li>You review before the remaining pages are converted.</li>
+      </ol>
+    </div>
+    <p class="note">Figures in the frames are from the local preview database (labelled .test fixtures), 30 days to 20 Nov 2026. No production data was used.</p>
+  </section>
+</div>
+
+<script>
+(() => {
+  // Real preview data (GET /admin/overview?days=30 and /admin/app-sales, 20 Nov 2026).
+  const D = {
+    rev: 1232, prevRev: 1436, orders: 17, prevOrders: 15, aov: 77, users: 84, newU: 25, prevU: 20,
+    reach: 95, ios: 55, android: 40, guest: 31, optedOut: 8, acceptance: 71.2,
+    series: [0,64,63,0,0,0,0,0,0,109,0,68,0,0,0,0,0,0,0,231,0,446,39,0,0,114,53,45,0,0,0],
+    orderRows: [["#1876","Jana Khoury","Paid",24,"Nov 17"],["#1865","Ali Hamdan","Paid",21,"Nov 17"],["#1845","Bilal Hamdan","Paid",26,"Nov 16"],["#1872","Maya Jaber","Paid",27,"Nov 16"],["#1879","Nadim Jaber","Unfulfilled",114,"Nov 15"]],
+  };
+  const pct = (a, b) => ((a - b) / b) * 100;
+
+  const ICON = {
+    dash: "M4 13h6V4H4v9Zm10 7h6v-9h-6v9ZM4 20h6v-4H4v4Zm10-16v4h6V4h-6Z",
+    users: "M16 19v-1.2A3.8 3.8 0 0 0 12.2 14H7.8A3.8 3.8 0 0 0 4 17.8V19M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
+    star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9L12 3.5Z",
+    bag: "M6 7h12l-1 12.5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5L6 7Zm3 0V6a3 3 0 0 1 6 0v1",
+    box: "M20 7.5 12 3 4 7.5m16 0v9L12 21m8-13.5L12 12m0 9-8-4.5v-9M12 21v-9M4 7.5 12 12",
+    bell: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Zm4 4a2 2 0 0 0 4 0",
+    search: "m20 20-4.2-4.2M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z",
+  };
+  const ic = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+
+  function chart(kind) {
+    const W = 600, H = 170, P = { l: 34, r: 8, t: 10, b: 22 };
+    const max = 500, n = D.series.length;
+    const x = (i) => P.l + (i * (W - P.l - P.r)) / (n - 1);
+    const y = (v) => P.t + (1 - v / max) * (H - P.t - P.b);
+    let grid = "";
+    for (const v of [0, 125, 250, 375, 500]) {
+      grid += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--c-grid)" stroke-width="1"/>`;
+      grid += `<text x="${P.l - 6}" y="${y(v) + 3.5}" text-anchor="end" font-size="10" font-family="var(--c-mono)" fill="var(--c-mute)">$${v}</text>`;
+    }
+    const labels = [[0, "Oct 21"], [10, "Oct 31"], [20, "Nov 10"], [30, "Nov 20"]]
+      .map(([i, t], k) => `<text x="${x(i)}" y="${H - 5}" text-anchor="${k === 0 ? "start" : k === 3 ? "end" : "middle"}" font-size="10" font-family="var(--c-mono)" fill="var(--c-mute)">${t}</text>`).join("");
+    if (kind === "shelf") {
+      const bw = (W - P.l - P.r) / n - 3;
+      const bars = D.series.map((v, i) => v ? `<rect class="bar" x="${x(i) - bw / 2}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="1.5" fill="var(--c-series)" stroke="var(--c-ink)" stroke-width="0"/>` : "").join("");
+      return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily app revenue, last 30 days">${grid}${bars}${labels}</svg>`;
+    }
+    const pts = D.series.map((v, i) => [x(i), y(v)]);
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], cx = (x0 + x1) / 2;
+      d += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`;
+    }
+    const area = `${d} L${x(n - 1)},${y(0)} L${x(0)},${y(0)} Z`;
+    const peak = 21;
+    const ticks = kind === "formula"
+      ? D.series.map((_, i) => `<line x1="${x(i)}" x2="${x(i)}" y1="${y(0)}" y2="${y(0) + (i % 5 === 0 ? 6 : 3)}" stroke="var(--c-mute)" stroke-width="1"/>`).join("")
+      : "";
+    const gid = `g-${kind}-${Math.random().toString(36).slice(2, 7)}`;
+    const fill = kind === "lumen"
+      ? `<defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--c-series-2)" stop-opacity=".35"/><stop offset="1" stop-color="var(--c-series-2)" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#${gid})"/>`
+      : "";
+    const note = `<g font-family="var(--c-mono)" font-size="10"><line x1="${x(peak)}" x2="${x(peak)}" y1="${y(446) - 4}" y2="${y(0)}" stroke="var(--c-mute)" stroke-dasharray="2 3"/><circle cx="${x(peak)}" cy="${y(446)}" r="4" fill="var(--c-surface)" stroke="var(--c-series)" stroke-width="2"/><text x="${x(peak) + 8}" y="${y(446) + 4}" fill="var(--c-ink)">$446 · Nov 11 · best day</text></g>`;
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily app revenue, last 30 days, best day $446 on Nov 11">${grid}${fill}<path class="line" d="${d}" fill="none" stroke="var(--c-series)" stroke-width="${kind === "formula" ? 1.5 : 2.25}" stroke-linecap="round"/>${ticks}${note}${labels}</svg>`;
+  }
+
+  function ring() {
+    const r = 54, c = 2 * Math.PI * r, total = D.reach + D.optedOut;
+    const seg = (v, off, col) => `<circle cx="66" cy="66" r="${r}" fill="none" stroke="${col}" stroke-width="12" stroke-dasharray="${(v / total) * c - 2} ${c}" stroke-dashoffset="${-off}" stroke-linecap="butt"/>`;
+    const a = (D.ios / total) * c, b = (D.android / total) * c;
+    return `<div class="ring"><svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--c-grid)" stroke-width="12"/>${seg(D.ios, 0, "var(--c-series)")}${seg(D.android, a, "var(--c-series-2)")}${seg(D.optedOut, a + b, "var(--c-line-strong)")}</svg><div class="c"><b data-count="${D.reach}">${D.reach}</b><span>reachable</span></div></div>
+      <div class="legend">
+        <div><span><i style="background:var(--c-series)"></i>iOS</span><b>${D.ios}</b></div>
+        <div><span><i style="background:var(--c-series-2)"></i>Android</span><b>${D.android}</b></div>
+        <div><span><i style="background:var(--c-line-strong)"></i>Opted out</span><b>${D.optedOut}</b></div>
+      </div>`;
+  }
+
+  function frame(kind, mode) {
+    const chg = (v) => `<span class="chg ${v >= 0 ? "up" : "dn"}">${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(1)}%</span>`;
+    const title = kind === "formula" ? `Good afternoon. <span class="hl">17 orders</span> this month.` : kind === "shelf" ? "TODAY AT FACESHINE" : "Good afternoon";
+    const rows = D.orderRows.map(([o, n, s, t, d]) => `<tr><td><b>${o}</b></td><td>${n}</td><td class="hide-s">${d}</td><td><span class="pill ${s === "Paid" ? "" : "wait"}">${s}</span></td><td class="num">$${t.toFixed(2)}</td></tr>`).join("");
+    return `<div class="fx ${kind}" data-mode="${mode}">
+      <div class="app">
+        <aside class="side" aria-label="Concept navigation">
+          <div class="brand"><span class="mark">fs</span><span><b>FaceShine</b><small>Admin console</small></span></div>
+          <div class="grp">Overview</div>
+          <div class="nav on">${ic("dash")}Dashboard</div>
+          <div class="grp">Customers</div>
+          <div class="nav">${ic("users")}App users</div>
+          <div class="nav">${ic("star")}Loyalty</div>
+          <div class="grp">Commerce</div>
+          <div class="nav">${ic("bag")}App orders</div>
+          <div class="nav">${ic("box")}Products</div>
+          <div class="grp">Engagement</div>
+          <div class="nav">${ic("bell")}Push</div>
+        </aside>
+        <main>
+          <div class="top"><div class="crumb">Overview / <b>Dashboard</b></div><div class="search">${ic("search").replace("<svg", '<svg width="14" height="14"')}Jump to…<kbd>Ctrl K</kbd></div></div>
+          <div class="head"><div><h4>${title}</h4><div class="sub">App performance, last 30 days · from stored records only</div></div>
+            <div class="rng"><span>7D</span><span class="on">30D</span><span>90D</span><span>12M</span></div></div>
+          <div class="kpis">
+            <div class="kpi hero"><div class="l"><span>App revenue</span></div><div class="v">$<span data-count="${D.rev}">${D.rev.toLocaleString("en-US")}</span></div><div class="d">${chg(pct(D.rev, D.prevRev))} vs prior 30d</div></div>
+            <div class="kpi"><div class="l"><span>App orders</span></div><div class="v" data-count="${D.orders}">${D.orders}</div><div class="d">${chg(pct(D.orders, D.prevOrders))} · $${D.aov} avg</div></div>
+            <div class="kpi"><div class="l"><span>App users</span></div><div class="v" data-count="${D.users}">${D.users}</div><div class="d">+${D.newU} new · ${D.prevU} prior</div></div>
+            <div class="kpi"><div class="l"><span>Push acceptance</span></div><div class="v">${D.acceptance.toFixed(1)}%</div><div class="d">Accepted by Expo</div></div>
+          </div>
+          <div class="grid2">
+            <section class="card"><div class="ct"><b>Revenue</b><span>Daily, USD · refunds excluded</span></div>${chart(kind)}</section>
+            <section class="card"><div class="ct"><b>Notification reach</b><span>right now</span></div>${ring()}</section>
+          </div>
+          <section class="card"><div class="ct"><b>Latest app orders</b><span>From Shopify webhooks</span></div>
+            <table><thead><tr><th>Order</th><th>Customer</th><th class="hide-s">Date</th><th>Status</th><th style="text-align:right">Total</th></tr></thead><tbody>${rows}</tbody></table>
+          </section>
+          <div class="actions"><button class="btn pri" type="button">Review and send push</button><button class="btn" type="button">Export CSV</button></div>
+        </main>
+      </div>
+      <nav class="mobilebar" aria-label="Concept phone navigation"><span class="on">${ic("dash")}Home</span><span>${ic("users")}Users</span><span>${ic("bag")}Orders</span><span>${ic("bell")}Push</span></nav>
+    </div>`;
+  }
+
+  const BRIEF = {
+    formula: {
+      idea: "The admin as a lab instrument. Porcelain and graphite surfaces, hairlines instead of boxes, measurements everywhere: graduated ticks on charts and tiles, monospaced figures, and the FaceShine yellow used only as highlighter tape on what is selected or important.",
+      type: [["Display", "Instrument Sans (semi-condensed headings)"], ["Text", "Inter"], ["Data", "JetBrains Mono, tabular"]],
+      swatches: [["#f6f6f4", "porcelain"], ["#111214", "graphite"], ["#dcdcd8", "hairline"], ["#fcd913", "tape"], ["#17663a", "ok"], ["#a3221e", "alert"]],
+      motion: "Precise and short: 120–180 ms, linear-out easing, number roll on change, no ambient motion.",
+      pros: ["Highest information density and scan speed", "Ages well; nothing trendy to date it", "Cheapest to build and to keep consistent"],
+      cons: ["Least emotional; could belong to any lab or fintech tool", "Dark theme is correct but not special", "Yellow plays a small role, so brand recall is low"],
+    },
+    lumen: {
+      idea: "FaceShine sells shine, so light becomes the interface’s material. Warm surfaces are lit from a slow ambient key light; the yellow appears as emitted light exactly where attention belongs: the active nav rail, the key figure, the primary action, live states. Cards catch a specular highlight under the pointer. Dark mode is a warm night studio, not a cold blue cockpit.",
+      type: [["Display + KPI", "Bricolage Grotesque (optical sizes)"], ["Text", "Inter"], ["Data", "JetBrains Mono for tables and IDs"]],
+      swatches: [["#0e0d0a", "night"], ["#17150f", "surface"], ["#f7f5f0", "daylight"], ["#fcd913", "shine"], ["#e6b800", "gold"], ["#66d18f", "ok"]],
+      motion: "Spring-based UI (Motion for React, already installed): staggered reveals, count-ups, sliding nav light, drawer physics. One ambient element per screen, transform-only, paused under reduced motion.",
+      pros: ["Most distinctive and on-brand; ties the admin to the product promise", "Designed for both themes from the start", "Glow is functional: it marks focus, selection and live data"],
+      cons: ["Needs discipline: glow must never decorate", "More token work (warm neutrals in two themes, tinted shadows)", "Bricolage needs care at small sizes (display use only)"],
+    },
+    shelf: {
+      idea: "The admin dressed like FaceShine packaging: yellow fields, black type blocks, thick outlines, hard offset shadows and big geometric numerals. Loud, confident, unmistakably the brand.",
+      type: [["Display + KPI", "Unbounded"], ["Text", "Archivo"], ["Data", "JetBrains Mono"]],
+      swatches: [["#fffbea", "paper"], ["#fcd913", "yellow"], ["#0c0c0d", "black"], ["#ece6cc", "rule"], ["#0c5c2e", "ok"], ["#9c1c16", "alert"]],
+      motion: "Snappy offsets (shadow grows on hover, press pushes the block in). Playful, short.",
+      pros: ["Instant brand recognition", "Strong in screenshots and marketing", "Simple flat rendering, very fast"],
+      cons: ["Tiring for daily operational work; low density", "Neo-brutalist styling dates quickly", "Dark mode fights the yellow; hard to keep contrast calm"],
+    },
+  };
+
+  const CMP = [
+    ["Brand fit (shine, skincare)", [2, 5, 4]],
+    ["Daily efficiency / density", [5, 4, 2]],
+    ["Light + dark quality", [3, 5, 2]],
+    ["Distinctiveness", [2, 5, 4]],
+    ["Longevity (won’t date)", [5, 4, 2]],
+    ["Performance cost", [5, 4, 5]],
+    ["Build effort (lower = more dots)", [5, 3, 4]],
+  ];
+  const meter = (n) => `<span class="meter" aria-label="${n} of 5">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
+  document.getElementById("cmp").innerHTML = CMP.map(([k, v]) => `<tr><td>${k}</td>${v.map((n) => `<td>${meter(n)}${n}/5</td>`).join("")}</tr>`).join("");
+
+  const state = { c: "lumen", mode: "dark", view: "desk" };
+  const host = document.getElementById("host");
+  const brief = document.getElementById("brief");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function countUp(root) {
+    if (reduce) return;
+    root.querySelectorAll("[data-count]").forEach((el) => {
+      const end = +el.dataset.count, t0 = performance.now(), dur = 700;
+      const tick = (t) => {
+        const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = Math.round(end * e).toLocaleString("en-US");
+        if (k < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  function render() {
+    host.innerHTML = frame(state.c, state.mode);
+    host.className = "frame-host" + (state.view === "phone" ? " phone" : "");
+    const fx = host.firstElementChild;
+    if (!reduce) {
+      fx.animate([{ opacity: 0, transform: "translateY(6px) scale(.995)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+      [...fx.querySelectorAll(".kpi, .card")].forEach((el, i) =>
+        el.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 380, delay: 60 + i * 45, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }));
+      fx.querySelectorAll(".chart .line").forEach((p) => {
+        const len = p.getTotalLength();
+        p.animate([{ strokeDasharray: `${len}`, strokeDashoffset: len }, { strokeDasharray: `${len}`, strokeDashoffset: 0 }], { duration: 900, delay: 200, easing: "cubic-bezier(.3,.7,.2,1)", fill: "backwards" });
+      });
+      fx.querySelectorAll(".chart .bar").forEach((b, i) =>
+        b.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 420, delay: 150 + i * 18, easing: "cubic-bezier(.2,.9,.3,1.2)", fill: "backwards", transformOrigin: "bottom", transformBox: "fill-box" }));
+    }
+    countUp(fx);
+    // pointer-tracked highlight (Luminance only uses it; cheap: one CSS var write per frame)
+    let raf = 0;
+    fx.addEventListener("pointermove", (e) => {
+      const card = e.target.closest(".kpi, .card");
+      if (!card || raf) return;
+      raf = requestAnimationFrame(() => {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+        card.style.setProperty("--my", `${e.clientY - r.top}px`);
+        raf = 0;
+      });
+    });
+    fx.querySelectorAll(".nav").forEach((n) => n.addEventListener("click", () => {
+      fx.querySelectorAll(".nav").forEach((m) => m.classList.toggle("on", m === n));
+    }));
+
+    const b = BRIEF[state.c];
+    brief.innerHTML = `
+      <div class="card"><h3>Idea</h3><p>${b.idea}</p>
+        <dl class="spec">${b.type.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}<dt>Motion</dt><dd>${b.motion}</dd></dl>
+        <div class="swatches">${b.swatches.map(([c, n]) => `<div class="sw"><i style="background:${c}"></i>${n}<br>${c}</div>`).join("")}</div></div>
+      <div class="card"><h3>Strengths</h3><ul class="pl">${b.pros.map((p) => `<li>${p}</li>`).join("")}</ul>
+        <h3 style="margin-top:16px">Risks</h3><ul class="pl minus">${b.cons.map((p) => `<li>${p}</li>`).join("")}</ul></div>`;
+
+    document.querySelectorAll(".ctab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.c === state.c)));
+    document.querySelectorAll("[data-mode]").forEach((t) => t.tagName === "BUTTON" && t.setAttribute("aria-pressed", String(t.dataset.mode === state.mode)));
+    document.querySelectorAll("[data-view]").forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.view === state.view)));
+  }
+
+  document.querySelectorAll(".ctab").forEach((t) => t.addEventListener("click", () => { state.c = t.dataset.c; render(); }));
+  document.querySelectorAll(".seg [data-mode]").forEach((t) => t.addEventListener("click", () => { state.mode = t.dataset.mode; render(); }));
+  document.querySelectorAll("[data-view]").forEach((t) => t.addEventListener("click", () => { state.view = t.dataset.view; render(); }));
+  document.querySelector(".switch").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const tabs = [...document.querySelectorAll(".ctab")], i = tabs.findIndex((t) => t.dataset.c === state.c);
+    const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    state.c = next.dataset.c; render(); next.focus();
+  });
+  render();
+})();
+</script>
