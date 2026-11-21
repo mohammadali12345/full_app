@@ -7,8 +7,8 @@ No mobile OTA, no native build and no push notification is part of this release.
 
 | Part | From (live today) | To | Notes |
 |---|---|---|---|
-| Backend (Render) | `3237a72` on `hotfix/push-device-retention-live` | release commit on top of `3237a72` (local branch `release/backend-admin-premium`) | Exactly `3237a72` + the backend changes in `redesign/admin-premium`. One additive migration. |
-| Admin (Vercel) | `1293ffc` on `stabilize/admin` | `redesign/admin-premium` head | Fast-forward of `stabilize/admin`. Needs `/admin/overview`, so the backend goes first. |
+| Backend (Render) | `3237a72` on `hotfix/push-device-retention-live` | `026487c` on local branch `release/backend-admin-premium` (parent `3237a72`) | Exactly `3237a72` + the backend changes in `redesign/admin-premium`. One additive migration. |
+| Admin (Vercel) | `1293ffc` on `stabilize/admin` | `redesign/admin-premium` at `633cf6a` or later docs-only commit | Fast-forward of `stabilize/admin`. Needs `/admin/overview`, so the backend goes first. |
 | Mobile app | OTA `f51f9841` | **unchanged** | No OTA, no build. All mobile API contracts unchanged (tests: `contracts.pg.test.ts`). |
 
 The backend release branch is a fast-forward from what Render deploys today: `git diff 3237a72 release/backend-admin-premium`
