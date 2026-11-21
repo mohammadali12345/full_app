@@ -27,5 +27,5 @@
     };
 
     export const verify = (token: string): TokenPayload => {
-    return jwt.verify(token, secret) as TokenPayload;
+    return jwt.verify(token, secret, { algorithms: ["HS256"] }) as TokenPayload;
     };

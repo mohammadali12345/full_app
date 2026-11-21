@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { escapeCsvCell } from "../lib/csv";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { FACE_SHINE_APP_SOURCE } from "../lib/appUsers";
@@ -13,12 +14,6 @@ function parseAmount(s: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function escapeCsvCell(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
 
 function formatLineItemsForCsv(lineItems: unknown): string {
   if (!Array.isArray(lineItems)) return "";

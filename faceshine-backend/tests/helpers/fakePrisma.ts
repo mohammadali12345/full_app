@@ -9,6 +9,7 @@ const id = () => `id_${++seq}`;
 function matches(row: Row, where: Row = {}): boolean {
   return Object.entries(where).every(([k, cond]) => {
     if (k === "NOT") return !matches(row, cond);
+    if (k === "AND") return (cond as Row[]).every((c) => matches(row, c));
     if (k === "OR") return (cond as Row[]).some((c) => matches(row, c));
     const v = row[k];
     if (cond && typeof cond === "object" && !(cond instanceof Date)) {

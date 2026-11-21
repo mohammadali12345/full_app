@@ -9,8 +9,9 @@ import { sf } from "../lib/shopify";
 import { validateBody } from "../middleware/validateBody";
 import { adminPushBroadcastBody } from "../validation/bodies";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
-import { DELETED_ACCOUNT_BLOCK_MARKER, GUEST_USER_EMAIL } from "../lib/appUsers";
+import { GUEST_USER_EMAIL, notDeletedAccountWhere } from "../lib/appUsers";
 import { selectBroadcastTokens } from "../lib/pushTargets";
+import { orderIdMetaWhere } from "../lib/orderMeta";
 import {
     broadcastFingerprint,
     broadcastState,
@@ -24,6 +25,7 @@ import {
 import adminAppUsers from "./adminAppUsers";
 import adminAppSales from "./adminAppSales";
 import adminPushTest from "./adminPushTest";
+import adminOverview from "./adminOverview";
 
 const SHOPIFY_DOMAIN = process.env.SHOPIFY_STORE_DOMAIN!;
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2023-10";
@@ -289,14 +291,14 @@ r.get("/products", auth, adminOnly, async (req, res) => {
                                 url
                             }
                             publishedAt
-                            variants(first: 250) {
+                            tracksInventory
+                            totalInventory
+                            variants(first: 1) {
                                 edges {
                                     node {
                                         id
                                         price
                                         sku
-                                        inventoryQuantity
-                                        inventoryPolicy
                                     }
                                 }
                             }
@@ -319,14 +321,14 @@ r.get("/products", auth, adminOnly, async (req, res) => {
                         handle: string;
                         featuredImage: { url: string } | null;
                         publishedAt: string | null;
+                        tracksInventory: boolean | null;
+                        totalInventory: number | null;
                         variants: {
                             edges: Array<{
                                 node: {
                                     id: string;
                                     price: string;
                                     sku: string | null;
-                                    inventoryQuantity: number | null;
-                                    inventoryPolicy: string;
                                 };
                             }>;
                         };
@@ -343,15 +345,14 @@ r.get("/products", auth, adminOnly, async (req, res) => {
             const variants = edge.node.variants.edges.map((e: any) => e.node);
             const firstVariant = variants[0];
 
-            // Calculate total inventory across all variants
-            // Admin API returns inventoryQuantity as number or null
-            const totalInventory = variants.reduce((sum: number, variant: any) => {
-                if (variant.inventoryQuantity !== null && variant.inventoryQuantity !== undefined) {
-                    return sum + variant.inventoryQuantity;
-                }
-                // If inventory tracking is disabled (inventoryPolicy === "CONTINUE"), return 0
-                return sum;
-            }, 0);
+            // Stock = Shopify's product totalInventory, only when Shopify tracks inventory for the product.
+            // Untracked/unknown stock is null (shown as "—"), never 0: summing variants used to turn
+            // "unknown" into a red "0" on every untracked product. Asking for totalInventory also keeps the
+            // query cheap (variants(first: 250) × 25 products exceeded Shopify's 1,000-point query cost limit).
+            const totalInventory =
+                edge.node.tracksInventory === true && typeof edge.node.totalInventory === "number"
+                    ? edge.node.totalInventory
+                    : null;
 
             // Parse price (Admin API returns as string like "10.00")
             const price = firstVariant ? parseFloat(firstVariant.price || "0") : 0;
@@ -516,43 +517,6 @@ r.get("/users", auth, adminOnly, async (_req, res) => {
     }
 });
 
-/** User loyalty details */
-r.get("/loyalty/:userId", auth, adminOnly, async (req, res) => {
-    const userId = req.params.userId;
-
-    if (!userId) {
-        return res.status(400).json({ error: "User ID is required" });
-    }
-
-    const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true, email: true, name: true },
-    });
-
-    if (!user) {
-        return res.status(404).json({ error: "User not found" });
-    }
-
-    const points = await prisma.loyaltyPoint.findMany({
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-    });
-
-    const balance = points.reduce((sum, p) => sum + p.delta, 0);
-
-    res.json({
-        user,
-        balance,
-        history: points.map(p => ({
-            id: p.id,
-            delta: p.delta,
-            reason: p.reason,
-            createdAt: p.createdAt.toISOString(),
-        })),
-    });
-});
-
 /** Delete user */
 r.delete("/users/:userId", auth, adminOnly, async (req, res) => {
     const userId = req.params.userId;
@@ -566,10 +530,24 @@ r.delete("/users/:userId", auth, adminOnly, async (req, res) => {
         return res.status(400).json({ error: "Cannot delete your own account" });
     }
 
+    // Refuse accounts whose removal breaks the service: admins (lock-out) and the shared guest
+    // account (it owns every signed-out device; deleting it would drop them from broadcasts).
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, email: true } });
+    if (!target) return res.status(404).json({ error: "User not found" });
+    if (target.role === "ADMIN") {
+        return res.status(400).json({ code: "ADMIN_ACCOUNT", error: "Admin accounts cannot be deleted from the admin panel." });
+    }
+    if (target.email === GUEST_USER_EMAIL) {
+        return res
+            .status(400)
+            .json({ code: "GUEST_ACCOUNT", error: "The shared guest account holds every signed-out device and cannot be deleted." });
+    }
+
     try {
         await prisma.user.delete({
             where: { id: userId },
         });
+        opInfo("[admin.users] deleted", { userId, by: (req as { userId?: string }).userId ?? null });
         res.json({ ok: true });
     } catch (err) {
         console.error("[/admin/users/:userId] delete failed");
@@ -628,10 +606,8 @@ r.get("/analytics/sales-series", auth, adminOnly, async (req, res) => {
 async function broadcastRecipients() {
     const tokens = await prisma.deviceToken.findMany({
         where: {
-            user: {
-                pushNotificationsEnabled: true,
-                NOT: { name: DELETED_ACCOUNT_BLOCK_MARKER },
-            },
+            // NULL-safe "not deleted": customers without a name were excluded before.
+            user: { AND: [{ pushNotificationsEnabled: true }, notDeletedAccountWhere()] },
         },
         select: {
             id: true,
@@ -1032,14 +1008,9 @@ r.get("/orders/:id", auth, adminOnly, async (req, res) => {
         return res.status(400).json({ error: "Order ID is required" });
     }
 
+    // Real webhook rows store order_id as a number; the list sends it as a string.
     const loyaltyPoint = await prisma.loyaltyPoint.findFirst({
-        where: {
-            reason: "order_paid",
-            meta: {
-                path: ["order_id"],
-                equals: orderId,
-            },
-        },
+        where: { AND: [{ reason: "order_paid" }, orderIdMetaWhere(orderId)] },
         include: { user: true },
     });
 
@@ -1077,13 +1048,7 @@ r.post("/orders/:id/cancel", auth, adminOnly, async (req, res) => {
     try {
         // Update the loyalty point to mark order as cancelled
         const loyaltyPoint = await prisma.loyaltyPoint.findFirst({
-            where: {
-                reason: "order_paid",
-                meta: {
-                    path: ["order_id"],
-                    equals: orderId,
-                },
-            },
+            where: { AND: [{ reason: "order_paid" }, orderIdMetaWhere(orderId)] },
         });
 
         if (!loyaltyPoint) {
@@ -1092,6 +1057,7 @@ r.post("/orders/:id/cancel", auth, adminOnly, async (req, res) => {
 
         // Create a new loyalty point entry to mark the order as cancelled
         const meta = (loyaltyPoint.meta ?? {}) as any;
+        opInfo("[admin.orders/cancel] marked cancelled", { orderId, by: (req as { userId?: string }).userId ?? null });
         await prisma.loyaltyPoint.create({
             data: {
                 userId: loyaltyPoint.userId,
@@ -1131,90 +1097,146 @@ r.get("/wishlist", auth, adminOnly, async (_req, res) => {
 
 /** Loyalty program overview */
 r.get("/loyalty/users", auth, adminOnly, async (_req, res) => {
-    const users = await prisma.user.findMany({
-        include: {
-            loyalty: {
-                orderBy: { createdAt: 'desc' },
-            },
-        },
-    });
+    try {
+        // Same figures as before (Σdelta, Σpositive, |Σnegative|, #order_paid, latest entry), computed by
+        // PostgreSQL per user instead of loading every ledger row of every customer into memory.
+        const [users, ledger] = await Promise.all([
+            prisma.user.findMany({ select: { id: true, email: true, name: true, createdAt: true } }),
+            loyaltyTotalsByUser(),
+        ]);
 
-    const loyaltyUsers = users.map(user => {
-        const points = user.loyalty || [];
-        const totalEarned = points.filter(p => p.delta > 0).reduce((sum, p) => sum + p.delta, 0);
-        const totalSpent = Math.abs(points.filter(p => p.delta < 0).reduce((sum, p) => sum + p.delta, 0));
-        const totalPoints = points.reduce((sum, p) => sum + p.delta, 0);
-        const orderCount = points.filter(p => p.reason === 'order_paid').length;
-        const lastActivity = points.length > 0 && points[0] ? points[0].createdAt.toISOString() : user.createdAt.toISOString();
+        const loyaltyUsers = users.map((user) => {
+            const t = ledger.get(user.id);
+            return {
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                totalPoints: t?.total ?? 0,
+                totalEarned: t?.earned ?? 0,
+                totalSpent: t?.spent ?? 0,
+                lastActivity: (t?.last ?? user.createdAt).toISOString(),
+                orderCount: t?.orders ?? 0,
+            };
+        });
 
-        return {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            totalPoints,
-            totalEarned,
-            totalSpent,
-            lastActivity,
-            orderCount,
-        };
-    });
-
-    res.json(loyaltyUsers);
+        res.json(loyaltyUsers);
+    } catch (err) {
+        safeError("[admin.loyalty/users] failed", err);
+        res.status(500).json({ error: "Failed to load loyalty members" });
+    }
 });
+
+/** Per-user ledger totals from one GROUP BY (bigint sums converted to numbers). */
+async function loyaltyTotalsByUser() {
+    const rows = await prisma.$queryRaw<
+        Array<{ userId: string; total: bigint; earned: bigint; spent: bigint; orders: bigint; last: Date }>
+    >`SELECT "userId",
+             COALESCE(SUM("delta"), 0)                                  AS "total",
+             COALESCE(SUM(CASE WHEN "delta" > 0 THEN "delta" END), 0)   AS "earned",
+             COALESCE(-SUM(CASE WHEN "delta" < 0 THEN "delta" END), 0)  AS "spent",
+             COUNT(*) FILTER (WHERE "reason" = 'order_paid')            AS "orders",
+             MAX("createdAt")                                           AS "last"
+      FROM "LoyaltyPoint"
+      GROUP BY "userId"`;
+    return new Map(
+        rows.map((r) => [
+            r.userId,
+            { total: Number(r.total), earned: Number(r.earned), spent: Number(r.spent), orders: Number(r.orders), last: r.last },
+        ])
+    );
+}
 
 /** Loyalty statistics */
 r.get("/loyalty/stats", auth, adminOnly, async (_req, res) => {
-    const users = await prisma.user.count();
+    try {
+        const [users, ledger] = await Promise.all([prisma.user.count(), loyaltyTotalsByUser()]);
 
-    const allPoints = await prisma.loyaltyPoint.findMany({
-        select: { delta: true, reason: true, userId: true },
-    });
+        let totalPointsIssued = 0;
+        let totalPointsRedeemed = 0;
+        for (const t of ledger.values()) {
+            totalPointsIssued += t.earned;
+            totalPointsRedeemed += t.spent;
+        }
+        const averagePointsPerUser = users > 0 ? Math.round(totalPointsIssued / users) : 0;
 
-    const totalPointsIssued = allPoints.filter(p => p.delta > 0).reduce((sum, p) => sum + p.delta, 0);
-    const totalPointsRedeemed = Math.abs(allPoints.filter(p => p.delta < 0).reduce((sum, p) => sum + p.delta, 0));
-    const averagePointsPerUser = users > 0 ? Math.round(totalPointsIssued / users) : 0;
-
-    // Top earners
-    const userPoints = new Map<string, { total: number; orders: number }>();
-    allPoints.forEach(point => {
-        const current = userPoints.get(point.userId) || { total: 0, orders: 0 };
-        userPoints.set(point.userId, {
-            total: current.total + point.delta,
-            orders: current.orders + (point.reason === 'order_paid' ? 1 : 0),
+        // Top 10 by balance (ties by user id, so the order is stable), details in one query.
+        const top = Array.from(ledger.entries())
+            .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]))
+            .slice(0, 10);
+        const details = await prisma.user.findMany({
+            where: { id: { in: top.map(([id]) => id) } },
+            select: { id: true, email: true, name: true },
         });
+        const byId = new Map(details.map((u) => [u.id, u]));
+
+        res.json({
+            totalUsers: users,
+            totalPointsIssued,
+            totalPointsRedeemed,
+            averagePointsPerUser,
+            topEarners: top.map(([userId, t]) => {
+                const user = byId.get(userId);
+                return {
+                    id: user?.id || userId,
+                    email: user?.email || "Unknown",
+                    name: user?.name,
+                    totalPoints: t.total,
+                    orderCount: t.orders,
+                };
+            }),
+        });
+    } catch (err) {
+        safeError("[admin.loyalty/stats] failed", err);
+        res.status(500).json({ error: "Failed to load loyalty statistics" });
+    }
+});
+
+/**
+ * User loyalty details. Registered after /loyalty/users and /loyalty/stats: as the first /loyalty/* route
+ * it matched "users" and "stats" as a user id, so both overview endpoints answered 404.
+ */
+/** User loyalty details */
+r.get("/loyalty/:userId", auth, adminOnly, async (req, res) => {
+    const userId = req.params.userId;
+
+    if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, name: true },
     });
 
-    const topEarners = Array.from(userPoints.entries())
-        .sort((a, b) => b[1].total - a[1].total)
-        .slice(0, 10)
-        .map(([userId, stats]) => ({ userId, ...stats }));
+    if (!user) {
+        return res.status(404).json({ error: "User not found" });
+    }
 
-    // Get user details for top earners
-    const topEarnersWithDetails = await Promise.all(
-        topEarners.map(async (earner) => {
-            const user = await prisma.user.findUnique({
-                where: { id: earner.userId },
-                select: { id: true, email: true, name: true },
-            });
-            return {
-                id: user?.id || earner.userId,
-                email: user?.email || 'Unknown',
-                name: user?.name,
-                totalPoints: earner.total,
-                orderCount: earner.orders,
-            };
-        })
-    );
+    const [points, agg] = await Promise.all([
+        prisma.loyaltyPoint.findMany({
+            where: { userId },
+            orderBy: { createdAt: "desc" },
+            take: 100,
+        }),
+        // Whole ledger, same as the app's GET /loyalty/balance (the history list stays the latest 100).
+        prisma.loyaltyPoint.aggregate({ where: { userId }, _sum: { delta: true } }),
+    ]);
+
+    const balance = agg._sum.delta ?? 0;
 
     res.json({
-        totalUsers: users,
-        totalPointsIssued,
-        totalPointsRedeemed,
-        averagePointsPerUser,
-        topEarners: topEarnersWithDetails,
+        user,
+        balance,
+        history: points.map(p => ({
+            id: p.id,
+            delta: p.delta,
+            reason: p.reason,
+            createdAt: p.createdAt.toISOString(),
+        })),
     });
 });
 
+r.use(adminOverview);
 r.use(adminAppUsers);
 r.use(adminAppSales);
 r.use(adminPushTest);

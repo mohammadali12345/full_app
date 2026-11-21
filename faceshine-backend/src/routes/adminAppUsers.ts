@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from "express";
 import { randomInt } from "node:crypto";
 import { prisma } from "../lib/prisma";
+import { escapeCsvCell } from "../lib/csv";
+import { opInfo } from "../lib/runtimeGuard";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { validateBody } from "../middleware/validateBody";
@@ -61,12 +63,6 @@ function mapUserRow(
   };
 }
 
-function escapeCsvCell(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
 
 /** GET /admin/app-users — paginated list */
 r.get("/app-users", auth, adminOnly, async (req: Request, res: Response) => {
@@ -180,10 +176,19 @@ r.post(
   validateBody(adminGiveawayDrawBody),
   async (req, res) => {
     try {
-      const { winnerCount } = req.body as { winnerCount: number };
+      const { winnerCount, selectionMode, selectedUserIds } = req.body as {
+        winnerCount: number;
+        selectionMode?: "selected" | "allEligible";
+        selectedUserIds?: string[];
+      };
+      // "selected": draw only among the users the admin picked (still limited to eligible app users).
+      // Previously the selection was dropped by validation and winners came from every app user.
+      const onlySelected = selectionMode === "selected";
 
       const eligible = await prisma.user.findMany({
-        where: appUserWhere(),
+        where: onlySelected
+          ? appUserWhere({ id: { in: [...new Set(selectedUserIds ?? [])] } })
+          : appUserWhere(),
         select: { id: true, email: true, name: true },
         orderBy: { id: "asc" },
       });
@@ -213,6 +218,14 @@ r.post(
           winnerCount: winners.length,
           winners,
         },
+      });
+
+      opInfo("[admin.giveaway] drawn", {
+        drawId: draw.id,
+        by: (req as { userId?: string }).userId ?? null,
+        selectionMode: onlySelected ? "selected" : "allEligible",
+        eligibleCount: eligible.length,
+        winnerCount: winners.length,
       });
 
       res.json({

@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { validateBody } from "../middleware/validateBody";
+import { opInfo } from "../lib/runtimeGuard";
 import { loyaltyAddBody, loyaltyRedeemBody } from "../validation/bodies";
 
 const r = Router();
@@ -58,6 +59,7 @@ r.post("/add", auth, adminOnly, validateBody(loyaltyAddBody), async (req, res) =
     const entry = await prisma.loyaltyPoint.create({
         data: { userId, delta, reason, meta: meta as any },
     });
+    opInfo("[admin.loyalty/add] points written", { entryId: entry.id, userId, delta, reason, by: (req as any).userId ?? null });
     res.json(entry);
 });
 
@@ -120,16 +122,21 @@ r.post("/redeem", auth, validateBody(loyaltyRedeemBody), async (req, res) => {
     const uid = (req as any).userId as string;
     const { amount } = req.body as { amount: number };
 
-    const agg = await prisma.loyaltyPoint.aggregate({
-        where: { userId: uid },
-        _sum: { delta: true },
+    // One redeem per customer at a time: without the lock two simultaneous requests could both pass the
+    // balance check and overdraw. Same rule and response as before.
+    const entry = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"loyalty-redeem:" + uid}))`;
+        const agg = await tx.loyaltyPoint.aggregate({
+            where: { userId: uid },
+            _sum: { delta: true },
+        });
+        const bal = agg._sum.delta ?? 0;
+        if (bal < amount) return null;
+        return tx.loyaltyPoint.create({
+            data: { userId: uid, delta: -amount, reason: "redeem" },
+        });
     });
-    const bal = agg._sum.delta ?? 0;
-    if (bal < amount) return res.status(400).json({ error: "Insufficient points" });
-
-    const entry = await prisma.loyaltyPoint.create({
-        data: { userId: uid, delta: -amount, reason: "redeem" },
-    });
+    if (!entry) return res.status(400).json({ error: "Insufficient points" });
     res.json({ redeemed: amount, entry });
 });
 

@@ -36,6 +36,8 @@ model Session {
   jwtId     String   @unique
   createdAt DateTime @default(now())
   expiresAt DateTime
+
+  @@index([userId])
 }
 
 model LoyaltyPoint {
@@ -46,6 +48,19 @@ model LoyaltyPoint {
   reason     String
   meta       Json?
   createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([reason, createdAt])
+}
+
+/// One row per Shopify order that has credited order points. The primary key makes a second, simultaneous
+/// webhook delivery of the same order wait and then skip, so an order is credited at most once.
+/// Earlier credits stay only in LoyaltyPoint; the webhook still checks there too.
+model LoyaltyOrderCredit {
+  shopifyOrderId String   @id
+  userId         String
+  loyaltyPointId String
+  createdAt      DateTime @default(now())
 }
 
 model DeviceToken {
@@ -55,6 +70,8 @@ model DeviceToken {
   expoToken String   @unique
   platform  String   // ios | android | web
   createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model WishlistItem {
