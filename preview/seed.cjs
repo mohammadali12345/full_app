@@ -188,7 +188,8 @@ async function main() {
                     userId: u.id,
                     delta: Math.floor(total),
                     reason: "order_paid",
-                    meta: { order_id: shopifyOrderId, total_price: total.toFixed(2), currency: "USD", financial_status: "paid" },
+                    // Same shape the real webhook writes: Shopify REST numeric order id.
+                    meta: { order_id: 7000000000000 + orderNo, order_number: orderNo, total_price: total.toFixed(2), financial_status: "paid" },
                     createdAt: when,
                 },
             });

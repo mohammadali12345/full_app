@@ -89,7 +89,8 @@ export const wishlistSyncBody = z.object({
 /** POST /loyalty/add */
 export const loyaltyAddBody = z.object({
     userId: z.string().trim().min(1).max(128),
-    delta: z.coerce.number().finite(),
+    // The ledger column is an integer: a fractional delta used to fail inside the database (500).
+    delta: z.coerce.number().finite().int(),
     reason: z.string().trim().min(1).max(200),
     meta: z.unknown().optional(),
 });

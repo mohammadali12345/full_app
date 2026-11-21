@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma";
 import { auth } from "../middleware/auth";
 import { adminOnly } from "../middleware/adminOnly";
 import { validateBody } from "../middleware/validateBody";
+import { opInfo } from "../lib/runtimeGuard";
 import { loyaltyAddBody, loyaltyRedeemBody } from "../validation/bodies";
 
 const r = Router();
@@ -58,6 +59,7 @@ r.post("/add", auth, adminOnly, validateBody(loyaltyAddBody), async (req, res) =
     const entry = await prisma.loyaltyPoint.create({
         data: { userId, delta, reason, meta: meta as any },
     });
+    opInfo("[admin.loyalty/add] points written", { entryId: entry.id, userId, delta, reason, by: (req as any).userId ?? null });
     res.json(entry);
 });
 

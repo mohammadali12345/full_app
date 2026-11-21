@@ -189,7 +189,7 @@ export default function AppSales() {
 
       {/* Summary: one lit strip with hairline dividers instead of four boxes. */}
       <Card lit hero padded={false} className="mb-5">
-        <dl className="grid grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4">
           {[
             { k: "Orders", v: summary?.totalOrders, f: fmtNumber, hint: "All time, all statuses" },
             { k: "Gross order value", v: summary?.totalRevenue, f: (n: number) => fmtMoney(n, currency, { compact: true }), hint: "Includes refunds" },
@@ -216,7 +216,7 @@ export default function AppSales() {
               )}
             </div>
           ))}
-        </dl>
+        </div>
       </Card>
 
       <TableFrame

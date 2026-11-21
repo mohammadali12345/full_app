@@ -76,7 +76,8 @@ export function initials(name: string | null | undefined, email?: string) {
 }
 
 /** Shopify GID -> numeric id (for links into Shopify admin). */
+/** "gid://shopify/Order/123" or a bare "123" (webhook ledger rows store Shopify's numeric id) → "123". */
 export const shopifyNumericId = (gid: string | null | undefined) => {
-  const m = /\/(\d+)$/.exec(gid ?? "");
+  const m = /(?:^|\/)(\d+)$/.exec((gid ?? "").trim());
   return m ? m[1] : null;
 };

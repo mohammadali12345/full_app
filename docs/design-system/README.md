@@ -40,7 +40,7 @@ components need no `dark:` variants.
 | `line` / `line-soft` / `line-strong` | #e6e0d2 / #efeadf / #d0c7b0 | #2a2619 / #211e15 / #4a4128 | hairlines |
 | `fg` | #17150f | #f4f0e4 | primary text |
 | `fg-muted` | #5f5b51 | #b3ad9c | secondary text |
-| `fg-subtle` | #736e62 | #968f7e | meta, labels (≥4.5:1 on surface) |
+| `fg-subtle` | #6e695d | #968f7e | meta, labels (≥4.5:1 on surface) |
 | `fg-faint` | #a29c8e | #6b6656 | placeholders, disabled only |
 | `inverse` / `on-inverse` | ink / warm white | warm white / ink | strong neutral controls |
 | `accent` | #866500 | #ffd92e | brand as text (deep gold in light) |

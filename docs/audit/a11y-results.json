@@ -1,0 +1,215 @@
+{
+  "findings": [],
+  "timings": [
+    {
+      "page": "login",
+      "viewport": "desktop",
+      "networkIdleMs": 772,
+      "domContentLoaded": 162,
+      "lcp": null
+    },
+    {
+      "page": "dashboard",
+      "viewport": "desktop",
+      "networkIdleMs": 1129,
+      "domContentLoaded": 210,
+      "lcp": null
+    },
+    {
+      "page": "analytics",
+      "viewport": "desktop",
+      "networkIdleMs": 1143,
+      "domContentLoaded": 186,
+      "lcp": null
+    },
+    {
+      "page": "app-users",
+      "viewport": "desktop",
+      "networkIdleMs": 1105,
+      "domContentLoaded": 167,
+      "lcp": null
+    },
+    {
+      "page": "loyalty",
+      "viewport": "desktop",
+      "networkIdleMs": 1127,
+      "domContentLoaded": 169,
+      "lcp": null
+    },
+    {
+      "page": "loyalty-members",
+      "viewport": "desktop",
+      "networkIdleMs": 1096,
+      "domContentLoaded": 162,
+      "lcp": null
+    },
+    {
+      "page": "accounts",
+      "viewport": "desktop",
+      "networkIdleMs": 1066,
+      "domContentLoaded": 162,
+      "lcp": null
+    },
+    {
+      "page": "app-orders",
+      "viewport": "desktop",
+      "networkIdleMs": 1086,
+      "domContentLoaded": 166,
+      "lcp": null
+    },
+    {
+      "page": "orders",
+      "viewport": "desktop",
+      "networkIdleMs": 1066,
+      "domContentLoaded": 158,
+      "lcp": null
+    },
+    {
+      "page": "products",
+      "viewport": "desktop",
+      "networkIdleMs": 2760,
+      "domContentLoaded": 170,
+      "lcp": null
+    },
+    {
+      "page": "collections",
+      "viewport": "desktop",
+      "networkIdleMs": 1623,
+      "domContentLoaded": 158,
+      "lcp": null
+    },
+    {
+      "page": "wishlists",
+      "viewport": "desktop",
+      "networkIdleMs": 1153,
+      "domContentLoaded": 212,
+      "lcp": null
+    },
+    {
+      "page": "push",
+      "viewport": "desktop",
+      "networkIdleMs": 1102,
+      "domContentLoaded": 172,
+      "lcp": null
+    },
+    {
+      "page": "system",
+      "viewport": "desktop",
+      "networkIdleMs": 1059,
+      "domContentLoaded": 161,
+      "lcp": null
+    },
+    {
+      "page": "not-found",
+      "viewport": "desktop",
+      "networkIdleMs": 782,
+      "domContentLoaded": 154,
+      "lcp": null
+    },
+    {
+      "page": "login",
+      "viewport": "mobile",
+      "networkIdleMs": 755,
+      "domContentLoaded": 152,
+      "lcp": null
+    },
+    {
+      "page": "dashboard",
+      "viewport": "mobile",
+      "networkIdleMs": 1126,
+      "domContentLoaded": 168,
+      "lcp": null
+    },
+    {
+      "page": "analytics",
+      "viewport": "mobile",
+      "networkIdleMs": 1075,
+      "domContentLoaded": 154,
+      "lcp": null
+    },
+    {
+      "page": "app-users",
+      "viewport": "mobile",
+      "networkIdleMs": 1108,
+      "domContentLoaded": 151,
+      "lcp": null
+    },
+    {
+      "page": "loyalty",
+      "viewport": "mobile",
+      "networkIdleMs": 1106,
+      "domContentLoaded": 152,
+      "lcp": null
+    },
+    {
+      "page": "loyalty-members",
+      "viewport": "mobile",
+      "networkIdleMs": 1109,
+      "domContentLoaded": 161,
+      "lcp": null
+    },
+    {
+      "page": "accounts",
+      "viewport": "mobile",
+      "networkIdleMs": 1104,
+      "domContentLoaded": 154,
+      "lcp": null
+    },
+    {
+      "page": "app-orders",
+      "viewport": "mobile",
+      "networkIdleMs": 1110,
+      "domContentLoaded": 168,
+      "lcp": null
+    },
+    {
+      "page": "orders",
+      "viewport": "mobile",
+      "networkIdleMs": 1093,
+      "domContentLoaded": 157,
+      "lcp": null
+    },
+    {
+      "page": "products",
+      "viewport": "mobile",
+      "networkIdleMs": 2626,
+      "domContentLoaded": 149,
+      "lcp": null
+    },
+    {
+      "page": "collections",
+      "viewport": "mobile",
+      "networkIdleMs": 2668,
+      "domContentLoaded": 172,
+      "lcp": null
+    },
+    {
+      "page": "wishlists",
+      "viewport": "mobile",
+      "networkIdleMs": 1120,
+      "domContentLoaded": 177,
+      "lcp": null
+    },
+    {
+      "page": "push",
+      "viewport": "mobile",
+      "networkIdleMs": 1117,
+      "domContentLoaded": 156,
+      "lcp": null
+    },
+    {
+      "page": "system",
+      "viewport": "mobile",
+      "networkIdleMs": 1080,
+      "domContentLoaded": 154,
+      "lcp": null
+    },
+    {
+      "page": "not-found",
+      "viewport": "mobile",
+      "networkIdleMs": 1063,
+      "domContentLoaded": 159,
+      "lcp": null
+    }
+  ]
+}

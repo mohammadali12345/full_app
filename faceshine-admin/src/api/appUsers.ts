@@ -68,11 +68,18 @@ export const listGiveawayHistory = () =>
     .get<GiveawayHistoryRow[]>("/admin/app-users/giveaway/history")
     .then((r) => r.data);
 
-function escapeCsvCell(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+/**
+ * One CSV cell, quoted when needed. Customer-controlled text that starts like a spreadsheet formula
+ * (=, +, -, @, tab, CR) gets a leading apostrophe so Excel/Sheets show it as text (CSV injection).
+ * Same rule as the server exports (faceshine-backend/src/lib/csv.ts).
+ */
+export function escapeCsvCell(value: string): string {
+  let v = value;
+  if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v)) v = `'${v}`;
+  if (/[",\n\r]/.test(v)) {
+    return `"${v.replace(/"/g, '""')}"`;
   }
-  return value;
+  return v;
 }
 
 function triggerCsvDownload(csv: string, filename: string) {

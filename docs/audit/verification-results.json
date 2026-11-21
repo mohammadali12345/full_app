@@ -1,0 +1,387 @@
+[
+  {
+    "area": "Authentication",
+    "id": "AUTH-1",
+    "name": "unauthenticated visit redirects to sign-in",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Authentication",
+    "id": "AUTH-2",
+    "name": "wrong password shows an error and stays signed out",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Authentication",
+    "id": "AUTH-3",
+    "name": "customer account is refused and its new session revoked",
+    "status": "PASS",
+    "detail": "token left: false"
+  },
+  {
+    "area": "Authentication",
+    "id": "AUTH-4",
+    "name": "admin signs in and lands on the dashboard",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Dashboard",
+    "id": "DASH-1",
+    "name": "30-day KPIs equal the overview API",
+    "status": "PASS",
+    "detail": "expected $1,187 | 16 | 84; missing "
+  },
+  {
+    "area": "Dashboard",
+    "id": "DASH-2",
+    "name": "7-day range re-queries and shows the 7-day figures",
+    "status": "PASS",
+    "detail": "$652"
+  },
+  {
+    "area": "Dashboard",
+    "id": "DASH-3",
+    "name": "push reach card equals the broadcast preview count",
+    "status": "PASS",
+    "detail": "99 recipients"
+  },
+  {
+    "area": "Dashboard",
+    "id": "DASH-4",
+    "name": "revenue KPI opens App orders",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Analytics and exports",
+    "id": "AN-1",
+    "name": "comparison strip equals the API (90 days)",
+    "status": "PASS",
+    "detail": "missing "
+  },
+  {
+    "area": "Analytics and exports",
+    "id": "AN-2",
+    "name": "daily CSV export: one row per day, totals match the API",
+    "status": "PASS",
+    "detail": "91 rows, revenue 3581"
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "USR-1",
+    "name": "eligible total equals the API",
+    "status": "PASS",
+    "detail": "84"
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "USR-2",
+    "name": "search narrows the list to the API's matches",
+    "status": "PASS",
+    "detail": "8 rows vs API 8"
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "USR-3",
+    "name": "pagination shows the next page",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "USR-4",
+    "name": "export of selected users contains exactly the selection",
+    "status": "PASS",
+    "detail": "dana.mansour.79@example.test nadim.hamdan.83@example.test sami.rizk.42@example.test"
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "GIV-1",
+    "name": "draw among the 3 selected picks one of them and is recorded",
+    "status": "PASS",
+    "detail": "Winners CSV 01 NH Nadim Hamdan nadim.hamdan.83@example.test 1 of 3 participants · Nov 21, 2026, 2:46 AM"
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "GIV-2",
+    "name": "winners CSV downloads with the winner",
+    "status": "PASS",
+    "detail": "cmwpotpke000aia5gjfnpahdx,2026-11-21T00:46:36.207Z,Nadim Hamdan,nadim.hamdan.83@example.test"
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "GIV-3",
+    "name": "winner count above the pool is blocked in the UI",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "App users and giveaways",
+    "id": "USR-5",
+    "name": "select all eligible + export downloads every eligible user",
+    "status": "PASS",
+    "detail": "84 rows"
+  },
+  {
+    "area": "Loyalty",
+    "id": "LOY-1",
+    "name": "overview figures equal the API",
+    "status": "PASS",
+    "detail": "3,726 | 1,300 | 2,426"
+  },
+  {
+    "area": "Loyalty",
+    "id": "LOY-2",
+    "name": "leaderboard order equals the API top members",
+    "status": "PASS",
+    "detail": "Sami Saleh, Hadi Nasser, jana.issa.55@example.test"
+  },
+  {
+    "area": "Loyalty",
+    "id": "LOY-3",
+    "name": "members tab: count, balance sort and search",
+    "status": "PASS",
+    "detail": "36 active; search 1/1"
+  },
+  {
+    "area": "Loyalty",
+    "id": "LOY-3b",
+    "name": "members sorted by balance, highest first",
+    "status": "PASS",
+    "detail": "324,294,276,226,222"
+  },
+  {
+    "area": "Loyalty",
+    "id": "LOY-4",
+    "name": "member sheet balance equals the full-ledger balance",
+    "status": "PASS",
+    "detail": "324 vs 324"
+  },
+  {
+    "area": "Customer accounts",
+    "id": "ACC-1",
+    "name": "filter counts equal the database",
+    "status": "PASS",
+    "detail": "96 / 1"
+  },
+  {
+    "area": "Customer accounts",
+    "id": "ACC-2",
+    "name": "admins filter shows only admins; email sort ascending",
+    "status": "PASS",
+    "detail": "1 admin rows"
+  },
+  {
+    "area": "Customer accounts",
+    "id": "ACC-3",
+    "name": "own and admin accounts cannot be deleted",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Customer accounts",
+    "id": "ACC-4",
+    "name": "typed-email delete removes the account (and nothing else)",
+    "status": "PASS",
+    "detail": "96 → 95"
+  },
+  {
+    "area": "App orders",
+    "id": "ORD-1",
+    "name": "summary equals the API",
+    "status": "PASS",
+    "detail": "40 | $99.10 | 29"
+  },
+  {
+    "area": "App orders",
+    "id": "ORD-2",
+    "name": "payment filter and search match the API",
+    "status": "PASS",
+    "detail": "pending 0/0, search \"web.customer.2\" 1/1, refunded in API 2"
+  },
+  {
+    "area": "App orders",
+    "id": "ORD-3",
+    "name": "order drawer shows the API's items and total",
+    "status": "PASS",
+    "detail": "1 items"
+  },
+  {
+    "area": "App orders",
+    "id": "ORD-4",
+    "name": "CSV export has every app order",
+    "status": "PASS",
+    "detail": "40 rows"
+  },
+  {
+    "area": "Point-earning orders",
+    "id": "PTS-1",
+    "name": "list and totals equal the ledger",
+    "status": "PASS",
+    "detail": "36 orders, 3475 pts"
+  },
+  {
+    "area": "Point-earning orders",
+    "id": "PTS-2",
+    "name": "order detail opens for a real (numeric) Shopify order id",
+    "status": "PASS",
+    "detail": "https://admin.shopify.com/store/face-shine1/orders/7000000001876"
+  },
+  {
+    "area": "Shopify catalog (read-only)",
+    "id": "SHP-1",
+    "name": "products list, untracked stock shows —, Shopify links",
+    "status": "PASS",
+    "detail": "25 rows"
+  },
+  {
+    "area": "Shopify catalog (read-only)",
+    "id": "SHP-2",
+    "name": "product search and next page",
+    "status": "PASS",
+    "detail": "25 results, next page changed"
+  },
+  {
+    "area": "Shopify catalog (read-only)",
+    "id": "SHP-3",
+    "name": "collections grouped in tabs, search and copy handle",
+    "status": "PASS",
+    "detail": "5 tabs, 1 found, copied serums"
+  },
+  {
+    "area": "Shopify catalog (read-only)",
+    "id": "SHP-4",
+    "name": "no Shopify write was attempted (guard log)",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Wishlists",
+    "id": "WSH-1",
+    "name": "figures and ranking equal the API",
+    "status": "PASS",
+    "detail": "9,7,6,6,6"
+  },
+  {
+    "area": "Wishlists",
+    "id": "WSH-2",
+    "name": "all-saves view and customer search",
+    "status": "PASS",
+    "detail": "2 rows for Mira Farah"
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-1",
+    "name": "reach count equals the server",
+    "status": "PASS",
+    "detail": "99"
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-2",
+    "name": "bracketed template text blocks sending",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-3",
+    "name": "broadcast: confirm shows server count, mocked send recorded in history",
+    "status": "PASS",
+    "detail": "99 devices"
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-4",
+    "name": "same content again requires explicit confirmation; cancel sends nothing",
+    "status": "PASS",
+    "detail": "5 → 5"
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-5",
+    "name": "delivery receipts check updates the history row",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-6",
+    "name": "single-customer test: device check, confirm, mocked send",
+    "status": "PASS",
+    "detail": "ali.hamdan.38@example.test"
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-7",
+    "name": "product destination picker searches the storefront catalog",
+    "status": "PASS",
+    "detail": "0 options"
+  },
+  {
+    "area": "Push notifications (Expo mocked)",
+    "id": "PSH-8",
+    "name": "Expo was mocked for every send (guard log)",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "System and navigation",
+    "id": "SYS-1",
+    "name": "API status operational in the preview environment",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "System and navigation",
+    "id": "NAV-1",
+    "name": "every sidebar link opens its page",
+    "status": "PASS",
+    "detail": "11 links; bad: "
+  },
+  {
+    "area": "System and navigation",
+    "id": "NAV-2",
+    "name": "Ctrl+K palette, unknown route, legacy redirect",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "System and navigation",
+    "id": "NAV-3",
+    "name": "theme choice persists across reloads",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Authentication",
+    "id": "AUTH-5",
+    "name": "a session revoked on the server sends the browser back to sign-in",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "area": "Authentication",
+    "id": "AUTH-6",
+    "name": "sign out ends the server session",
+    "status": "PASS",
+    "detail": "HTTP 401"
+  },
+  {
+    "area": "Authentication",
+    "id": "AUTH-7",
+    "name": "login rate limit blocks repeated failures (429)",
+    "status": "PASS",
+    "detail": "last status 429"
+  },
+  {
+    "area": "Console",
+    "id": "CON-1",
+    "name": "no uncaught script errors during the run",
+    "status": "PASS",
+    "detail": ""
+  }
+]

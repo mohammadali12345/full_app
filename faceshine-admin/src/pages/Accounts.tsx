@@ -72,7 +72,7 @@ export default function Accounts() {
 
   const firstLoad = loading && !data;
   const nameCell = (u: AdminUserRow) =>
-    u.name === "__DELETED_ACCOUNT_BLOCKED__" ? <Badge tone="danger">Deleted in app</Badge> : u.name || <span className="text-fg-faint">—</span>;
+    u.name === "__DELETED_ACCOUNT_BLOCKED__" ? <Badge tone="danger">Deleted in app</Badge> : u.name || <span className="text-fg-subtle">—</span>;
   const deleteButton = (u: AdminUserRow, locked: string | null) => (
     <IconButton
       icon="trash"
@@ -201,7 +201,7 @@ export default function Accounts() {
                       <Avatar name={u.name === "__DELETED_ACCOUNT_BLOCKED__" ? null : u.name} email={u.email} size={28} />
                       <div className="min-w-0">
                         <div className="truncate font-medium text-fg">{u.email}</div>
-                        <div className="num text-2xs text-fg-faint" title={u.id}>
+                        <div className="num text-2xs text-fg-subtle" title={u.id}>
                           …{u.id.slice(-10)}
                         </div>
                       </div>

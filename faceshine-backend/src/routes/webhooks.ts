@@ -2,6 +2,7 @@
 import express, { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { prisma } from "../lib/prisma";
+import { orderIdMetaWhere } from "../lib/orderMeta";
 import type { Prisma } from "@prisma/client";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
 import { upsertAppOrderFromWebhook } from "../lib/appOrderSync";
@@ -228,12 +229,8 @@ r.post("/", async (req: Request, res: Response) => {
                 orderIdStr &&
                 (await prisma.loyaltyPoint.findFirst({
                     where: {
-                        userId: user.id,
-                        reason: "order_paid",
-                        meta: {
-                            path: ["order_id"],
-                            equals: orderIdStr,
-                        },
+                        // order_id is stored as Shopify sent it (a number); match number or string.
+                        AND: [{ userId: user.id }, { reason: "order_paid" }, orderIdMetaWhere(orderIdStr)],
                     },
                 }));
 

@@ -40,7 +40,7 @@ export function Sparkline({ data, color, height = 36, glow }: { data: number[]; 
   return (
     <div style={{ height }} aria-hidden className={cx(glow && "chart-glow")}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={points} margin={{ top: 3, right: 1, bottom: 1, left: 1 }}>
+        <AreaChart data={points} margin={{ top: 3, right: 1, bottom: 1, left: 1 }} accessibilityLayer={false} tabIndex={-1}>
           <defs>
             <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={stroke} stopOpacity={0.22} />

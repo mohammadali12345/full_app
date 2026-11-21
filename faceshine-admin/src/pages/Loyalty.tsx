@@ -213,7 +213,7 @@ export default function Loyalty() {
         <div className="space-y-4 sm:space-y-5">
           {/* Points economy: one lit strip. Redemption share is a real ratio of two server totals. */}
           <Card lit hero padded={false}>
-            <dl className="grid grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4">
               {[
                 {
                   k: "Points issued",
@@ -251,7 +251,7 @@ export default function Loyalty() {
                   )}
                 </div>
               ))}
-            </dl>
+            </div>
             {redemptionRate != null ? (
               <div className="border-t border-line-soft px-4 py-3.5 sm:px-5">
                 <div className="mb-2 flex items-baseline justify-between text-sm">

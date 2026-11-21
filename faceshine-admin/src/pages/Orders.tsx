@@ -56,7 +56,7 @@ export default function Orders() {
       />
 
       <Card lit hero padded={false} className="mb-5">
-        <dl className="grid grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 lg:grid-cols-3">
           {[
             { k: "Orders credited", v: rows.length, f: fmtNumber, hint: "Paid orders in the ledger" },
             { k: "Order value credited", v: totalValue, f: (n: number) => fmtMoney(n, currency, { compact: true }), hint: "Sum of order totals" },
@@ -74,7 +74,7 @@ export default function Orders() {
               )}
             </div>
           ))}
-        </dl>
+        </div>
       </Card>
 
       <TableFrame

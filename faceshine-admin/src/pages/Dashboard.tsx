@@ -251,7 +251,7 @@ function WishlistCard({ o }: { o: Overview }) {
         <ol className="mt-4 space-y-3.5">
           {o.wishlistTop.map((w, i) => (
             <li key={w.productGid} className="flex items-center gap-3">
-              <span className={cx("num w-5 text-sm font-medium", i === 0 ? "text-accent" : "text-fg-faint")}>{String(i + 1).padStart(2, "0")}</span>
+              <span className={cx("num w-5 text-sm font-medium", i === 0 ? "text-accent" : "text-fg-subtle")}>{String(i + 1).padStart(2, "0")}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex justify-between gap-2 text-base">
                   <span className="truncate font-medium text-fg">{w.title ?? "Untitled product"}</span>

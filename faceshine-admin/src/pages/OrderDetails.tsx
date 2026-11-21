@@ -10,7 +10,8 @@ import { fmtDateTime, fmtMoney, fmtNumber } from "../ui/format";
 export default function OrderDetails() {
   const { orderId = "" } = useParams<{ orderId: string }>();
   const { data, error, loading, reload } = useAsync(() => getOrder(orderId), [orderId]);
-  const isShopifyGid = orderId.startsWith("gid://shopify/Order/");
+  // Webhook rows carry Shopify's numeric order id; older rows a GID. Both open the order in Shopify.
+  const isShopifyGid = orderId.startsWith("gid://shopify/Order/") || /^\d+$/.test(orderId);
 
   return (
     <div>

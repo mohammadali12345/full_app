@@ -21,6 +21,7 @@ import { IS_PRODUCTION, devInfo, safeWarn } from "./lib/runtimeGuard";
 import { prisma } from "./lib/prisma";
 import { adminGraphQL } from "./lib/shopify";
 import { hash } from "./lib/hash";
+import { jsonErrorHandler } from "./middleware/errorHandler";
 
 const app = express();
 const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
@@ -325,5 +326,7 @@ app.use("/users", usersRoutes);
 app.use("/products", productsRoutes);
 app.use("/orders", ordersRoutes);
 app.use("/wishlist", wishlistRoutes);
+
+app.use(jsonErrorHandler);
 
 export default app;

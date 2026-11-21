@@ -184,7 +184,7 @@ export default function Analytics() {
               />
             </dl>
             <p className="border-t border-line-soft px-4 py-2.5 text-xs text-fg-subtle sm:px-5">
-              Revenue excludes refunded and voided orders. Average order = revenue ÷ orders.
+              Orders count every app order; revenue and the average order exclude refunded and voided ones.
             </p>
           </Card>
 

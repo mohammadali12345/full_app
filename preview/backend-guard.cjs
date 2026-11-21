@@ -109,6 +109,9 @@ async function adminFromStorefront(query, variables) {
                     edges: d.products.edges.map((e) => ({
                         node: {
                             ...e.node,
+                            // Inventory needs the Admin API, which preview never calls: reported as not tracked.
+                            tracksInventory: false,
+                            totalInventory: null,
                             variants: {
                                 edges: e.node.variants.edges.map((v) => ({
                                     node: {

@@ -37,7 +37,7 @@ function StatusBadge({ status }: { status: string }) {
 
 /** Stock: thresholds unchanged (≤0 danger, <5 warning); "—" when not tracked. */
 function Stock({ n, withLabel }: { n: number | null | undefined; withLabel?: boolean }) {
-  if (n == null) return <span className="text-fg-faint">{withLabel ? "Stock not tracked" : "—"}</span>;
+  if (n == null) return <span className="text-fg-subtle">{withLabel ? "Stock not tracked" : "—"}</span>;
   const label = withLabel ? ` in stock` : "";
   if (n <= 0)
     return (

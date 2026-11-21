@@ -182,7 +182,7 @@ export default function Collections() {
                           ))}
                         </ul>
                       ) : (
-                        <p className="mt-3 border-t border-line-soft pt-2 text-sm text-fg-faint">No products in preview</p>
+                        <p className="mt-3 border-t border-line-soft pt-2 text-sm text-fg-subtle">No products in preview</p>
                       )}
                     </div>
                   </motion.article>

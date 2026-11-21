@@ -67,7 +67,7 @@ export default function Wishlist() {
       />
 
       <Card lit hero padded={false} className="mb-5">
-        <dl className="grid grid-cols-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3">
           {[
             { k: "Saved items", v: items.length, hint: `${fmtNumber(byProduct.length)} distinct products` },
             { k: "Customers with a wishlist", v: customers, hint: "Distinct app accounts" },
@@ -85,7 +85,7 @@ export default function Wishlist() {
               )}
             </div>
           ))}
-        </dl>
+        </div>
       </Card>
 
       {error && !data ? (

@@ -238,7 +238,7 @@ export default function AppUsers() {
 
       {/* Summary strip: real counts from the server, hairline-separated. */}
       <Card lit hero padded={false} className="mb-5">
-        <dl className="grid grid-cols-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3">
           <div className="p-4 sm:p-5">
             {loading && !totalEligible ? (
               <StatSkeleton label="Eligible app users" />
@@ -260,7 +260,7 @@ export default function AppUsers() {
               hint={history[0] ? `Last ${fmtRelative(history[0].drawnAt)}` : "None yet"}
             />
           </div>
-        </dl>
+        </div>
       </Card>
 
       {error ? (
@@ -587,7 +587,7 @@ function ShopifyBadge({ linked, long }: { linked: boolean; long?: boolean }) {
 }
 
 function DeviceBadges({ platforms }: { platforms: string[] }) {
-  if (!platforms.length) return <span className="text-sm text-fg-faint">No device</span>;
+  if (!platforms.length) return <span className="text-sm text-fg-subtle">No device</span>;
   return (
     <span className="flex flex-wrap gap-1">
       {platforms.map((p) => (
