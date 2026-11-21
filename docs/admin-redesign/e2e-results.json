@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-21T00:46:13.656Z",
+  "at": "2026-11-21T09:19:10.212Z",
   "passed": 66,
   "failed": 0,
   "results": [
@@ -276,7 +276,7 @@
     {
       "name": "giveaway draws only among the 3 selected users",
       "ok": true,
-      "detail": "Winners CSV 01 DM — dana.mansour.79@example.test 1 of 3 participants · Nov 21, 2026, 2:45 AM"
+      "detail": "Winners CSV 01 NH Nadim Hamdan nadim.hamdan.83@example.test 1 of 3 participants · Nov 21, 2026, 11:18 AM"
     },
     {
       "name": "own/admin account delete button is disabled",

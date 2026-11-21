@@ -82,7 +82,7 @@
   {
     "name": "[light] phone: Giveaway button scrolls to the draw panel",
     "ok": true,
-    "detail": "top=136"
+    "detail": "top=197"
   },
   {
     "name": "[light] phone: member sheet opens",
@@ -182,7 +182,7 @@
   {
     "name": "[dark] phone: Giveaway button scrolls to the draw panel",
     "ok": true,
-    "detail": "top=136"
+    "detail": "top=197"
   },
   {
     "name": "[dark] phone: member sheet opens",

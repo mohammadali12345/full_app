@@ -5,6 +5,10 @@ Environment: isolated preview — PostgreSQL 127.0.0.1:5434 (`faceshine_admin_pr
 integration tests), guarded backend 127.0.0.1:4300 (Expo mocked, Shopify read-only), admin http://127.0.0.1:5180.
 Behaviour reference recorded before any change: [BEHAVIOR-BASELINE.md](BEHAVIOR-BASELINE.md).
 
+> **Superseded in part by [RELEASE-READINESS.md](RELEASE-READINESS.md) (same day):** the verdict and rating below are
+> replaced there. Correction to R5: a read-only check of the live Shopify API showed the old Products query costs 92 points
+> and works; it does **not** exceed the limit. Only the untracked-stock display (1 product) was wrong.
+
 ---
 
 ## 1. Feature-by-feature verification matrix

@@ -47,10 +47,69 @@ equal to the Prisma schema (`prisma migrate diff` empty) and applied on the prev
 
 Nothing was written to production, Shopify, customers, orders or loyalty balances.
 
-## 4. Final test results
+## 4. Final test results (final code, commit after `9d99a43`)
 
-_Filled in from the final run below._
+| Suite | Result |
+|---|---|
+| Backend unit (vitest) | 120 / 120 |
+| Backend on real PostgreSQL (`vitest.integration.config.mts`) | 36 / 36 (admin 15, contracts 10, webhook 6, security 5) |
+| Scale test (20k users, 200k ledger rows, `SCALE=1`) | pass; app balance 84 → 1.8 ms per lookup with the new index |
+| Admin unit | 21 / 21 |
+| Type checks (backend `tsc`, admin `tsc -b`), admin ESLint | clean |
+| Production builds (admin `vite build`, backend `tsc`) | pass |
+| Browser end-to-end regression (`e2e.mjs`) | 66 / 66 |
+| Feature verification, UI vs API (`verify.mjs`) | 55 / 55 |
+| All 17 pages × light/dark × desktop/tablet/phone (`shots.mjs`) | 102 / 102, 0 overflow, 0 console errors |
+| Interaction states (`shots-states.mjs`) | 41 / 41 |
+| Accessibility, axe-core WCAG 2.1 AA (`a11y.mjs`) | 0 violations in 60 runs |
+| Webhook duplicate + concurrency | 6 / 6 (simultaneous ×10, new customer ×6 + retries, pending→paid, pre-release order, different orders, filters) |
+| Previously reported defects R1–R7 | all re-checked by their regression tests: pass |
+| Migration vs schema (`prisma migrate diff`) | empty on preview and test databases |
 
-## 5. Remaining risks and release blockers
+## 5. Feature matrix (this release)
 
-_See below._
+Every row of `FINAL-REPORT.md` §1 was re-run on the final code and passes, with these updates:
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Products against the real Shopify Admin API | **PASS (read-only)** — was NOT TESTED | live query, 897 products, stock compared old vs new |
+| Webhook: one credit per order under simultaneous delivery | PASS | `webhook.pg.test.ts` |
+| Redeem cannot overdraw | PASS | `security.pg.test.ts` |
+| Every admin route refuses non-admins | PASS (31 + 1 routes) | `security.pg.test.ts` |
+| Mobile API contracts | PASS | `contracts.pg.test.ts`; `shopifyApp/` identical to production `3237a72` tree |
+| Real Shopify webhooks reaching the new code | **NOT TESTED** | happens only after deploy; smoke check in the runbook |
+| Real push delivery to phones | **NOT TESTED** | forbidden during testing; push code is unchanged in this release except the recipient filter (0 devices affected) |
+| Migration on the production database | **NOT TESTED** | runs at deploy; tested on two identical-schema copies |
+
+This is not "100 % verified": the three NOT TESTED rows need production.
+
+## 6. Remaining risks (none blocks this release; owner decisions in §8)
+
+1. **Historical duplicate credits**: 10,243 extra points across 151 customers remain in balances (not reversed, by instruction). The fix stops new ones only.
+2. **Admin sessions**: 30-day tokens kept in browser storage, no idle timeout, no two-factor sign-in. Revocation, per-request role checks, HS256 pinning and login rate limits are in place. Same as production today; not made worse.
+3. **Broadcast lock is per process**: safe while Render runs one instance (check in the runbook). Idempotency keys and the 30-minute repeat guard work across instances.
+4. **Shopify API version 2023-10** (local env; confirm Render's value): Shopify serves unsupported versions as the oldest supported one; today's live queries succeeded. Plan an upgrade.
+5. **Monitoring**: logs only (new 5xx/slow line); no alerting service. Render log alerts or Sentry would need approval.
+6. **Overview at large scale**: 4–5 s at 20k customers (production has 1,682); fine for now.
+7. Webhook still answers 500 if two first-ever orders for a brand-new customer create the user at the same instant; Shopify retries and points stay single (tested). Unchanged behaviour.
+
+## 7. Mobile and loyalty confirmations
+
+- `shopifyApp/` is byte-identical to production `3237a72`'s tree; no OTA, no build, no native change.
+- 75/75 production routes kept; mobile endpoints answer the same shapes (tests).
+- Loyalty: nothing activated or expanded; no flag added; earning rule, pending rule and amounts unchanged; no record changed or deleted.
+
+## 8. Decisions only the owner can make (not done)
+
+1. Whether to correct the 10,243 duplicate points (would change customer balances visible in the app).
+2. Whether loyalty should keep showing/earning in the app at all (hiding needs an OTA; stopping earning is a backend change).
+3. Admin session hardening (shorter admin-only sessions, idle timeout, 2FA) — changes sign-in behaviour.
+4. Pending-order earning rule (unchanged).
+
+## 9. Rating and verdict
+
+**Rating: 80 / 100** (was 73): duplicate-credit race closed at the database level, products verified live, authorization
+proven for every admin route, indexes, logging; held back by session security, no alerting, historical duplicates.
+
+**Verdict: READY TO PUBLISH** (backend + admin), subject to your explicit deployment authorization and the
+pre-deploy checks in `DEPLOYMENT-RUNBOOK.md` §1. Not deployed.

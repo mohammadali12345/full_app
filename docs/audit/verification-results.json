@@ -102,14 +102,14 @@
     "id": "GIV-1",
     "name": "draw among the 3 selected picks one of them and is recorded",
     "status": "PASS",
-    "detail": "Winners CSV 01 NH Nadim Hamdan nadim.hamdan.83@example.test 1 of 3 participants · Nov 21, 2026, 2:46 AM"
+    "detail": "Winners CSV 01 SR Sami Rizk sami.rizk.42@example.test 1 of 3 participants · Nov 21, 2026, 11:15 AM"
   },
   {
     "area": "App users and giveaways",
     "id": "GIV-2",
     "name": "winners CSV downloads with the winner",
     "status": "PASS",
-    "detail": "cmwpotpke000aia5gjfnpahdx,2026-11-21T00:46:36.207Z,Nadim Hamdan,nadim.hamdan.83@example.test"
+    "detail": "cmwq70du6000aia9owtu15xbl,2026-11-21T09:15:40.686Z,Sami Rizk,sami.rizk.42@example.test"
   },
   {
     "area": "App users and giveaways",
