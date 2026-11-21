@@ -25,6 +25,8 @@ every later change is checked against it.
 | Balance = SUM(delta) of all the user's rows (app `GET /loyalty/balance`). Tiers: ≥1000 Glow Expert, ≥501 Glow Pro, ≥101 Glow Up, ≥0 Glow Ready. | `routes/loyalty.ts` |
 | Redeem (app) writes a negative row; admin-only `POST /loyalty/add` writes any delta (no admin UI uses it). | `routes/loyalty.ts` |
 | Admin views: `/admin/loyalty/users` (per user: totalPoints = Σdelta, earned = Σpositive, spent = |Σnegative|, orderCount = #order_paid, lastActivity), `/admin/loyalty/stats` (issued, redeemed, avg per user, top 10 by Σdelta), `/admin/loyalty/:userId` (latest 100 rows + balance). | `routes/admin.ts` |
+| **Published mobile app (OTA `f51f9841` = source `a88724e`), checked 2026-11-21:** the Account tab shows a "GLOW POINTS" card (balance + tier name from `/loyalty/balance`) and a "Rewards — View points & perks" row opening the Rewards screen (balance, tiers, "How to earn") and rewards history (`/loyalty/ledger`). The app never calls redeem, earn or burn. So loyalty is already visible to customers and already earning in production (2,184 `order_paid` rows, latest 2026-11-21); there is no feature flag. This release keeps all of it exactly as is: no new screens, flags or earning rules. | `shopifyApp/app/(tabs)/two.tsx`, `rewards.tsx` at `a88724e` |
+| Release 2026-11-21: one credit per Shopify order is enforced by the database (`LoyaltyOrderCredit` primary key) in addition to the ledger check; earning rule, statuses and amounts unchanged. Redeem runs under a per-customer lock (same rule, same responses). | `lib/orderCredit.ts`, `routes/loyalty.ts` |
 
 ## 3. Giveaways (do not change without owner approval)
 

@@ -2,7 +2,7 @@
 import express, { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { prisma } from "../lib/prisma";
-import { orderIdMetaWhere } from "../lib/orderMeta";
+import { creditOrderPointsOnce } from "../lib/orderCredit";
 import type { Prisma } from "@prisma/client";
 import { devInfo, opInfo, safeError } from "../lib/runtimeGuard";
 import { upsertAppOrderFromWebhook } from "../lib/appOrderSync";
@@ -225,22 +225,6 @@ r.post("/", async (req: Request, res: Response) => {
 
         if (points > 0) {
             const orderIdStr = order.id != null ? String(order.id) : "";
-            const existingLoyalty =
-                orderIdStr &&
-                (await prisma.loyaltyPoint.findFirst({
-                    where: {
-                        // order_id is stored as Shopify sent it (a number); match number or string.
-                        AND: [{ userId: user.id }, { reason: "order_paid" }, orderIdMetaWhere(orderIdStr)],
-                    },
-                }));
-
-            if (existingLoyalty) {
-                devInfo("[webhook] loyalty skipped (duplicate order_id)", {
-                    orderId: orderIdStr,
-                });
-                return res.status(200).send("ok");
-            }
-
             const meta: Prisma.InputJsonValue = {
                 order_id: order.id,
                 order_number: order.order_number,
@@ -248,14 +232,18 @@ r.post("/", async (req: Request, res: Response) => {
                 financial_status: order.financial_status,
             };
             try {
-                await prisma.loyaltyPoint.create({
-                    data: {
-                        userId: user.id,
-                        delta: points,
-                        reason: "order_paid",
-                        meta,
-                    },
-                });
+                if (!orderIdStr) {
+                    // No order id to de-duplicate on (Shopify always sends one); unchanged behaviour.
+                    await prisma.loyaltyPoint.create({
+                        data: { userId: user.id, delta: points, reason: "order_paid", meta },
+                    });
+                } else {
+                    const credit = await creditOrderPointsOnce({ userId: user.id, orderId: orderIdStr, points, meta });
+                    if (credit.result === "duplicate") {
+                        opInfo("[webhook] loyalty_duplicate_skipped", { topic, orderId: orderIdStr, userId: user.id });
+                        return res.status(200).send("ok");
+                    }
+                }
                 opInfo("[webhook] order_synced_saved", {
                     topic,
                     orderId: order.id,

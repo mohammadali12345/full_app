@@ -49,6 +49,7 @@ async function main() {
         prisma.giveawayDraw.deleteMany(),
         prisma.appOrder.deleteMany(),
         prisma.wishlistItem.deleteMany(),
+        prisma.loyaltyOrderCredit.deleteMany(),
         prisma.loyaltyPoint.deleteMany(),
         prisma.deviceToken.deleteMany(),
         prisma.session.deleteMany(),

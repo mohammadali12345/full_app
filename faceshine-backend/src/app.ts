@@ -22,6 +22,7 @@ import { prisma } from "./lib/prisma";
 import { adminGraphQL } from "./lib/shopify";
 import { hash } from "./lib/hash";
 import { jsonErrorHandler } from "./middleware/errorHandler";
+import { requestLog } from "./middleware/requestLog";
 
 const app = express();
 const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
@@ -30,6 +31,7 @@ const DELETED_ACCOUNT_BLOCK_MARKER = "__DELETED_ACCOUNT_BLOCKED__";
 app.set("trust proxy", 1);
 
 app.use(helmet());
+app.use(requestLog);
 
 /** Comma-separated list, e.g. https://admin.yoursite.com,http://localhost:5173 */
 function buildCorsOrigin(): CorsOptions["origin"] {

@@ -91,9 +91,10 @@ describe.runIf(RUN)("scale", () => {
       time(label, async () => {
         for (let i = 1; i <= 50; i++) await h.prisma.loyaltyPoint.aggregate({ where: { userId: `u${i * 13}` }, _sum: { delta: true } });
       }, "50 balance lookups");
+    // The migration 20261121120000 adds LoyaltyPoint_userId_idx; drop it briefly to measure the difference.
+    await h.prisma.$executeRawUnsafe(`DROP INDEX IF EXISTS "LoyaltyPoint_userId_idx"`);
     await balance("balance ×50, no index on LoyaltyPoint.userId");
-    await h.prisma.$executeRawUnsafe(`CREATE INDEX scale_tmp_lp_user ON "LoyaltyPoint"("userId")`);
-    await balance("balance ×50, with index (proposed)");
-    await h.prisma.$executeRawUnsafe(`DROP INDEX scale_tmp_lp_user`);
+    await h.prisma.$executeRawUnsafe(`CREATE INDEX "LoyaltyPoint_userId_idx" ON "LoyaltyPoint"("userId")`);
+    await balance("balance ×50, with index (migration)");
   }, 600_000);
 });
